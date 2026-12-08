@@ -1,0 +1,17 @@
+# 系统
+.DS_Store
+
+# 前端
+node_modules/
+dist/
+
+# Rust / Tauri
+target/
+src-tauri/target/
+src-tauri/gen/
+
+# 本地数据和密钥
+*.sqlite
+*.sqlite-journal
+.env
+*.key
