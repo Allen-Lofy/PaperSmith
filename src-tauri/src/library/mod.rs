@@ -6,6 +6,7 @@
 //!   assets/  templates/  types/  sources/  exports/
 //! ```
 
+mod knowledge;
 mod questions;
 mod schema;
 pub mod text;
@@ -15,6 +16,7 @@ use std::path::{Path, PathBuf};
 
 use rusqlite::Connection;
 
+pub use knowledge::KnowledgePoint;
 pub use questions::{Question, QuestionFilter, QuestionPage};
 
 pub const DB_FILE: &str = "library.sqlite";
@@ -26,6 +28,8 @@ pub enum LibraryError {
     Invalid(String),
     #[error("找不到编号为 {0} 的题目")]
     NotFound(i64),
+    #[error("找不到{0}")]
+    Missing(String),
     #[error("数据库出错：{0}")]
     Db(#[from] rusqlite::Error),
     #[error("读写文件出错：{0}")]
@@ -56,6 +60,7 @@ impl Library {
         conn.pragma_update(None, "journal_mode", "WAL")?;
         let mut lib = Library { root, conn };
         lib.migrate()?;
+        lib.backfill_uuids()?;
         Ok(lib)
     }
 
@@ -80,6 +85,26 @@ impl Library {
         Ok(())
     }
 
+    /// 升级到第 2 版前建的行没有 uuid，这里补上。
+    fn backfill_uuids(&mut self) -> Result<()> {
+        let tx = self.conn.transaction()?;
+        for table in schema::UUID_TABLES {
+            let ids: Vec<i64> = {
+                let mut stmt = tx.prepare(&format!("SELECT id FROM {table} WHERE uuid IS NULL"))?;
+                stmt.query_map([], |r| r.get(0))?
+                    .collect::<rusqlite::Result<_>>()?
+            };
+            for id in ids {
+                tx.execute(
+                    &format!("UPDATE {table} SET uuid = ?1 WHERE id = ?2"),
+                    rusqlite::params![new_uuid(), id],
+                )?;
+            }
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
     pub fn schema_version(&self) -> Result<i64> {
         Ok(self
             .conn
@@ -93,6 +118,10 @@ impl Library {
         let rows = stmt.query_map([], |r| r.get(0))?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
+}
+
+pub fn new_uuid() -> String {
+    uuid::Uuid::new_v4().to_string()
 }
 
 /// 没有指定题库时用的默认位置：文稿/PaperSmith/我的题库。
@@ -134,6 +163,30 @@ mod tests {
         drop(Library::open(dir.path()).unwrap());
         let lib = Library::open(dir.path()).unwrap();
         assert_eq!(lib.subjects().unwrap().len(), 9);
+    }
+
+    #[test]
+    fn upgrades_version_1_and_fills_uuids() {
+        let dir = tempfile::tempdir().unwrap();
+        {
+            // 手动建一个第 1 版的库，里面有一道题
+            let conn = Connection::open(dir.path().join(DB_FILE)).unwrap();
+            conn.execute_batch(schema::MIGRATIONS[0]).unwrap();
+            conn.pragma_update(None, "user_version", 1).unwrap();
+            conn.execute(
+                "INSERT INTO questions (subject, type_id, body) VALUES ('数学', 'judge', '{\"kind\":\"judge\",\"stem\":\"x\"}')",
+                [],
+            )
+            .unwrap();
+        }
+        let lib = Library::open(dir.path()).unwrap();
+        assert_eq!(
+            lib.schema_version().unwrap(),
+            schema::MIGRATIONS.len() as i64
+        );
+        let q = lib.get_question(1).unwrap();
+        assert_eq!(q.uuid.as_deref().map(str::len), Some(36));
+        assert_eq!(q.revision, 1);
     }
 
     #[test]

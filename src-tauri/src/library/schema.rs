@@ -133,4 +133,22 @@ INSERT INTO subjects (name, "order") VALUES
     ('数学', 1), ('物理', 2), ('化学', 3), ('生物', 4),
     ('语文', 5), ('英语', 6), ('历史', 7), ('地理', 8), ('政治', 9);
 "#,
+    // 第 2 版：为共享和同步留 uuid、revision（plan.md 第 4 节、5.10）；
+    // 已有的行由 Library::backfill_uuids 补上 uuid。知识点同一层不重名。
+    r#"
+ALTER TABLE questions ADD COLUMN uuid TEXT;
+ALTER TABLE questions ADD COLUMN revision INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE knowledge_points ADD COLUMN uuid TEXT;
+ALTER TABLE papers ADD COLUMN uuid TEXT;
+ALTER TABLE tags ADD COLUMN uuid TEXT;
+CREATE UNIQUE INDEX questions_uuid ON questions(uuid);
+CREATE UNIQUE INDEX knowledge_points_uuid ON knowledge_points(uuid);
+CREATE UNIQUE INDEX papers_uuid ON papers(uuid);
+CREATE UNIQUE INDEX tags_uuid ON tags(uuid);
+CREATE UNIQUE INDEX knowledge_points_sibling_name
+    ON knowledge_points(subject, ifnull(parent_id, 0), name);
+"#,
 ];
+
+/// 有 uuid 列的表（第 2 版起）
+pub const UUID_TABLES: &[&str] = &["questions", "knowledge_points", "papers", "tags"];

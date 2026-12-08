@@ -4,8 +4,8 @@ use serde::Serialize;
 use tauri::State;
 
 use crate::AppState;
-use crate::library::types::{QuestionType, builtin_types};
-use crate::library::{Library, Question, QuestionFilter, QuestionPage};
+use crate::library::types::{BASES, QuestionType};
+use crate::library::{KnowledgePoint, Library, Question, QuestionFilter, QuestionPage};
 
 type CmdResult<T> = Result<T, String>;
 
@@ -26,6 +26,8 @@ pub struct LibraryInfo {
     path: String,
     subjects: Vec<String>,
     tags: Vec<String>,
+    /// 基本结构：[id, 中文名]
+    bases: Vec<(String, String)>,
 }
 
 #[tauri::command]
@@ -35,14 +37,15 @@ pub fn library_info(state: State<AppState>) -> CmdResult<LibraryInfo> {
             path: lib.root().display().to_string(),
             subjects: lib.subjects()?,
             tags: lib.tags()?,
+            bases: BASES
+                .iter()
+                .map(|(a, b)| (a.to_string(), b.to_string()))
+                .collect(),
         })
     })
 }
 
-#[tauri::command]
-pub fn list_question_types() -> Vec<QuestionType> {
-    builtin_types()
-}
+// ---------- 题目 ----------
 
 #[tauri::command]
 pub fn list_questions(state: State<AppState>, filter: QuestionFilter) -> CmdResult<QuestionPage> {
@@ -62,4 +65,92 @@ pub fn save_question(state: State<AppState>, question: Question) -> CmdResult<Qu
 #[tauri::command]
 pub fn delete_question(state: State<AppState>, id: i64) -> CmdResult<()> {
     with_library(&state, |lib| lib.delete_question(id))
+}
+
+// ---------- 题型 ----------
+
+#[tauri::command]
+pub fn list_question_types(state: State<AppState>) -> CmdResult<Vec<QuestionType>> {
+    with_library(&state, |lib| Ok(lib.question_types()))
+}
+
+#[tauri::command]
+pub fn save_question_type(
+    state: State<AppState>,
+    question_type: QuestionType,
+) -> CmdResult<QuestionType> {
+    with_library(&state, |lib| lib.save_question_type(question_type))
+}
+
+#[tauri::command]
+pub fn question_type_usage(state: State<AppState>, id: String) -> CmdResult<i64> {
+    with_library(&state, |lib| lib.question_type_usage(&id))
+}
+
+#[tauri::command]
+pub fn delete_question_type(state: State<AppState>, id: String) -> CmdResult<()> {
+    with_library(&state, |lib| lib.delete_question_type(&id))
+}
+
+// ---------- 知识点 ----------
+
+#[tauri::command]
+pub fn list_knowledge_points(
+    state: State<AppState>,
+    subject: Option<String>,
+) -> CmdResult<Vec<KnowledgePoint>> {
+    with_library(&state, |lib| lib.knowledge_points(subject.as_deref()))
+}
+
+#[tauri::command]
+pub fn create_knowledge_point(
+    state: State<AppState>,
+    subject: String,
+    parent_id: Option<i64>,
+    name: String,
+) -> CmdResult<KnowledgePoint> {
+    with_library(&state, |lib| {
+        lib.create_knowledge_point(&subject, parent_id, &name)
+    })
+}
+
+#[tauri::command]
+pub fn rename_knowledge_point(
+    state: State<AppState>,
+    id: i64,
+    name: String,
+) -> CmdResult<KnowledgePoint> {
+    with_library(&state, |lib| lib.rename_knowledge_point(id, &name))
+}
+
+#[tauri::command]
+pub fn move_knowledge_point(
+    state: State<AppState>,
+    id: i64,
+    parent_id: Option<i64>,
+    index: usize,
+) -> CmdResult<()> {
+    with_library(&state, |lib| lib.move_knowledge_point(id, parent_id, index))
+}
+
+#[derive(Serialize)]
+pub struct KnowledgePointUsage {
+    descendants: i64,
+    questions: i64,
+}
+
+#[tauri::command]
+pub fn knowledge_point_usage(state: State<AppState>, id: i64) -> CmdResult<KnowledgePointUsage> {
+    with_library(&state, |lib| {
+        let (descendants, questions) = lib.knowledge_point_usage(id)?;
+        Ok(KnowledgePointUsage {
+            descendants,
+            questions,
+        })
+    })
+}
+
+#[tauri::command]
+pub fn delete_knowledge_point(state: State<AppState>, id: i64) -> CmdResult<()> {
+    with_library(&state, |lib| lib.delete_knowledge_point(id))
 }

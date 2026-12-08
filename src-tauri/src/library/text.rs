@@ -31,8 +31,14 @@ fn collect_strings(value: &Value, out: &mut String) {
                 if matches!(key.as_str(), "kind" | "label" | "partial" | "layout") {
                     continue;
                 }
-                // 选择题的答案是选项标签（["A", "C"]），不是文字
-                if key == "answer" && v.is_array() {
+                // 配图、音频是文件引用，不是文字
+                if matches!(key.as_str(), "figure" | "audio") {
+                    continue;
+                }
+                // 选择题、七选五的答案是选项标签（["A", "C"]）；完形每空的答案也是标签
+                if key == "answers"
+                    || (key == "answer" && (v.is_array() || map.contains_key("options")))
+                {
                     continue;
                 }
                 collect_strings(v, out);
@@ -164,6 +170,17 @@ mod tests {
         assert!(text.contains("已 知 数 列"));
         assert!(text.contains("求 通 项"));
         assert!(!text.contains("solution"));
+    }
+
+    #[test]
+    fn skips_cloze_and_shared_answers() {
+        let body = json!({
+            "kind": "cloze", "stem": "短文",
+            "items": [{"options": [{"label": "A", "text": "甲"}], "answer": "A"}],
+            "answers": ["B"]
+        });
+        let text = search_text(&body);
+        assert!(!text.contains('A') && !text.contains('B'), "{text}");
     }
 
     #[test]

@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#34537a"/>
+      <stop offset="1" stop-color="#22395a"/>
+    </linearGradient>
+    <linearGradient id="sheet" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fffefa"/>
+      <stop offset="1" stop-color="#f1efe8"/>
+    </linearGradient>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="14" stdDeviation="18" flood-color="#0b1628" flood-opacity="0.35"/>
+    </filter>
+  </defs>
+  <!-- 底：蓝黑墨水 -->
+  <rect x="100" y="100" width="824" height="824" rx="186" fill="url(#bg)"/>
+  <!-- 后面一张纸 -->
+  <g transform="rotate(-7 512 540)">
+    <rect x="318" y="236" width="400" height="532" rx="14" fill="#c9d3e0" opacity="0.55"/>
+  </g>
+  <!-- 前面的卷子 -->
+  <g transform="rotate(4 512 540)" filter="url(#shadow)">
+    <rect x="306" y="248" width="412" height="548" rx="14" fill="url(#sheet)"/>
+    <g stroke="#c5ccd6" stroke-width="20" stroke-linecap="round">
+      <line x1="370" y1="352" x2="560" y2="352"/>
+      <line x1="370" y1="428" x2="654" y2="428"/>
+      <line x1="370" y1="504" x2="620" y2="504"/>
+      <line x1="370" y1="580" x2="500" y2="580"/>
+    </g>
+    <!-- 红笔的勾 -->
+    <path d="M520 640 L578 700 L690 556" fill="none" stroke="#c2492f" stroke-width="34" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>

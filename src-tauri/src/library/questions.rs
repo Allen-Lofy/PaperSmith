@@ -4,17 +4,24 @@ use rusqlite::{OptionalExtension, Row, ToSql, params};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use super::knowledge::DESCENDANTS_SQL;
 use super::text::{fts_query, search_text};
-use super::types::{find_type, validate_body};
-use super::{Library, LibraryError, Result};
+use super::types::validate_body;
+use super::{Library, LibraryError, Result, new_uuid};
 
 const ORIGINS: &[&str] = &["manual", "recognized", "imported", "ai"];
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Question {
-    /// 新题为空，保存后由数据库分配
+    /// 新题为空，保存后由数据库分配；只在本题库里有效
     #[serde(default)]
     pub id: Option<i64>,
+    /// 全局唯一，共享和同步用（plan.md 5.10）；新题为空时自动生成
+    #[serde(default)]
+    pub uuid: Option<String>,
+    /// 每保存一次加 1
+    #[serde(default)]
+    pub revision: i64,
     pub subject: String,
     #[serde(default)]
     pub grade: Option<String>,
@@ -40,6 +47,9 @@ pub struct Question {
     pub origin: String,
     #[serde(default)]
     pub tags: Vec<String>,
+    /// 挂在哪些知识点上（知识点的 id）
+    #[serde(default)]
+    pub knowledge_points: Vec<i64>,
     #[serde(default)]
     pub created_at: Option<String>,
     #[serde(default)]
@@ -63,6 +73,10 @@ pub struct QuestionFilter {
     pub type_id: Option<String>,
     pub difficulty: Option<u8>,
     pub tag: Option<String>,
+    /// 知识点（含它的所有下级）
+    pub knowledge_point: Option<i64>,
+    /// 只看没挂知识点的题
+    pub unclassified: bool,
     /// 默认 50，最多 500
     pub limit: Option<u32>,
     pub offset: Option<u32>,
@@ -76,11 +90,13 @@ pub struct QuestionPage {
 }
 
 const COLUMNS: &str = "id, subject, grade, type_id, difficulty, body, fields, source_year, \
-     source_region, source_exam, source_number, origin, created_at, updated_at";
+     source_region, source_exam, source_number, origin, created_at, updated_at, uuid, revision";
 
 fn from_row(row: &Row) -> rusqlite::Result<(Question, String, String)> {
     let q = Question {
         id: Some(row.get(0)?),
+        uuid: row.get(14)?,
+        revision: row.get(15)?,
         subject: row.get(1)?,
         grade: row.get(2)?,
         type_id: row.get(3)?,
@@ -93,6 +109,7 @@ fn from_row(row: &Row) -> rusqlite::Result<(Question, String, String)> {
         source_number: row.get(10)?,
         origin: row.get(11)?,
         tags: Vec::new(),
+        knowledge_points: Vec::new(),
         created_at: row.get(12)?,
         updated_at: row.get(13)?,
     };
@@ -104,13 +121,12 @@ fn blank_to_none(s: Option<String>) -> Option<String> {
     s.map(|s| s.trim().to_string()).filter(|s| !s.is_empty())
 }
 
-fn normalize(mut q: Question) -> Result<Question> {
+fn normalize(lib: &Library, mut q: Question) -> Result<Question> {
     q.subject = q.subject.trim().to_string();
     if q.subject.is_empty() {
         return Err(LibraryError::Invalid("要选学科".into()));
     }
-    let qtype = find_type(&q.type_id)
-        .ok_or_else(|| LibraryError::Invalid(format!("没有“{}”这个题型", q.type_id)))?;
+    let qtype = lib.question_type(&q.type_id)?;
     if q.difficulty.is_some_and(|d| !(1..=5).contains(&d)) {
         return Err(LibraryError::Invalid("难度应该是 1 到 5".into()));
     }
@@ -139,13 +155,25 @@ fn normalize(mut q: Question) -> Result<Question> {
         }
     }
     q.tags = tags;
+    q.knowledge_points.sort_unstable();
+    q.knowledge_points.dedup();
+    for kp in &q.knowledge_points {
+        let exists: bool = lib.conn.query_row(
+            "SELECT EXISTS (SELECT 1 FROM knowledge_points WHERE id = ?1)",
+            [kp],
+            |r| r.get(0),
+        )?;
+        if !exists {
+            return Err(LibraryError::Missing(format!("编号为 {kp} 的知识点")));
+        }
+    }
     Ok(q)
 }
 
 impl Library {
     /// 新建或修改一道题（id 为空就是新建），返回存好的题。
     pub fn save_question(&mut self, q: Question) -> Result<Question> {
-        let q = normalize(q)?;
+        let q = normalize(self, q)?;
         let body = serde_json::to_string(&q.body)?;
         let fields = serde_json::to_string(&q.fields)?;
         let tx = self.conn.transaction()?;
@@ -156,6 +184,7 @@ impl Library {
                     "UPDATE questions SET subject = ?1, grade = ?2, type_id = ?3, difficulty = ?4,
                        body = ?5, fields = ?6, source_year = ?7, source_region = ?8,
                        source_exam = ?9, source_number = ?10, origin = ?11,
+                       revision = revision + 1,
                        updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
                      WHERE id = ?12",
                     params![
@@ -171,8 +200,8 @@ impl Library {
                 None => {
                     tx.execute(
                         "INSERT INTO questions (subject, grade, type_id, difficulty, body, fields,
-                       source_year, source_region, source_exam, source_number, origin)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+                       source_year, source_region, source_exam, source_number, origin, uuid)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
                         params![
                             q.subject,
                             q.grade,
@@ -184,7 +213,11 @@ impl Library {
                             q.source_region,
                             q.source_exam,
                             q.source_number,
-                            q.origin
+                            q.origin,
+                            q.uuid
+                                .clone()
+                                .filter(|u| !u.is_empty())
+                                .unwrap_or_else(new_uuid)
                         ],
                     )?;
                     tx.last_insert_rowid()
@@ -199,11 +232,24 @@ impl Library {
 
         tx.execute("DELETE FROM question_tags WHERE question_id = ?1", [id])?;
         for tag in &q.tags {
-            tx.execute("INSERT OR IGNORE INTO tags (name) VALUES (?1)", [tag])?;
+            tx.execute(
+                "INSERT OR IGNORE INTO tags (name, uuid) VALUES (?1, ?2)",
+                params![tag, new_uuid()],
+            )?;
             tx.execute(
                 "INSERT INTO question_tags (question_id, tag_id)
                  SELECT ?1, id FROM tags WHERE name = ?2",
                 params![id, tag],
+            )?;
+        }
+        tx.execute(
+            "DELETE FROM question_knowledge_points WHERE question_id = ?1",
+            [id],
+        )?;
+        for kp in &q.knowledge_points {
+            tx.execute(
+                "INSERT INTO question_knowledge_points (question_id, kp_id) VALUES (?1, ?2)",
+                params![id, kp],
             )?;
         }
         tx.commit()?;
@@ -231,6 +277,12 @@ impl Library {
              WHERE qt.question_id = ?1 ORDER BY t.name",
         )?;
         q.tags = stmt
+            .query_map([q.id], |r| r.get(0))?
+            .collect::<rusqlite::Result<_>>()?;
+        let mut stmt = self.conn.prepare_cached(
+            "SELECT kp_id FROM question_knowledge_points WHERE question_id = ?1 ORDER BY kp_id",
+        )?;
+        q.knowledge_points = stmt
             .query_map([q.id], |r| r.get(0))?
             .collect::<rusqlite::Result<_>>()?;
         Ok(q)
@@ -286,6 +338,19 @@ impl Library {
             );
             args.push(Box::new(tag));
         }
+        let kp_condition;
+        if let Some(kp) = filter.knowledge_point {
+            kp_condition = format!(
+                "id IN (SELECT question_id FROM question_knowledge_points
+                        WHERE kp_id IN ({}))",
+                DESCENDANTS_SQL.replace("?1", "?")
+            );
+            conditions.push(&kp_condition);
+            args.push(Box::new(kp));
+        }
+        if filter.unclassified {
+            conditions.push("id NOT IN (SELECT question_id FROM question_knowledge_points)");
+        }
         let where_sql = if conditions.is_empty() {
             String::new()
         } else {
@@ -328,7 +393,7 @@ impl Library {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use serde_json::json;
 
@@ -338,9 +403,11 @@ mod tests {
         (dir, lib)
     }
 
-    fn choice(stem: &str) -> Question {
+    pub(crate) fn sample(stem: &str) -> Question {
         Question {
             id: None,
+            uuid: None,
+            revision: 0,
             subject: "数学".into(),
             grade: Some("高一".into()),
             type_id: "single_choice".into(),
@@ -357,6 +424,7 @@ mod tests {
             source_number: Some("3".into()),
             origin: "manual".into(),
             tags: vec!["真题".into(), " 真题 ".into(), "".into()],
+            knowledge_points: vec![],
             created_at: None,
             updated_at: None,
         }
@@ -375,7 +443,7 @@ mod tests {
     fn create_read_update_delete() {
         let (_d, mut lib) = lib();
         let saved = lib
-            .save_question(choice("已知函数 $f(x)=\\sin 2x$"))
+            .save_question(sample("已知函数 $f(x)=\\sin 2x$"))
             .unwrap();
         let id = saved.id.unwrap();
         assert_eq!(saved.tags, vec!["真题"]);
@@ -409,22 +477,97 @@ mod tests {
     }
 
     #[test]
+    fn uuid_and_revision() {
+        let (_d, mut lib) = lib();
+        let a = lib.save_question(sample("x")).unwrap();
+        let uuid = a.uuid.clone().unwrap();
+        assert_eq!(uuid.len(), 36);
+        assert_eq!(a.revision, 1);
+        let b = lib.save_question(a).unwrap();
+        assert_eq!(b.revision, 2);
+        assert_eq!(b.uuid.as_deref(), Some(uuid.as_str()));
+        // 导入时可以带上原来的 uuid；同一个 uuid 不能有两道
+        let mut c = sample("y");
+        c.uuid = Some("00000000-0000-4000-8000-000000000001".into());
+        assert_eq!(lib.save_question(c.clone()).unwrap().uuid, c.uuid);
+        assert!(lib.save_question(c).is_err());
+    }
+
+    #[test]
+    fn knowledge_point_links_and_filter() {
+        let (_d, mut lib) = lib();
+        let path = |p: &[&str]| p.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let trig = lib
+            .ensure_knowledge_point_path("数学", &path(&["函数", "三角函数"]))
+            .unwrap();
+        let func = trig.parent_id.unwrap();
+        let seq = lib
+            .ensure_knowledge_point_path("数学", &path(&["数列"]))
+            .unwrap();
+
+        let mut q1 = sample("三角");
+        q1.knowledge_points = vec![trig.id, trig.id];
+        let q1 = lib.save_question(q1).unwrap();
+        assert_eq!(q1.knowledge_points, vec![trig.id]);
+        let mut q2 = sample("数列");
+        q2.knowledge_points = vec![seq.id];
+        lib.save_question(q2).unwrap();
+        lib.save_question(sample("未分类")).unwrap();
+
+        let by = |f: QuestionFilter| lib.list_questions(&f).unwrap().total;
+        // 选上级“函数”也能看到挂在“三角函数”上的题
+        assert_eq!(
+            by(QuestionFilter {
+                knowledge_point: Some(func),
+                ..Default::default()
+            }),
+            1
+        );
+        assert_eq!(
+            by(QuestionFilter {
+                knowledge_point: Some(seq.id),
+                ..Default::default()
+            }),
+            1
+        );
+        assert_eq!(
+            by(QuestionFilter {
+                unclassified: true,
+                ..Default::default()
+            }),
+            1
+        );
+        assert_eq!(
+            by(QuestionFilter {
+                knowledge_point: Some(func),
+                query: Some("数列".into()),
+                ..Default::default()
+            }),
+            0
+        );
+
+        let mut bad = sample("x");
+        bad.knowledge_points = vec![9999];
+        assert!(lib.save_question(bad).is_err());
+    }
+
+    #[test]
     fn rejects_invalid_questions() {
         let (_d, mut lib) = lib();
-        let mut q = choice("x");
+        let mut q = sample("x");
         q.type_id = "nope".into();
         assert!(lib.save_question(q).is_err());
 
-        let mut q = choice("x");
+        let mut q = sample("x");
         q.difficulty = Some(6);
         assert!(lib.save_question(q).is_err());
 
-        let mut q = choice("x");
+        let mut q = sample("x");
         q.body["answer"] = json!(["Z"]);
         let err = lib.save_question(q).unwrap_err().to_string();
         assert!(err.contains("Z"), "{err}");
 
-        let mut q = choice("x");
+        let mut q = sample("x");
         q.id = Some(12345);
         assert!(matches!(
             lib.save_question(q),
@@ -441,10 +584,10 @@ mod tests {
     #[test]
     fn full_text_search_and_filters() {
         let (_d, mut lib) = lib();
-        lib.save_question(choice("已知函数 $f(x)=\\sin 2x$，则最小正周期为"))
+        lib.save_question(sample("已知函数 $f(x)=\\sin 2x$，则最小正周期为"))
             .unwrap();
-        lib.save_question(choice("已知集合 $A=\\{1,2\\}$")).unwrap();
-        let mut fill = choice("");
+        lib.save_question(sample("已知集合 $A=\\{1,2\\}$")).unwrap();
+        let mut fill = sample("");
         fill.type_id = "fill".into();
         fill.difficulty = Some(4);
         fill.tags = vec!["易错".into()];
@@ -514,7 +657,7 @@ mod tests {
     #[test]
     fn question_in_paper_cannot_be_deleted() {
         let (_d, mut lib) = lib();
-        let id = lib.save_question(choice("x")).unwrap().id.unwrap();
+        let id = lib.save_question(sample("x")).unwrap().id.unwrap();
         lib.conn
             .execute_batch(&format!(
                 "INSERT INTO papers (id, title) VALUES (1, '月考');

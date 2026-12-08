@@ -1,22 +1,32 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, errorText, inTauri } from "./api";
-import { newQuestion } from "./body";
-import type { LibraryInfo, Question, QuestionFilter, QuestionPage, QuestionType } from "./types";
-import { QuestionList } from "./components/QuestionList";
+import { kpPath, newQuestion } from "./body";
+import type { KnowledgePoint, LibraryInfo, Question, QuestionFilter, QuestionPage, QuestionType } from "./types";
+import { QuestionStream } from "./components/QuestionStream";
 import { QuestionEditor } from "./components/QuestionEditor";
-import { QuestionView } from "./components/QuestionView";
 import { ConfirmDialog, type ConfirmRequest } from "./components/ConfirmDialog";
+import { Sidebar, type Scope } from "./components/Sidebar";
+import { TypeManager } from "./components/TypeManager";
+import { Icon } from "./components/Icon";
 
 const PAGE_SIZE = 100;
+const SUBJECT_KEY = "papersmith.subject";
 
 export default function App() {
   const [info, setInfo] = useState<LibraryInfo | null>(null);
   const [types, setTypes] = useState<QuestionType[]>([]);
+  const [kps, setKps] = useState<KnowledgePoint[]>([]);
   const [fatal, setFatal] = useState<string | null>(null);
 
-  const [filter, setFilter] = useState<QuestionFilter>({});
+  const [subject, setSubject] = useState(() => localStorage.getItem(SUBJECT_KEY) ?? "数学");
+  const [scope, setScope] = useState<Scope>({ kind: "all" });
+  const [tag, setTag] = useState<string | undefined>();
+  const [typeFilter, setTypeFilter] = useState<string | undefined>();
+  const [difficulty, setDifficulty] = useState<number | undefined>();
   const [query, setQuery] = useState("");
+  const [debouncedQuery, setDebouncedQuery] = useState("");
   const [page, setPage] = useState<QuestionPage>({ items: [], total: 0 });
+  const [limit, setLimit] = useState(PAGE_SIZE);
 
   const [draft, setDraft] = useState<Question | null>(null);
   const [saved, setSaved] = useState<string>("");
@@ -24,6 +34,7 @@ export default function App() {
   const [notice, setNotice] = useState<string | null>(null);
   const [teacher, setTeacher] = useState(true);
   const [confirm, setConfirm] = useState<ConfirmRequest | null>(null);
+  const [typesOpen, setTypesOpen] = useState(false);
 
   const dirty = draft !== null && JSON.stringify(draft) !== saved;
 
@@ -43,29 +54,55 @@ export default function App() {
     [],
   );
 
-  // 启动：题库信息和题型
+  const reloadTypes = useCallback(async () => {
+    const t = await api.listQuestionTypes();
+    setTypes(t);
+    return t;
+  }, []);
+  const reloadKps = useCallback(() => api.listKnowledgePoints().then(setKps).catch((e) => setError(errorText(e))), []);
+  const reloadInfo = useCallback(() => api.libraryInfo().then(setInfo).catch(() => {}), []);
+
+  // 启动
   useEffect(() => {
-    Promise.all([api.libraryInfo(), api.listQuestionTypes()])
-      .then(([i, t]) => {
+    Promise.all([api.libraryInfo(), reloadTypes(), api.listKnowledgePoints()])
+      .then(([i, , k]) => {
         setInfo(i);
-        setTypes(t);
+        setKps(k);
       })
       .catch((e) => setFatal(errorText(e)));
-  }, []);
+  }, [reloadTypes]);
+
+  useEffect(() => localStorage.setItem(SUBJECT_KEY, subject), [subject]);
 
   // 搜索框停止输入 0.2 秒后再搜
   useEffect(() => {
-    const t = setTimeout(() => setFilter((f) => ({ ...f, query: query.trim() || undefined })), 200);
+    const t = setTimeout(() => setDebouncedQuery(query.trim()), 200);
     return () => clearTimeout(t);
   }, [query]);
 
+  const filter: QuestionFilter = useMemo(
+    () => ({
+      query: debouncedQuery || undefined,
+      subject: subject || undefined,
+      type_id: typeFilter,
+      difficulty,
+      tag,
+      knowledge_point: scope.kind === "kp" ? scope.id : undefined,
+      unclassified: scope.kind === "unclassified" || undefined,
+    }),
+    [debouncedQuery, subject, typeFilter, difficulty, tag, scope],
+  );
+
   const reload = useCallback(async () => {
     try {
-      setPage(await api.listQuestions({ ...filter, limit: PAGE_SIZE }));
+      setPage(await api.listQuestions({ ...filter, limit }));
     } catch (e) {
       setError(errorText(e));
     }
-  }, [filter]);
+  }, [filter, limit]);
+
+  // 换了筛选条件就回到只显示前 100 道
+  useEffect(() => setLimit(PAGE_SIZE), [filter]);
 
   useEffect(() => {
     if (info) reload();
@@ -93,20 +130,26 @@ export default function App() {
     }
   };
 
+  const close = async () => {
+    if (await confirmDiscard()) open(null);
+  };
+
   const create = async () => {
     if (!(await confirmDiscard())) return;
-    const t = types.find((x) => x.id === (filter.type_id ?? "single_choice")) ?? types[0];
-    if (t) open(newQuestion(t, filter.subject ?? "数学"));
+    const t = types.find((x) => x.id === (typeFilter ?? "single_choice")) ?? types[0];
+    const kp = scope.kind === "kp" ? kps.find((k) => k.id === scope.id) : undefined;
+    if (t) open(newQuestion(t, kp?.subject ?? (subject || "数学"), kp ? [kp.id] : []));
   };
 
   const save = async () => {
-    if (!draft) return;
+    if (!draft || !dirty) return;
     try {
       const q = await api.saveQuestion(draft);
       open(q);
       flash("已保存");
       reload();
-      api.libraryInfo().then(setInfo).catch(() => {});
+      reloadKps();
+      reloadInfo();
     } catch (e) {
       setError(errorText(e));
     }
@@ -124,16 +167,38 @@ export default function App() {
       open(null);
       flash("已删除");
       reload();
+      reloadKps();
     } catch (e) {
       setError(errorText(e));
     }
   };
 
   // ⌘S 保存、⌘N 新建（Windows 上是 Ctrl）
-  const keys = useRef({ save, create });
-  keys.current = { save, create };
+  // ↑ ↓ 换上一道、下一道题，Esc 关闭编辑面板（光标在输入框里时不管）
+  const step = (d: number) => {
+    const items = page.items;
+    if (!items.length) return;
+    const i = draft ? items.findIndex((q) => q.id === draft.id) : -1;
+    const next = items[Math.max(0, Math.min(items.length - 1, i + d))];
+    if (next?.id != null) select(next.id);
+  };
+  const keys = useRef({ save, create, step, close });
+  keys.current = { save, create, step, close };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      const typing = e.target instanceof HTMLElement && e.target.closest("input, textarea, select, [contenteditable]");
+      const overlay = document.querySelector(".modal, .sheet");
+      if (!typing && !overlay && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+          e.preventDefault();
+          keys.current.step(e.key === "ArrowDown" ? 1 : -1);
+          return;
+        }
+        if (e.key === "Escape") {
+          keys.current.close();
+          return;
+        }
+      }
       if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey) return;
       if (e.key === "s") {
         e.preventDefault();
@@ -147,12 +212,17 @@ export default function App() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  const typeName = useMemo(() => new Map(types.map((t) => [t.id, t.name])), [types]);
+  const subjectKps = useMemo(() => kps.filter((k) => k.subject === subject), [kps, subject]);
+
+  const scopeTitle =
+    scope.kind === "all" ? "全部题目" : scope.kind === "unclassified" ? "未归类" : kpPath(kps, scope.id).slice(-1)[0] ?? "知识点";
+  const scopePath = scope.kind === "kp" ? [subject, ...kpPath(kps, scope.id).slice(0, -1)].filter(Boolean).join(" / ") : subject || "所有学科";
+  const filtering = !!(filter.query || filter.type_id || filter.difficulty || filter.tag);
 
   if (fatal) {
     return (
       <div className="fatal">
-        <h1>PaperSmith 打不开题库</h1>
+        <h1>打不开题库</h1>
         <p>{fatal}</p>
       </div>
     );
@@ -160,132 +230,144 @@ export default function App() {
 
   return (
     <div className="app">
-      <header className="toolbar">
-        <div className="brand">PaperSmith 卷匠</div>
-        <input
-          className="search"
-          type="search"
-          placeholder="搜索题干、选项、答案、解析"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-        />
-        <button type="button" className="primary" onClick={create} title="新建题目（⌘N）">
-          新建题目
-        </button>
-      </header>
+      <Sidebar
+        subjects={info?.subjects ?? []}
+        subject={subject}
+        onSubject={(s) => {
+          setSubject(s);
+          setScope({ kind: "all" });
+        }}
+        kps={subjectKps}
+        onKpsChanged={reloadKps}
+        scope={scope}
+        onScope={setScope}
+        tags={info?.tags ?? []}
+        tag={tag}
+        onTag={setTag}
+        onOpenTypes={() => setTypesOpen(true)}
+        ask={ask}
+        onError={setError}
+      />
 
-      <main className="workspace">
-        <aside className="list-pane">
-          <div className="filters">
-            <select value={filter.subject ?? ""} onChange={(e) => setFilter({ ...filter, subject: e.target.value || undefined })} aria-label="学科">
-              <option value="">全部学科</option>
-              {info?.subjects.map((s) => (
-                <option key={s}>{s}</option>
-              ))}
-            </select>
-            <select value={filter.type_id ?? ""} onChange={(e) => setFilter({ ...filter, type_id: e.target.value || undefined })} aria-label="题型">
-              <option value="">全部题型</option>
-              {types.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name}
-                </option>
-              ))}
-            </select>
-            <select
-              value={filter.difficulty ?? ""}
-              onChange={(e) => setFilter({ ...filter, difficulty: e.target.value ? Number(e.target.value) : undefined })}
-              aria-label="难度"
-            >
-              <option value="">全部难度</option>
-              {[1, 2, 3, 4, 5].map((d) => (
-                <option key={d} value={d}>
-                  难度 {d}
-                </option>
-              ))}
-            </select>
-            <select value={filter.tag ?? ""} onChange={(e) => setFilter({ ...filter, tag: e.target.value || undefined })} aria-label="标签">
-              <option value="">全部标签</option>
-              {info?.tags.map((t) => (
-                <option key={t}>{t}</option>
-              ))}
-            </select>
-          </div>
-          <div className="list-count">
-            {page.total} 道题{page.total > page.items.length ? `，显示前 ${page.items.length} 道` : ""}
-          </div>
-          {page.items.length > 0 ? (
-            <QuestionList items={page.items} types={types} selectedId={draft?.id ?? null} onSelect={select} />
-          ) : (
-            <div className="empty">
-              {filter.query || filter.subject || filter.type_id || filter.difficulty || filter.tag ? "没有符合条件的题" : "题库还是空的，点“新建题目”录第一道题"}
-            </div>
+      <main className="stream-pane">
+        <header className="stream-bar" data-tauri-drag-region>
+          <label className="search">
+            <Icon name="search" />
+            <input type="search" placeholder={`在“${scopeTitle}”里搜索`} value={query} onChange={(e) => setQuery(e.target.value)} />
+          </label>
+          <select className="bar-select" value={typeFilter ?? ""} onChange={(e) => setTypeFilter(e.target.value || undefined)} aria-label="题型">
+            <option value="">所有题型</option>
+            {types.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.name}
+              </option>
+            ))}
+          </select>
+          <select className="bar-select" value={difficulty ?? ""} onChange={(e) => setDifficulty(e.target.value ? Number(e.target.value) : undefined)} aria-label="难度">
+            <option value="">所有难度</option>
+            {[1, 2, 3, 4, 5].map((d) => (
+              <option key={d} value={d}>
+                难度 {d}
+              </option>
+            ))}
+          </select>
+          {tag && (
+            <button type="button" className="filter-chip" onClick={() => setTag(undefined)} title="取消标签筛选">
+              #{tag} <Icon name="close" size={10} />
+            </button>
           )}
-        </aside>
-
-        {draft ? (
-          <>
-            <section className="edit-pane">
-              <div className="pane-head">
-                <span className="pane-title">
-                  {draft.id === null ? "新题" : `编辑 · ${typeName.get(draft.type_id) ?? ""}`}
-                  {dirty && <span className="dirty" title="有未保存的修改"> ●</span>}
-                </span>
-                <span className="actions">
-                  {notice && <span className="notice">{notice}</span>}
-                  <button type="button" className="danger" onClick={remove}>
-                    {draft.id === null ? "放弃" : "删除"}
-                  </button>
-                  <button type="button" className="primary" onClick={save} disabled={!dirty} title="保存（⌘S）">
-                    保存
-                  </button>
-                </span>
-              </div>
-              {error && (
-                <div className="error-bar" role="alert">
-                  {error}
-                  <button type="button" className="icon" onClick={() => setError(null)} title="关闭">
-                    ×
-                  </button>
-                </div>
-              )}
-              <QuestionEditor
-                question={draft}
-                types={types}
-                subjects={info?.subjects ?? []}
-                onChange={(q) => {
-                  setDraft(q);
-                  setError(null);
-                }}
-              />
-            </section>
-            <section className="preview-pane">
-              <div className="pane-head">
-                <span className="pane-title">预览</span>
-                <div className="segmented">
-                  <button type="button" className={!teacher ? "on" : ""} onClick={() => setTeacher(false)}>
-                    学生版
-                  </button>
-                  <button type="button" className={teacher ? "on" : ""} onClick={() => setTeacher(true)}>
-                    教师版
-                  </button>
-                </div>
-              </div>
-              <div className="paper">
-                <QuestionView question={draft} teacher={teacher} />
-              </div>
-            </section>
-          </>
-        ) : (
-          <section className="placeholder">
-            <p>在左边选一道题，或者新建一道。</p>
-            <p className="dim">⌘N 新建 · ⌘S 保存</p>
-          </section>
+          <span className="spacer" data-tauri-drag-region />
+          <div className="segmented">
+            <button type="button" className={!teacher ? "on" : ""} onClick={() => setTeacher(false)}>
+              学生版
+            </button>
+            <button type="button" className={teacher ? "on" : ""} onClick={() => setTeacher(true)}>
+              教师版
+            </button>
+          </div>
+          <button type="button" className="primary new-button" onClick={create} title="新建题目（⌘N）">
+            <Icon name="plus" size={14} /> 新题
+          </button>
+        </header>
+        {!draft && error && (
+          <div className="error-bar" role="alert">
+            <span>{error}</span>
+            <button type="button" className="ghost-icon" onClick={() => setError(null)} title="关闭">
+              <Icon name="close" size={12} />
+            </button>
+          </div>
         )}
+        <QuestionStream
+          title={scopeTitle}
+          path={scopePath}
+          items={page.items}
+          total={page.total}
+          draft={draft}
+          types={types}
+          kps={kps}
+          teacher={teacher}
+          onSelect={select}
+          onMore={() => setLimit((n) => n + PAGE_SIZE)}
+          empty={
+            filtering ? (
+              <p>没有符合条件的题。</p>
+            ) : (
+              <>
+                <p>这里还没有题。</p>
+                <button type="button" className="text-button" onClick={create}>
+                  <Icon name="plus" size={12} /> 录一道
+                </button>
+                <p className="library-path" title={info?.path}>
+                  {inTauri ? `题库：${info?.path ?? ""}` : info?.path}
+                </p>
+              </>
+            )
+          }
+        />
       </main>
 
-      <footer className="statusbar">
-        <span title={info?.path}>{inTauri ? `题库：${info?.path ?? "…"}` : info?.path}</span>
-      </footer>
+      {draft && (
+        <aside className="edit-pane">
+          <header className="pane-head" data-tauri-drag-region>
+            <span className="pane-title" data-tauri-drag-region>
+              {draft.id === null ? "新题" : `第 ${Math.max(1, page.items.findIndex((q) => q.id === draft.id) + 1)} 题`}
+              {dirty && <span className="dirty-dot" title="有未保存的修改" />}
+            </span>
+            <span className="head-actions">
+              {notice && <span className="notice">{notice}</span>}
+              <button type="button" className="icon-button" onClick={remove} title={draft.id === null ? "放弃这道新题" : "删除这道题"} aria-label="删除">
+                <Icon name="trash" />
+              </button>
+              <button type="button" className="icon-button" onClick={close} title="关闭（Esc）" aria-label="关闭">
+                <Icon name="close" />
+              </button>
+              <button type="button" className="primary" onClick={save} disabled={!dirty} title="保存（⌘S）">
+                保存
+              </button>
+            </span>
+          </header>
+          {error && (
+            <div className="error-bar" role="alert">
+              <span>{error}</span>
+              <button type="button" className="ghost-icon" onClick={() => setError(null)} title="关闭">
+                <Icon name="close" size={12} />
+              </button>
+            </div>
+          )}
+          <QuestionEditor
+            question={draft}
+            types={types}
+            subjects={info?.subjects ?? []}
+            kps={kps}
+            onChange={(q) => {
+              setDraft(q);
+              setError(null);
+            }}
+          />
+        </aside>
+      )}
+
+      {typesOpen && <TypeManager types={types} onChanged={reloadTypes} onClose={() => setTypesOpen(false)} ask={ask} />}
       <ConfirmDialog request={confirm} />
     </div>
   );

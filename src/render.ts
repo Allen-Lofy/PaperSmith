@@ -112,7 +112,11 @@ export interface RenderOptions {
   /** 只渲染行内（选项、小问标题），不包 <p> */
   inline?: boolean;
   /** 填空题每空的答案；给了就在横线上显示答案（教师版） */
-  blankAnswers?: string[];
+  blankAnswers?: (string | null | undefined)[];
+  /** 语法填空的提示词，显示在空后面的括号里 */
+  blankHints?: (string | undefined)[];
+  /** 空里写上编号（完形、七选五） */
+  numberBlanks?: boolean;
 }
 
 export function renderRich(source: string, opts: RenderOptions = {}): string {
@@ -125,9 +129,14 @@ export function renderRich(source: string, opts: RenderOptions = {}): string {
     return texToHtml(m.tex, m.display);
   });
   html = html.replace(/\uE000B(\d+)\uE001/g, (_, n) => {
-    const answer = opts.blankAnswers?.[Number(n) - 1];
+    const i = Number(n) - 1;
+    const answer = opts.blankAnswers?.[i];
+    const hint = opts.blankHints?.[i];
+    const no = opts.numberBlanks ? `<span class="blank-number">${n}</span>` : "";
     const inner = answer ? renderRich(answer, { inline: true }) : "";
-    return `<span class="blank${answer ? " filled" : ""}">${inner}</span>`;
+    const hintHtml = hint ? `<span class="blank-hint">（${renderRich(hint, { inline: true })}）</span>` : "";
+    // 放一个零宽字符：空着的空和填了答案的空，下划线都落在同一个位置
+    return `<span class="blank${answer ? " filled" : ""}">\u200b${no}${inner}</span>${hintHtml}`;
   });
   return html;
 }

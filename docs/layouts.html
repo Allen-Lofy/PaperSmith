@@ -1,0 +1,427 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>PaperSmith 页面结构样稿</title>
+<script>
+  MathJax = {
+    tex: { inlineMath: [["$", "$"]], packages: { "[+]": ["mhchem"] }, macros: { vv: ["\\overrightarrow{#1}", 1], R: "\\mathbb{R}" } },
+    svg: { fontCache: "global" },
+    options: { enableMenu: false, ignoreHtmlClass: "tex2jax_ignore" },
+  };
+</script>
+<script src="../node_modules/mathjax/es5/tex-svg-full.js" defer></script>
+<style>
+  :root {
+    --desk: #eceef1; --panel: #f5f6f8; --surface: #fafbfc; --paper: #fffefa; --field: #fff;
+    --line: #e2e5e9; --line-strong: #d0d4da; --ink: #2a2e35; --ink-2: #5d636d; --ink-3: #8f959e;
+    --accent: #2d4a6e; --accent-soft: #e2e8f0; --red: #b8432f; --red-soft: #f7e7e3;
+    --btn: #e9ecf0; --hover: rgba(30, 40, 60, .05);
+    --ui: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+    --serif: "Songti SC", "STSong", "SimSun", serif;
+    --mono: ui-monospace, "SF Mono", Menlo, "PingFang SC", monospace;
+    --shadow-paper: 0 1px 2px rgba(30, 36, 48, .06), 0 8px 24px rgba(30, 36, 48, .07);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 13px/1.5 var(--ui); color: var(--ink); background: #dfe2e6; }
+
+  /* ---------- 样稿外壳 ---------- */
+  .chooser { position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: 14px; padding: 12px 24px; background: #fff; border-bottom: 1px solid var(--line); }
+  .chooser h1 { font-size: 15px; margin: 0 12px 0 0; }
+  .chooser button { border: 0; background: var(--btn); border-radius: 7px; padding: 6px 14px; font: 500 13px var(--ui); color: var(--ink); }
+  .chooser button.on { background: var(--accent); color: #fff; }
+  .note { max-width: 1440px; margin: 18px auto 10px; padding: 0 24px; display: grid; grid-template-columns: 1.2fr 1fr 1fr; gap: 24px; }
+  .note h2 { font-size: 17px; margin: 0 0 6px; }
+  .note p, .note li { color: var(--ink-2); margin: 0; line-height: 1.7; }
+  .note ul { margin: 0; padding-left: 18px; }
+  .note h3 { font-size: 12px; color: var(--ink-3); font-weight: 500; margin: 0 0 4px; }
+  .stage { margin: 0 auto 40px; padding: 0 24px; max-width: 1488px; }
+  .frame-wrap { position: relative; overflow: hidden; border-radius: 10px; box-shadow: 0 20px 60px rgba(20, 26, 36, .18); }
+  .frame { width: 1440px; height: 900px; transform-origin: 0 0; display: flex; background: var(--desk); overflow: hidden; position: absolute; left: 0; top: 0; }
+  .variant { display: none; }
+  .variant.on { display: block; }
+
+  /* ---------- 通用部件 ---------- */
+  .traffic { position: absolute; left: 14px; top: 14px; display: flex; gap: 8px; z-index: 5; }
+  .traffic i { width: 12px; height: 12px; border-radius: 50%; background: #ff5f57; }
+  .traffic i:nth-child(2) { background: #febc2e; } .traffic i:nth-child(3) { background: #28c840; }
+  .btn { display: inline-flex; align-items: center; gap: 5px; border: 0; background: var(--btn); border-radius: 7px; padding: 5px 12px; font: 500 13px var(--ui); color: var(--ink); white-space: nowrap; }
+  .btn.primary { background: var(--accent); color: #fff; }
+  .btn.small { padding: 2px 9px; font-size: 12px; color: var(--ink-2); }
+  .btn.small b { color: var(--accent); font-weight: 600; }
+  .ghost { color: var(--ink-3); font-size: 15px; padding: 0 4px; }
+  .seg { display: inline-flex; padding: 2px; gap: 2px; border-radius: 7px; background: var(--btn); }
+  .seg span { padding: 2px 10px; border-radius: 5px; color: var(--ink-2); }
+  .seg span.on { background: #fff; color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+  .head { height: 52px; display: flex; align-items: center; justify-content: space-between; padding: 8px 16px 0; flex: none; }
+  .head h2 { font-size: 15px; margin: 0; }
+  .crumb { font-size: 11.5px; color: var(--ink-3); }
+  .search { display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; border-radius: 6px; background: var(--desk); color: var(--ink-3); }
+  .field-label { font-size: 12px; color: var(--ink-2); margin-bottom: 4px; }
+  .input { min-height: 28px; border: 1px solid var(--line); background: var(--field); border-radius: 6px; padding: 4px 9px; }
+  .src { font: 12.5px/1.6 var(--mono); border: 1px solid var(--line); background: var(--field); border-radius: 6px; padding: 6px 9px; white-space: pre-wrap; color: var(--ink); }
+  .chip { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 9px; border-radius: 12px; background: var(--accent-soft); color: var(--accent); font-size: 12px; white-space: nowrap; }
+  .chip.plain { background: var(--btn); color: var(--ink-2); }
+  .dots { display: inline-flex; gap: 3px; vertical-align: middle; }
+  .dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--line-strong); }
+  .dots i.on { background: var(--ink-2); }
+  .dots.big i { width: 12px; height: 12px; }
+  .optrow { display: flex; gap: 8px; align-items: flex-start; margin-bottom: 6px; }
+  .optrow .lab { width: 26px; height: 26px; border-radius: 50%; background: var(--btn); color: var(--ink-2); display: grid; place-items: center; font-weight: 600; flex: none; }
+  .optrow .lab.ok { background: var(--red); color: #fff; }
+  .optrow .src { flex: 1; }
+
+  /* 知识点树、列表 */
+  .tree { list-style: none; margin: 0; padding: 0; }
+  .tree li { white-space: nowrap; overflow: hidden; display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 8px; border-radius: 5px; color: var(--ink); }
+  .tree li .n { margin-left: auto; color: var(--ink-3); font-size: 11.5px; }
+  .tree li.sel { background: var(--accent-soft); color: var(--accent); }
+  .tree li.d1 { padding-left: 24px; } .tree li.d2 { padding-left: 40px; }
+  .tree .tw { width: 10px; color: var(--ink-3); font-size: 10px; }
+  .section { color: var(--ink-3); font-size: 12px; margin: 14px 8px 4px; }
+  .qlist { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+  .qlist li { position: relative; padding: 10px 16px 11px; border-bottom: 1px solid var(--line); }
+  .qlist li.sel { background: var(--accent-soft); }
+  .qlist li.sel::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--accent); }
+  .qmeta { display: flex; gap: 8px; align-items: center; font-size: 11.5px; color: var(--ink-3); margin-bottom: 3px; }
+  .qmeta b { color: var(--ink-2); font-weight: 500; }
+  .qstem { font: 14px/1.6 var(--serif); max-height: 3.2em; overflow: hidden; }
+  .qfoot { font-size: 11.5px; color: var(--accent); margin-top: 4px; }
+
+  /* 纸面 */
+  .paper { background: var(--paper); box-shadow: var(--shadow-paper); font: 16px/1.9 var(--serif); color: var(--ink); border-radius: 2px; }
+  .paper p { margin: 0; }
+  .opts { display: grid; gap: 2px 20px; margin: 8px 0 0 1.2em; }
+  .opts.c2 { grid-template-columns: 1fr 1fr; } .opts.c1 { grid-template-columns: 1fr; } .opts.c4 { grid-template-columns: repeat(4, 1fr); }
+  .opts .ok { color: var(--red); }
+  .ans { display: flex; gap: 8px; margin-top: 8px; color: var(--red); }
+  .ans .tag { flex: none; font: 600 11px var(--ui); width: 22px; height: 22px; margin-top: .3em; border: 1px solid currentColor; border-radius: 11px; display: grid; place-items: center; }
+  .stmts { margin: 4px 0 0 1.2em; }
+  .blank { display: inline-block; min-width: 5em; border-bottom: 1px solid currentColor; text-align: center; line-height: 1.3; }
+  .qnum { font-weight: 700; margin-right: .3em; }
+  .q + .q { margin-top: 26px; }
+  .paper-title { text-align: center; font-size: 20px; font-weight: 700; margin-bottom: 4px; }
+  .paper-sub { text-align: center; font-size: 13px; color: var(--ink-2); margin-bottom: 22px; font-family: var(--ui); }
+  .section-title { font-weight: 700; margin: 22px 0 10px; }
+
+  /* ---------- A：大纸面 + 编辑抽屉 ---------- */
+  .A .left { width: 300px; flex: none; background: var(--panel); border-right: 1px solid var(--line); display: flex; flex-direction: column; }
+  .A .left .top { padding: 44px 14px 10px; display: flex; flex-direction: column; gap: 8px; }
+  .A .scope { display: flex; align-items: center; justify-content: space-between; padding: 4px 6px; border-radius: 6px; }
+  .A .scope .p { font-size: 11.5px; color: var(--ink-3); } .A .scope .t { font-weight: 600; font-size: 15px; }
+  .A .desk { flex: 1; position: relative; display: flex; flex-direction: column; }
+  .A .desk .bar { height: 52px; display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 8px 18px 0; }
+  .A .desk .bar .mid { margin-right: auto; display: flex; gap: 8px; align-items: center; color: var(--ink-3); }
+  .A .sheet { width: 794px; margin: 4px 0 0 28px; padding: 56px 64px; min-height: 1000px; }
+  .A .drawer { position: absolute; right: 0; top: 0; bottom: 0; width: 410px; background: var(--surface); border-left: 1px solid var(--line); box-shadow: -12px 0 40px rgba(20,26,36,.08); display: flex; flex-direction: column; }
+  .A .drawer .body { padding: 4px 18px; display: flex; flex-direction: column; gap: 12px; overflow: hidden; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 12px; }
+
+  /* ---------- B：纸上直接改 ---------- */
+  .B .left { width: 320px; flex: none; background: var(--panel); border-right: 1px solid var(--line); display: flex; flex-direction: column; }
+  .B .left .top { padding: 44px 14px 10px; display: flex; flex-direction: column; gap: 8px; }
+  .B .kpbtn { display: flex; align-items: center; justify-content: space-between; height: 32px; padding: 0 10px; border-radius: 7px; background: var(--btn); }
+  .B .center { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+  .B .center .bar { height: 52px; display: flex; align-items: center; gap: 10px; padding: 8px 22px 0; }
+  .B .sheet { width: 800px; margin: 6px auto 0; padding: 52px 64px; min-height: 900px; }
+  .B .blk { position: relative; border-radius: 4px; margin: 0 -10px; padding: 2px 10px; }
+  .B .blk.hover { background: rgba(45,74,110,.05); }
+  .B .blk.edit { box-shadow: 0 0 0 1.5px var(--accent); background: #fff; }
+  .B .inline-src { margin: 10px -2px 4px; font: 12.5px/1.6 var(--mono); background: #f4f6f9; border-radius: 6px; padding: 8px 10px; color: var(--ink); }
+  .B .inline-src .tools { display: flex; gap: 6px; margin-top: 6px; font-family: var(--ui); }
+  .B .blk-tag { position: absolute; left: -64px; top: 4px; font: 11.5px var(--ui); color: var(--ink-3); width: 52px; text-align: right; }
+  .B .blk.edit .blk-tag { color: var(--accent); }
+  .B .insp { width: 270px; flex: none; background: var(--surface); border-left: 1px solid var(--line); padding: 52px 16px 16px; display: flex; flex-direction: column; gap: 14px; }
+
+  /* ---------- C：预览在上，源码在下 ---------- */
+  .C .left { width: 210px; flex: none; background: var(--panel); border-right: 1px solid var(--line); padding: 44px 8px 10px; }
+  .C .list { width: 300px; flex: none; background: var(--surface); border-right: 1px solid var(--line); display: flex; flex-direction: column; }
+  .C .main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+  .C .meta { display: flex; align-items: center; gap: 8px; padding: 14px 20px 10px; flex-wrap: wrap; border-bottom: 1px solid var(--line); background: var(--surface); }
+  .C .meta .sep { width: 1px; height: 18px; background: var(--line); }
+  .C .meta .right { margin-left: auto; display: flex; gap: 8px; }
+  .C .preview { flex: 1; overflow: hidden; display: flex; justify-content: center; padding: 22px 0 0; }
+  .C .sheet { width: 820px; padding: 40px 60px; height: 520px; }
+  .C .dock { height: 300px; flex: none; background: var(--surface); border-top: 1px solid var(--line); display: flex; flex-direction: column; }
+  .C .dock .tabs { display: flex; gap: 2px; padding: 8px 16px 0; align-items: center; }
+  .C .dock .tabs span { padding: 5px 12px; border-radius: 6px 6px 0 0; color: var(--ink-2); }
+  .C .dock .tabs span.on { background: var(--field); color: var(--ink); box-shadow: 0 -1px 0 var(--line) inset; font-weight: 500; }
+  .C .dock .cols { flex: 1; display: grid; grid-template-columns: 1fr 1.1fr 1fr; gap: 16px; padding: 12px 16px; }
+
+  /* ---------- D：试卷流 ---------- */
+  .D .left { width: 220px; flex: none; background: var(--panel); border-right: 1px solid var(--line); padding: 44px 8px 10px; display: flex; flex-direction: column; }
+  .D .stream { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+  .D .stream .bar { height: 56px; display: flex; align-items: center; gap: 10px; padding: 10px 24px 0; }
+  .D .stream .bar .search { width: 320px; }
+  .D .sheet { width: 720px; margin: 8px auto 0; padding: 44px 56px 60px; }
+  .D .q { position: relative; margin: 0 -18px; padding: 12px 18px; border-radius: 6px; }
+  .D .q + .q { margin-top: 18px; }
+  .D .q.sel { box-shadow: 0 0 0 1.5px var(--accent); }
+  .D .q .side { position: absolute; right: 14px; top: -9px; padding: 0 6px; background: var(--paper); font: 11px/18px var(--ui); color: var(--ink-3); display: flex; gap: 6px; align-items: center; }
+  .D .q .side b { color: var(--ink-2); font-weight: 500; }
+  .D .q:not(.sel) .side { opacity: .85; }
+  .D .panel { width: 400px; flex: none; background: var(--surface); border-left: 1px solid var(--line); display: flex; flex-direction: column; }
+  .D .panel .body { padding: 4px 18px; display: flex; flex-direction: column; gap: 12px; }
+</style>
+</head>
+<body>
+<div class="chooser">
+  <h1>PaperSmith 页面结构样稿</h1>
+  <button data-v="A" class="on">A　大纸面 + 编辑抽屉</button>
+  <button data-v="B">B　在纸上直接改</button>
+  <button data-v="C">C　预览在上、源码在下</button>
+  <button data-v="D">D　试卷流</button>
+</div>
+
+<!-- ================= A ================= -->
+<section class="variant on" id="A">
+  <div class="note">
+    <div><h2>A　大纸面 + 编辑抽屉</h2><p>知识点和题目列表合成左边一栏；中间是按真实 A4 宽度显示的纸面，占了大半个窗口。点“编辑”从右边滑出抽屉改源码，纸面不缩小，抽屉可以收起。</p></div>
+    <div><h3>适合</h3><ul><li>大部分时间在看题、挑题，偶尔改</li><li>想看到接近打印效果的大小</li></ul></div>
+    <div><h3>代价</h3><ul><li>抽屉打开时会盖住纸面右侧一部分</li><li>知识点树变成下拉，不能一直展开着</li></ul></div>
+  </div>
+  <div class="stage"><div class="frame-wrap"><div class="frame A">
+    <div class="traffic"><i></i><i></i><i></i></div>
+    <aside class="left">
+      <div class="top">
+        <div class="btn" style="justify-content:space-between">高中数学 <span class="ghost">⌄</span></div>
+        <div class="scope"><div><div class="p">数学 / 函数 / 三角函数</div><div class="t">三角函数的图像与性质</div></div><span class="ghost">⌄</span></div>
+        <div class="search">⌕ 搜索题干、选项、解析</div>
+        <div style="display:flex;gap:6px"><span class="chip plain">所有题型 ⌄</span><span class="chip plain">所有难度 ⌄</span><span class="chip">#测试题 ×</span></div>
+      </div>
+      <ul class="qlist" data-list="1"></ul>
+    </aside>
+    <main class="desk">
+      <div class="bar">
+        <div class="mid"><span class="seg"><span>学生版</span><span class="on">教师版</span></span><span>100%</span></div>
+        <span class="btn">上一题</span><span class="btn">下一题</span><span class="btn primary">✎ 编辑</span>
+      </div>
+      <div class="paper sheet" data-paper="single"></div>
+      <aside class="drawer">
+        <div class="head"><h2>编辑</h2><span><span class="btn">收起</span> <span class="btn primary">保存</span></span></div>
+        <div class="body" data-editor="1"></div>
+      </aside>
+    </main>
+  </div></div></div>
+</section>
+
+<!-- ================= B ================= -->
+<section class="variant" id="B">
+  <div class="note">
+    <div><h2>B　在纸上直接改</h2><p>不再分“编辑”和“预览”两块：纸面就是编辑区。点题干、选项、解析中的任意一块，就在它下面展开源码，改完立刻看到排版结果。题型、难度、知识点这些放在右边窄栏。</p></div>
+    <div><h3>适合</h3><ul><li>希望所见即所得，眼睛不用左右来回看</li><li>纸面最大（约 800 像素宽）</li></ul></div>
+    <div><h3>代价</h3><ul><li>一次只展开一块源码，大段修改时不如整页源码方便</li><li>实现最复杂</li></ul></div>
+  </div>
+  <div class="stage"><div class="frame-wrap"><div class="frame B">
+    <div class="traffic"><i></i><i></i><i></i></div>
+    <aside class="left">
+      <div class="top">
+        <div class="btn" style="justify-content:space-between">高中数学 <span class="ghost">⌄</span></div>
+        <div class="kpbtn"><span><span class="crumb">知识点　</span>三角函数</span><span class="ghost">⌄</span></div>
+        <div class="search">⌕ 搜索</div>
+      </div>
+      <ul class="qlist" data-list="1"></ul>
+    </aside>
+    <main class="center">
+      <div class="bar"><span class="seg"><span>学生版</span><span class="on">教师版</span></span><span style="margin-left:auto" class="crumb">点纸上的任意一块来修改</span><span class="btn">撤销</span><span class="btn primary">保存</span></div>
+      <div class="paper sheet" data-paper="inline"></div>
+    </main>
+    <aside class="insp" data-inspector="1"></aside>
+  </div></div></div>
+</section>
+
+<!-- ================= C ================= -->
+<section class="variant" id="C">
+  <div class="note">
+    <div><h2>C　预览在上、源码在下</h2><p>右边整块上下分：上面是宽大的纸面预览，下面是源码编辑区，题干、选项、解析横着三栏并排。题型、难度、知识点等压成预览上方的一行。左边保留常开的知识点树和题目列表。</p></div>
+    <div><h3>适合</h3><ul><li>录题、校对为主，边打字边看效果</li><li>想一直看到知识点树</li></ul></div>
+    <div><h3>代价</h3><ul><li>纸面高度有限，长题（带多问的解答题）要滚动</li><li>窗口小于 1280 宽时会挤</li></ul></div>
+  </div>
+  <div class="stage"><div class="frame-wrap"><div class="frame C">
+    <div class="traffic"><i></i><i></i><i></i></div>
+    <aside class="left">
+      <div class="btn" style="justify-content:space-between;width:100%;margin-bottom:8px">高中数学 <span class="ghost">⌄</span></div>
+      <ul class="tree" data-tree="1"></ul>
+    </aside>
+    <aside class="list">
+      <div class="head"><div><div class="crumb">数学 / 函数 / 三角函数</div><h2>三角函数的图像与性质</h2></div><span class="btn primary">＋</span></div>
+      <div style="padding:0 14px 8px"><div class="search">⌕ 搜索</div></div>
+      <ul class="qlist" data-list="1"></ul>
+    </aside>
+    <main class="main">
+      <div class="meta" data-meta="1"></div>
+      <div class="preview"><div class="paper sheet" data-paper="single"></div></div>
+      <div class="dock">
+        <div class="tabs"><span class="on">内容</span><span>来源</span><span>自定义字段</span><span style="margin-left:auto" class="crumb">⌘S 保存</span></div>
+        <div class="cols" data-dock="1"></div>
+      </div>
+    </main>
+  </div></div></div>
+</section>
+
+<!-- ================= D ================= -->
+<section class="variant" id="D">
+  <div class="note">
+    <div><h2>D　试卷流</h2><p>题目列表和预览合二为一：中间是一张连续的纸，当前知识点下的题按卷面样子一道道排下来，每道题都是真实大小。点一道题，它被框出来，右边出现编辑面板；不点时右栏收起，纸面居中。</p></div>
+    <div><h3>适合</h3><ul><li>浏览、比较、挑题（以后组卷也在这个视图里）</li><li>老师习惯“翻卷子”的感觉</li></ul></div>
+    <div><h3>代价</h3><ul><li>一屏能看到的题数比列表少</li><li>题很多时要靠筛选和搜索定位</li></ul></div>
+  </div>
+  <div class="stage"><div class="frame-wrap"><div class="frame D">
+    <div class="traffic"><i></i><i></i><i></i></div>
+    <aside class="left">
+      <div class="btn" style="justify-content:space-between;width:100%;margin-bottom:8px">高中数学 <span class="ghost">⌄</span></div>
+      <ul class="tree" data-tree="1"></ul>
+    </aside>
+    <main class="stream">
+      <div class="bar"><div class="search">⌕ 在“三角函数”里搜索</div><span class="chip plain">所有题型 ⌄</span><span class="chip plain">所有难度 ⌄</span><span style="margin-left:auto" class="seg"><span>学生版</span><span class="on">教师版</span></span><span class="btn primary">＋ 新题</span></div>
+      <div class="paper sheet" data-paper="stream"></div>
+    </main>
+    <aside class="panel">
+      <div class="head"><h2>第 2 题</h2><span><span class="btn">关闭</span> <span class="btn primary">保存</span></span></div>
+      <div class="body" data-editor="1"></div>
+    </aside>
+  </div></div></div>
+</section>
+
+<script>
+const Q = [
+  {
+    type: "多选题", diff: 3, src: "2025 某市 高一期末测试 第 10 题", kp: "三角函数的图像与性质", tags: ["测试题"],
+    stem: String.raw`已知函数 $f(x)=2\sin\left(2x+\dfrac{\pi}{6}\right)$，则（　　）`,
+    options: [String.raw`$f(x)$ 的最小正周期为 $\pi$`, String.raw`$f(x)$ 的图像关于直线 $x=\dfrac{\pi}{6}$ 对称`, String.raw`$f(x)$ 在 $\left[0,\dfrac{\pi}{6}\right]$ 上单调递增`, String.raw`$f(x)$ 的最大值为 $1$`],
+    cols: 1, answer: "ABC",
+    solution: String.raw`$T=\dfrac{2\pi}{2}=\pi$；$x=\dfrac{\pi}{6}$ 时 $2x+\dfrac{\pi}{6}=\dfrac{\pi}{2}$，取最大值 $2$，所以 B 对、D 错；$x\in\left[0,\dfrac{\pi}{6}\right]$ 时 C 对。`,
+  },
+  {
+    type: "单选题", diff: 2, src: "", kp: "三角函数的图像与性质", tags: [],
+    stem: String.raw`函数 $y=\sin x+\sqrt3\cos x$ 的最大值为（　　）`,
+    options: ["$1$", String.raw`$\sqrt3$`, "$2$", String.raw`$1+\sqrt3$`], cols: 4, answer: "C",
+    solution: String.raw`$y=2\sin\left(x+\dfrac{\pi}{3}\right)$，最大值为 $2$。`,
+  },
+  {
+    type: "填空题", diff: 2, src: "", kp: "三角函数的图像与性质", tags: ["易错"],
+    stem: String.raw`将函数 $y=\sin 2x$ 的图像向左平移 $\dfrac{\pi}{6}$ 个单位，得到的函数解析式为 <span class="blank" data-ans="$y=\sin\left(2x+\dfrac{\pi}{3}\right)$"></span>。`,
+  },
+  {
+    type: "解答题", diff: 4, src: "2025 某省 高二联考测试 第 17 题", kp: "三角函数的图像与性质", tags: ["测试题"],
+    stem: String.raw`已知函数 $f(x)=\sin^2x+\sqrt3\sin x\cos x$。`,
+    parts: [String.raw`求 $f(x)$ 的最小正周期；`, String.raw`求 $f(x)$ 在 $\left[0,\dfrac{\pi}{2}\right]$ 上的最大值和最小值。`],
+    partAns: ["$T=\\pi$", "最大值 $\\dfrac32$，最小值 $0$"],
+  },
+];
+const L = "ABCD";
+
+function paperQ(q, n, opts = {}) {
+  const teacher = opts.teacher !== false;
+  let h = `<div class="q${opts.sel ? " sel" : ""}">`;
+  if (opts.side) h += `<div class="side"><b>${q.type}</b>${dots(q.diff)}${q.tags.map((t) => "<span>#" + t + "</span>").join("")}</div>`;
+  h += `<p>${n ? `<span class="qnum">${n}.</span>` : ""}${q.stem.replace(/<span class="blank" data-ans="([^"]+)"><\/span>/, (_, a) => `<span class="blank" style="${teacher ? "color:var(--red)" : ""}">${teacher ? a : ""}</span>`)}</p>`;
+  if (q.options) h += `<div class="opts c${q.cols}">${q.options.map((o, i) => `<span class="${teacher && q.answer.includes(L[i]) ? "ok" : ""}">${L[i]}. ${o}</span>`).join("")}</div>`;
+  if (q.parts) h += q.parts.map((p, i) => `<p style="margin-top:6px">(${i + 1}) ${p}</p>${teacher ? `<div class="ans"><span class="tag">答</span><span>${q.partAns[i]}</span></div>` : ""}`).join("");
+  if (teacher && q.answer) h += `<div class="ans"><span class="tag">答</span><span>${q.answer}</span></div>`;
+  if (teacher && q.solution && !opts.short) h += `<div class="ans"><span class="tag">析</span><span>${q.solution}</span></div>`;
+  return h + "</div>";
+}
+function dots(d) {
+  return `<span class="dots">${[1, 2, 3, 4, 5].map((i) => `<i class="${i <= d ? "on" : ""}"></i>`).join("")}</span>`;
+}
+function listHTML() {
+  return Q.map((q, i) => `<li class="${i === 0 ? "sel" : ""}"><div class="qmeta"><b>${q.type}</b>${dots(q.diff)}<span style="margin-left:auto">${q.src}</span></div><div class="qstem">${q.stem.replace(/<span class="blank"[^>]*><\/span>/, "＿＿＿＿")}</div><div class="qfoot">${q.kp}${q.tags.map((t) => ` <span style="color:var(--ink-3)">#${t}</span>`).join("")}</div></li>`).join("") +
+    `<li><div class="qmeta"><b>单选题</b>${dots(1)}</div><div class="qstem">函数 $y=\\tan x$ 的定义域是（　　）</div><div class="qfoot">三角函数的图像与性质</div></li>`;
+}
+function treeHTML() {
+  return `<li><span class="tw"></span>全部题目<span class="n">27</span></li><li><span class="tw"></span>未归类<span class="n">1</span></li>
+  <div class="section">知识点</div>
+  <li><span class="tw">›</span>集合与常用逻辑<span class="n">2</span></li>
+  <li><span class="tw">⌄</span>函数<span class="n">9</span></li>
+  <li class="d1"><span class="tw"></span>函数的概念与性质<span class="n">2</span></li>
+  <li class="d1"><span class="tw">⌄</span>三角函数<span class="n">5</span></li>
+  <li class="d2 sel"><span class="tw"></span>三角函数的图像与性质<span class="n">5</span></li>
+  <li class="d1"><span class="tw"></span>指数函数与对数函数<span class="n">2</span></li>
+  <li><span class="tw">›</span>数列<span class="n">3</span></li>
+  <li><span class="tw">›</span>平面向量<span class="n">2</span></li>
+  <li><span class="tw">›</span>导数<span class="n">1</span></li>
+  <div class="section">标签</div>
+  <li><span class="tw">#</span>测试题<span class="n">27</span></li><li><span class="tw">#</span>易错<span class="n">3</span></li><li><span class="tw">#</span>压轴<span class="n">2</span></li>`;
+}
+function editorHTML(q) {
+  const tex = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+  return `<div class="grid2">
+      <div><div class="field-label">题型</div><div class="input">${q.type} ⌄</div></div>
+      <div><div class="field-label">难度</div><div style="height:28px;display:flex;align-items:center;gap:8px"><span class="dots big">${[1,2,3,4,5].map((i) => `<i class="${i <= q.diff ? "on" : ""}"></i>`).join("")}</span><span class="crumb">较易</span></div></div>
+    </div>
+    <div><div class="field-label">知识点</div><span class="chip">三角函数 / ${q.kp} ×</span> <span class="btn small"><b>＋</b> 知识点</span></div>
+    <div><div class="field-label">题干</div><div class="src tex2jax_ignore">${tex(q.stem)}</div></div>
+    <div><div class="field-label">选项　<span class="crumb">点字母标出正确答案</span></div>
+      ${(q.options || []).map((o, i) => `<div class="optrow"><span class="lab ${q.answer.includes(L[i]) ? "ok" : ""}">${L[i]}</span><div class="src tex2jax_ignore">${tex(o)}</div></div>`).join("")}
+      <span class="btn small"><b>＋</b> 添加选项</span></div>
+    <div><div class="field-label">解析</div><div class="src tex2jax_ignore">${tex(q.solution || "")}</div></div>`;
+}
+
+// 填充
+document.querySelectorAll("[data-list]").forEach((el) => (el.innerHTML = listHTML()));
+document.querySelectorAll("[data-tree]").forEach((el) => (el.innerHTML = treeHTML()));
+document.querySelectorAll("[data-editor]").forEach((el, i) => (el.innerHTML = editorHTML(Q[el.closest(".D") ? 1 : 0])));
+document.querySelectorAll('[data-paper="single"]').forEach((el) => (el.innerHTML = paperQ(Q[0], 0)));
+document.querySelectorAll('[data-paper="stream"]').forEach((el) => {
+  el.innerHTML = `<div class="paper-title">三角函数的图像与性质</div><div class="paper-sub">共 5 道，教师版</div>` +
+    Q.map((q, i) => paperQ(q, i + 1, { side: true, sel: i === 1, short: i !== 1 })).join("");
+});
+document.querySelectorAll('[data-paper="inline"]').forEach((el) => {
+  const q = Q[0];
+  el.innerHTML = `
+    <div class="blk"><span class="blk-tag">题干</span><p>${q.stem}</p></div>
+    <div class="blk" style="margin-top:8px"><span class="blk-tag">选项</span><div class="opts c1" style="margin-top:0"><span class="ok">A. ${q.options[0]}</span></div></div>
+    <div class="blk edit"><span class="blk-tag">正在改</span>
+      <div class="opts c1" style="margin-top:0"><span class="ok">B. ${q.options[1]}</span></div>
+      <div class="inline-src"><span class="tex2jax_ignore">$f(x)$ 的图像关于直线 $x=\\dfrac{\\pi}{6}$ 对称</span><div class="tools"><span class="btn small" style="background:var(--red);color:#fff">✓ 正确答案</span><span class="btn small">上移</span><span class="btn small">删除</span><span class="crumb" style="margin-left:auto">Esc 收起</span></div></div>
+    </div>
+    <div class="blk hover"><div class="opts c1" style="margin-top:0"><span class="ok">C. ${q.options[2]}</span></div></div>
+    <div class="blk"><div class="opts c1" style="margin-top:0"><span>D. ${q.options[3]}</span></div></div>
+    <div class="blk" style="margin-top:6px"><span class="blk-tag">答案</span><div class="ans" style="margin-top:0"><span class="tag">答</span><span>ABC</span></div></div>
+    <div class="blk"><span class="blk-tag">解析</span><div class="ans" style="margin-top:4px"><span class="tag">析</span><span>${q.solution}</span></div></div>
+    <div style="margin-top:22px;display:flex;gap:8px;font-family:var(--ui)"><span class="btn small"><b>＋</b> 选项</span><span class="btn small"><b>＋</b> 命题列表</span><span class="btn small"><b>＋</b> 配图</span></div>`;
+});
+document.querySelectorAll("[data-inspector]").forEach((el) => {
+  el.innerHTML = `
+    <div><div class="field-label">学科</div><div class="input">数学 ⌄</div></div>
+    <div><div class="field-label">题型</div><div class="input">多选题 ⌄</div></div>
+    <div><div class="field-label">难度</div><span class="dots big">${[1,2,3,4,5].map((i) => `<i class="${i <= 3 ? "on" : ""}"></i>`).join("")}</span> <span class="crumb">中等</span></div>
+    <div><div class="field-label">知识点</div><span class="chip">三角函数的图像与性质 ×</span><div style="margin-top:6px"><span class="btn small"><b>＋</b> 知识点</span></div></div>
+    <div><div class="field-label">标签</div><span class="chip plain">测试题 ×</span></div>
+    <div><div class="field-label">来源</div><div class="input">2025 某市 高一期末测试 第 10 题</div></div>
+    <div style="margin-top:auto" class="crumb">编号 3　第 2 版　改于 2026/12/7</div>`;
+});
+document.querySelectorAll("[data-meta]").forEach((el) => {
+  el.innerHTML = `<span class="chip plain">数学 ⌄</span><span class="chip plain">多选题 ⌄</span><span class="dots">${[1,2,3,4,5].map((i) => `<i class="${i <= 3 ? "on" : ""}"></i>`).join("")}</span>
+    <span class="sep"></span><span class="chip">三角函数的图像与性质 ×</span><span class="btn small"><b>＋</b> 知识点</span>
+    <span class="sep"></span><span class="chip plain">#测试题</span><span class="crumb">2025 某市 高一期末测试 第 10 题</span>
+    <span class="right"><span class="seg"><span>学生版</span><span class="on">教师版</span></span><span class="btn primary">保存</span></span>`;
+});
+document.querySelectorAll("[data-dock]").forEach((el) => {
+  const q = Q[0];
+  const tex = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+  el.innerHTML = `<div><div class="field-label">题干</div><div class="src tex2jax_ignore" style="height:200px">${tex(q.stem)}</div></div>
+    <div><div class="field-label">选项　<span class="crumb">点字母标答案</span></div>${q.options.map((o, i) => `<div class="optrow"><span class="lab ${q.answer.includes(L[i]) ? "ok" : ""}">${L[i]}</span><div class="src tex2jax_ignore">${tex(o)}</div></div>`).join("")}</div>
+    <div><div class="field-label">解析</div><div class="src tex2jax_ignore" style="height:200px">${tex(q.solution)}</div></div>`;
+});
+
+// 切换和缩放
+const buttons = document.querySelectorAll(".chooser button");
+buttons.forEach((b) => b.addEventListener("click", () => {
+  buttons.forEach((x) => x.classList.toggle("on", x === b));
+  document.querySelectorAll(".variant").forEach((v) => v.classList.toggle("on", v.id === b.dataset.v));
+  fit();
+}));
+function fit() {
+  document.querySelectorAll(".variant.on .frame-wrap").forEach((w) => {
+    const s = w.clientWidth / 1440;
+    w.style.height = 900 * s + "px";
+    w.querySelector(".frame").style.transform = `scale(${s})`;
+  });
+}
+window.addEventListener("resize", fit);
+fit();
+</script>
+</body>
+</html>

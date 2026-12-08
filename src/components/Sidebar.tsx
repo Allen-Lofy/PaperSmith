@@ -1,0 +1,402 @@
+// 左侧栏：学科、全部 / 未归类、知识点树（新建、改名、拖动、删除）、标签、题型管理入口。
+
+import { useEffect, useMemo, useRef, useState, type DragEvent } from "react";
+import { api, errorText } from "../api";
+import type { KnowledgePoint } from "../types";
+import { Icon } from "./Icon";
+
+export type Scope = { kind: "all" } | { kind: "unclassified" } | { kind: "kp"; id: number };
+
+interface Props {
+  subjects: string[];
+  subject: string;
+  onSubject: (s: string) => void;
+  kps: KnowledgePoint[];
+  onKpsChanged: () => void;
+  scope: Scope;
+  onScope: (s: Scope) => void;
+  tags: string[];
+  tag: string | undefined;
+  onTag: (t: string | undefined) => void;
+  onOpenTypes: () => void;
+  ask: (message: string, ok: string, danger?: boolean) => Promise<boolean>;
+  onError: (msg: string) => void;
+}
+
+type Drop = { id: number; zone: "before" | "inside" | "after" } | null;
+
+export function Sidebar(props: Props) {
+  const { kps, subject, scope, onScope, onKpsChanged, onError, ask } = props;
+  const [expanded, setExpanded] = useState<Set<number>>(new Set());
+  const [editing, setEditing] = useState<number | "new-root" | { parent: number } | null>(null);
+  const [menu, setMenu] = useState<number | null>(null);
+  const [dragging, setDragging] = useState<number | null>(null);
+  const [drop, setDrop] = useState<Drop>(null);
+
+  const children = useMemo(() => {
+    const m = new Map<number | null, KnowledgePoint[]>();
+    for (const k of kps) {
+      const list = m.get(k.parent_id) ?? [];
+      list.push(k);
+      m.set(k.parent_id, list);
+    }
+    for (const list of m.values()) list.sort((a, b) => a.order - b.order || a.id - b.id);
+    return m;
+  }, [kps]);
+
+  // 含下级的题数（一道题挂在多个子知识点上会重复计，只作参考）
+  const totals = useMemo(() => {
+    const memo = new Map<number, number>();
+    const total = (k: KnowledgePoint): number => {
+      const hit = memo.get(k.id);
+      if (hit !== undefined) return hit;
+      const n = k.question_count + (children.get(k.id) ?? []).reduce((s, c) => s + total(c), 0);
+      memo.set(k.id, n);
+      return n;
+    };
+    kps.forEach(total);
+    return memo;
+  }, [kps, children]);
+
+  // 换学科（或第一次拿到知识点）时默认展开第一层
+  const expandedFor = useRef<string | null>(null);
+  useEffect(() => {
+    const roots = children.get(null) ?? [];
+    if (expandedFor.current === subject || roots.length === 0) return;
+    expandedFor.current = subject;
+    setExpanded(new Set(roots.map((k) => k.id)));
+  }, [subject, children]);
+
+  const toggle = (id: number) =>
+    setExpanded((s) => {
+      const n = new Set(s);
+      if (n.has(id)) n.delete(id);
+      else n.add(id);
+      return n;
+    });
+
+  const run = async (f: () => Promise<unknown>) => {
+    try {
+      await f();
+      onKpsChanged();
+      return true;
+    } catch (e) {
+      onError(errorText(e));
+      return false;
+    }
+  };
+
+  const create = (parent: number | null, name: string) =>
+    run(async () => {
+      if (!name.trim()) return;
+      const k = await api.createKnowledgePoint(subject, parent, name);
+      if (parent !== null) setExpanded((s) => new Set(s).add(parent));
+      onScope({ kind: "kp", id: k.id });
+    });
+
+  const remove = async (k: KnowledgePoint) => {
+    setMenu(null);
+    const u = await api.knowledgePointUsage(k.id);
+    const parts = [u.descendants ? `连同 ${u.descendants} 个下级知识点` : "", u.questions ? `${u.questions} 道题会变成未归类（题不会删）` : ""].filter(Boolean);
+    const ok = await ask(`删除知识点“${k.name}”？${parts.length ? parts.join("，") + "。" : ""}`, "删除", true);
+    if (!ok) return;
+    if (await run(() => api.deleteKnowledgePoint(k.id))) {
+      if (scope.kind === "kp") onScope({ kind: "all" });
+    }
+  };
+
+  const onDragOver = (e: DragEvent, k: KnowledgePoint) => {
+    if (dragging === null || dragging === k.id) return;
+    e.preventDefault();
+    const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    const y = (e.clientY - rect.top) / rect.height;
+    setDrop({ id: k.id, zone: y < 0.28 ? "before" : y > 0.72 ? "after" : "inside" });
+  };
+
+  const onDrop = async (e: DragEvent) => {
+    e.preventDefault();
+    const d = drop;
+    const id = dragging;
+    setDrop(null);
+    setDragging(null);
+    if (!d || id === null) return;
+    const target = kps.find((k) => k.id === d.id)!;
+    if (d.zone === "inside") {
+      const n = (children.get(target.id) ?? []).filter((c) => c.id !== id).length;
+      await run(() => api.moveKnowledgePoint(id, target.id, n));
+      setExpanded((s) => new Set(s).add(target.id));
+    } else {
+      const siblings = (children.get(target.parent_id) ?? []).filter((c) => c.id !== id);
+      const i = siblings.findIndex((c) => c.id === target.id) + (d.zone === "after" ? 1 : 0);
+      await run(() => api.moveKnowledgePoint(id, target.parent_id, i));
+    }
+  };
+
+  const renderNode = (k: KnowledgePoint, depth: number) => {
+    const kids = children.get(k.id) ?? [];
+    const open = expanded.has(k.id);
+    const selected = scope.kind === "kp" && scope.id === k.id;
+    const dropClass = drop?.id === k.id ? ` drop-${drop.zone}` : "";
+    return (
+      <li key={k.id} role="treeitem" aria-expanded={kids.length ? open : undefined} aria-selected={selected}>
+        <div
+          className={`nav-row tree-row${selected ? " selected" : ""}${dropClass}`}
+          style={{ paddingLeft: 8 + depth * 14 }}
+          draggable={editing !== k.id}
+          onDragStart={(e) => {
+            setDragging(k.id);
+            e.dataTransfer.effectAllowed = "move";
+          }}
+          onDragEnd={() => {
+            setDragging(null);
+            setDrop(null);
+          }}
+          onDragOver={(e) => onDragOver(e, k)}
+          onDragLeave={() => setDrop((d) => (d?.id === k.id ? null : d))}
+          onDrop={onDrop}
+          onClick={() => onScope({ kind: "kp", id: k.id })}
+          onDoubleClick={() => setEditing(k.id)}
+        >
+          <button
+            type="button"
+            className={`twisty${kids.length ? "" : " empty"}`}
+            tabIndex={-1}
+            aria-label={open ? "收起" : "展开"}
+            onClick={(e) => {
+              e.stopPropagation();
+              toggle(k.id);
+            }}
+          >
+            {kids.length > 0 && <Icon name={open ? "chevronDown" : "chevronRight"} size={12} />}
+          </button>
+          {editing === k.id ? (
+            <InlineInput
+              initial={k.name}
+              onDone={async (name) => {
+                setEditing(null);
+                if (name !== null && name.trim() && name.trim() !== k.name) await run(() => api.renameKnowledgePoint(k.id, name));
+              }}
+            />
+          ) : (
+            <span className="nav-label" title={k.name}>
+              {k.name}
+            </span>
+          )}
+          <span className="nav-count">{totals.get(k.id) || ""}</span>
+          <span className="row-tools">
+            <button
+              type="button"
+              className="ghost-icon"
+              title="添加下级知识点"
+              onClick={(e) => {
+                e.stopPropagation();
+                setExpanded((s) => new Set(s).add(k.id));
+                setEditing({ parent: k.id });
+              }}
+            >
+              <Icon name="plus" size={13} />
+            </button>
+            <button
+              type="button"
+              className="ghost-icon"
+              title="更多"
+              onClick={(e) => {
+                e.stopPropagation();
+                setMenu(menu === k.id ? null : k.id);
+              }}
+            >
+              <Icon name="more" size={13} />
+            </button>
+          </span>
+          {menu === k.id && (
+            <Menu onClose={() => setMenu(null)}>
+              <button type="button" onClick={() => (setMenu(null), setEditing(k.id))}>
+                <Icon name="pencil" size={13} /> 改名
+              </button>
+              <button type="button" className="danger" onClick={() => remove(k)}>
+                <Icon name="trash" size={13} /> 删除
+              </button>
+            </Menu>
+          )}
+        </div>
+        {open && (kids.length > 0 || (typeof editing === "object" && editing?.parent === k.id)) && (
+          <ul role="group">
+            {kids.map((c) => renderNode(c, depth + 1))}
+            {typeof editing === "object" && editing?.parent === k.id && (
+              <li>
+                <div className="nav-row tree-row" style={{ paddingLeft: 8 + (depth + 1) * 14 }}>
+                  <span className="twisty empty" />
+                  <InlineInput
+                    initial=""
+                    placeholder="知识点名称"
+                    onDone={async (name) => {
+                      setEditing(null);
+                      if (name) await create(k.id, name);
+                    }}
+                  />
+                </div>
+              </li>
+            )}
+          </ul>
+        )}
+      </li>
+    );
+  };
+
+  const roots = children.get(null) ?? [];
+
+  return (
+    <nav className="sidebar" aria-label="题库导航">
+      <div className="sidebar-top" data-tauri-drag-region>
+        <select className="subject-select" value={props.subject} onChange={(e) => props.onSubject(e.target.value)} aria-label="学科">
+          <option value="">全部学科</option>
+          {props.subjects.map((s) => (
+            <option key={s}>{s}</option>
+          ))}
+        </select>
+      </div>
+
+      <div className="sidebar-scroll">
+        <ul className="nav-list">
+          <li>
+            <button type="button" className={`nav-row${scope.kind === "all" ? " selected" : ""}`} onClick={() => onScope({ kind: "all" })}>
+              <Icon name="stack" />
+              <span className="nav-label">全部题目</span>
+            </button>
+          </li>
+          <li>
+            <button
+              type="button"
+              className={`nav-row${scope.kind === "unclassified" ? " selected" : ""}`}
+              onClick={() => onScope({ kind: "unclassified" })}
+            >
+              <Icon name="inbox" />
+              <span className="nav-label">未归类</span>
+            </button>
+          </li>
+        </ul>
+
+        <div className="nav-section">
+          <span>知识点</span>
+          {subject && (
+            <button type="button" className="ghost-icon" title="添加知识点" onClick={() => setEditing("new-root")}>
+              <Icon name="plus" size={13} />
+            </button>
+          )}
+        </div>
+        {subject ? (
+          <ul className="nav-list tree" role="tree" onDragOver={(e) => dragging !== null && e.preventDefault()}>
+            {roots.map((k) => renderNode(k, 0))}
+            {editing === "new-root" && (
+              <li>
+                <div className="nav-row tree-row" style={{ paddingLeft: 8 }}>
+                  <span className="twisty empty" />
+                  <InlineInput
+                    initial=""
+                    placeholder="知识点名称"
+                    onDone={async (name) => {
+                      setEditing(null);
+                      if (name) await create(null, name);
+                    }}
+                  />
+                </div>
+              </li>
+            )}
+            {roots.length === 0 && editing !== "new-root" && (
+              <li className="nav-empty">
+                还没有知识点。
+                <button type="button" className="link" onClick={() => setEditing("new-root")}>
+                  添加第一个
+                </button>
+              </li>
+            )}
+          </ul>
+        ) : (
+          <p className="nav-empty">先在上面选一个学科，再整理它的知识点。</p>
+        )}
+
+        {props.tags.length > 0 && (
+          <>
+            <div className="nav-section">
+              <span>标签</span>
+            </div>
+            <ul className="nav-list">
+              {props.tags.map((t) => (
+                <li key={t}>
+                  <button
+                    type="button"
+                    className={`nav-row${props.tag === t ? " selected" : ""}`}
+                    onClick={() => props.onTag(props.tag === t ? undefined : t)}
+                  >
+                    <Icon name="tag" />
+                    <span className="nav-label">{t}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+      </div>
+
+      <div className="sidebar-bottom">
+        <button type="button" className="nav-row" onClick={props.onOpenTypes}>
+          <Icon name="shapes" />
+          <span className="nav-label">题型</span>
+        </button>
+      </div>
+    </nav>
+  );
+}
+
+/** 原地输入：回车确定，Esc 或点别处取消（点别处时有内容也算确定） */
+function InlineInput({ initial, placeholder, onDone }: { initial: string; placeholder?: string; onDone: (v: string | null) => void }) {
+  const ref = useRef<HTMLInputElement>(null);
+  const done = useRef(false);
+  useEffect(() => {
+    ref.current?.focus();
+    ref.current?.select();
+  }, []);
+  const finish = (v: string | null) => {
+    if (done.current) return;
+    done.current = true;
+    onDone(v);
+  };
+  return (
+    <input
+      ref={ref}
+      className="inline-input"
+      defaultValue={initial}
+      placeholder={placeholder}
+      onClick={(e) => e.stopPropagation()}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") finish(e.currentTarget.value);
+        if (e.key === "Escape") finish(null);
+      }}
+      onBlur={(e) => finish(e.currentTarget.value.trim() ? e.currentTarget.value : null)}
+    />
+  );
+}
+
+/** 小菜单：点别处关闭 */
+export function Menu({ children, onClose }: { children: React.ReactNode; onClose: () => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const onDown = (e: MouseEvent) => {
+      if (!ref.current?.contains(e.target as Node)) onClose();
+    };
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    // 下一轮再监听，免得打开菜单的那次点击把它关掉
+    const timer = setTimeout(() => window.addEventListener("mousedown", onDown));
+    window.addEventListener("keydown", onKey);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("mousedown", onDown);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [onClose]);
+  return (
+    <div ref={ref} className="menu" role="menu" onClick={(e) => e.stopPropagation()}>
+      {children}
+    </div>
+  );
+}

@@ -27,6 +27,15 @@ pub fn run() {
             commands::get_question,
             commands::save_question,
             commands::delete_question,
+            commands::save_question_type,
+            commands::question_type_usage,
+            commands::delete_question_type,
+            commands::list_knowledge_points,
+            commands::create_knowledge_point,
+            commands::rename_knowledge_point,
+            commands::move_knowledge_point,
+            commands::knowledge_point_usage,
+            commands::delete_knowledge_point,
         ])
         .run(tauri::generate_context!())
         .expect("PaperSmith 启动失败");
