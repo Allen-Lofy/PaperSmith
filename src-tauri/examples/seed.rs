@@ -5,7 +5,12 @@
 //! cargo run --example seed                 # 加到默认题库（文稿/PaperSmith/我的题库）
 //! cargo run --example seed -- <题库文件夹>   # 加到指定题库
 //! cargo run --example seed -- --remove     # 删掉所有带“测试题”标签的题
+//! cargo run --example seed -- --rerender-tikz  # 把题库里所有 TikZ 配图重新编译一遍
+//! cargo run --example seed -- --remove-tag TikZ # 只删带某个标签的测试题（之后再运行就会按新数据补回来）
 //! ```
+//!
+//! 分两组：基础题（覆盖全部题型）和多图题（带标签“多图测试”：并排、右侧、选项是图、小问配图、TikZ）。
+//! 每组单独判断加过没有，已经加过的组不会重复加。
 //!
 //! 题目都是为测试编写的，不是真题；来源字段里的考试名也是虚构的。
 
@@ -13,9 +18,11 @@ use std::path::PathBuf;
 
 use papersmith_lib::library::types::QuestionType;
 use papersmith_lib::library::{Library, Question, QuestionFilter, default_library_path};
+use papersmith_lib::render;
 use serde_json::{Value, json};
 
 const TAG: &str = "测试题";
+const FIG_TAG: &str = "多图测试";
 
 struct Seed {
     subject: &'static str,
@@ -539,10 +546,382 @@ fn double_choice_type() -> QuestionType {
     }
 }
 
+/// 多图题：配图用 examples/figures 里的 SVG，另有两道 TikZ（本机有 TeX 时编译）
+fn figure_seeds(lib: &mut Library) -> (Vec<Seed>, Option<String>) {
+    let mut svg = |text: &str| lib.import_asset(text.as_bytes()).expect("存配图失败").key;
+    let incline = svg(include_str!("figures/incline.svg"));
+    let vt = svg(include_str!("figures/vt-graph.svg"));
+    let spring = svg(include_str!("figures/spring.svg"));
+    let apparatus = svg(include_str!("figures/apparatus.svg"));
+    let opt: Vec<String> = [
+        include_str!("figures/opt-a.svg"),
+        include_str!("figures/opt-b.svg"),
+        include_str!("figures/opt-c.svg"),
+        include_str!("figures/opt-d.svg"),
+        include_str!("figures/opt-e.svg"),
+        include_str!("figures/opt-f.svg"),
+    ]
+    .iter()
+    .map(|t| svg(t))
+    .collect();
+
+    let mut seeds = vec![
+        Seed {
+            subject: "物理",
+            grade: "高一",
+            type_id: "solution",
+            difficulty: 3,
+            kp: &["力学", "牛顿运动定律"],
+            tags: &[FIG_TAG],
+            source: None,
+            body: json!({
+                "kind": "solution",
+                "stem": r"如图 1，质量为 $m$ 的物块从倾角为 $\theta$ 的光滑斜面顶端由静止释放，其速度随时间变化的关系如图 2 所示，重力加速度为 $g$。",
+                "figures": [
+                    { "asset": incline, "width": 0.44, "caption": "", "aspect": 0.63 },
+                    { "asset": vt, "width": 0.4, "caption": "", "aspect": 0.68 }
+                ],
+                "figure_layout": "row", "figure_auto": true,
+                "parts": [
+                    { "stem": "求物块下滑的加速度大小；", "answer": r"$a=g\sin\theta$", "solution": "" },
+                    { "stem": r"说明图 2 中 $t_1$ 之后物块的运动情况。", "answer": "物块到达水平面后做匀速直线运动", "solution": "" }
+                ],
+                "answer": "", "solution": ""
+            }),
+        },
+        Seed {
+            subject: "物理",
+            grade: "高一",
+            type_id: "single_choice",
+            difficulty: 2,
+            kp: &["运动学", "匀变速直线运动"],
+            tags: &[FIG_TAG],
+            source: None,
+            body: json!({
+                "kind": "choice", "multiple": false,
+                "stem": r"物体由静止开始做匀加速直线运动，下列 $v$–$t$ 图像中正确的是（　　）",
+                "options": [
+                    { "label": "A", "text": "", "figure": opt[0] },
+                    { "label": "B", "text": "", "figure": opt[1] },
+                    { "label": "C", "text": "", "figure": opt[2] },
+                    { "label": "D", "text": "", "figure": opt[3] }
+                ],
+                "answer": ["B"],
+                "solution": r"初速度为零的匀加速直线运动 $v=at$，图像是过原点的倾斜直线。"
+            }),
+        },
+        Seed {
+            subject: "物理",
+            grade: "高一",
+            type_id: "multi_choice",
+            difficulty: 3,
+            kp: &["运动学", "匀变速直线运动"],
+            tags: &[FIG_TAG],
+            source: None,
+            body: json!({
+                "kind": "choice", "multiple": true,
+                "stem": "甲、乙、丙、丁四个物体沿同一直线运动，它们的速度—时间图像如下，其中做匀变速直线运动的是（　　）",
+                "figures": [
+                    { "asset": opt[0], "width": 0.22, "caption": "甲", "aspect": 0.85 },
+                    { "asset": opt[1], "width": 0.22, "caption": "乙", "aspect": 0.85 },
+                    { "asset": opt[2], "width": 0.22, "caption": "丙", "aspect": 0.85 },
+                    { "asset": opt[3], "width": 0.22, "caption": "丁", "aspect": 0.85 }
+                ],
+                "figure_layout": "row", "figure_auto": false,
+                "options": opts(&["甲", "乙", "丙", "丁"]),
+                "answer": ["B", "C"],
+                "solution": "乙、丙的图像是倾斜直线，加速度不变；甲是匀速，丁的加速度在变。"
+            }),
+        },
+        Seed {
+            subject: "物理",
+            grade: "高二",
+            type_id: "solution",
+            difficulty: 4,
+            kp: &["机械振动", "简谐运动"],
+            tags: &[FIG_TAG],
+            source: None,
+            body: json!({
+                "kind": "solution",
+                "stem": r"如图 3，劲度系数为 $k$ 的轻弹簧上端固定，下端挂一质量为 $m$ 的物块。把物块从平衡位置向下拉 $A$ 后由静止释放，不计空气阻力。",
+                "figures": [{ "asset": spring, "width": 0.18, "caption": "", "aspect": 2.09 }],
+                "figure_layout": "right", "figure_auto": true,
+                "parts": [
+                    { "stem": "证明物块做简谐运动；", "answer": "", "solution": r"以平衡位置为原点、向下为正，回复力 $F=-kx$。" },
+                    { "stem": r"若用 $v$–$t$ 图像表示物块从释放开始的运动，下图是否可能正确？说明理由。",
+                      "figures": [{ "asset": vt, "width": 0.36, "caption": "", "aspect": 0.68 }],
+                      "figure_layout": "below",
+                      "answer": "不可能", "solution": "简谐运动的速度随时间按正弦规律变化，不会保持不变。" }
+                ],
+                "answer": "", "solution": ""
+            }),
+        },
+        Seed {
+            subject: "化学",
+            grade: "高一",
+            type_id: "fill",
+            difficulty: 2,
+            kp: &["化学实验", "气体的制备"],
+            tags: &[FIG_TAG],
+            source: None,
+            body: json!({
+                "kind": "fill",
+                "stem": r"用图示装置制取二氧化碳并检验，锥形瓶中发生反应的化学方程式为{{blank:1}}；装置甲中可以观察到的现象是{{blank:2}}。",
+                "figures": [{ "asset": apparatus, "width": 0.56, "caption": "实验装置", "aspect": 0.53 }],
+                "figure_layout": "below", "figure_auto": true,
+                "blanks": [
+                    { "answer": r"$\ce{CaCO3 + 2HCl -> CaCl2 + H2O + CO2 ^}$" },
+                    { "answer": "澄清石灰水变浑浊" }
+                ],
+                "solution": ""
+            }),
+        },
+    ];
+
+    // 6 张图：每行 3 张，两行
+    seeds.push(Seed {
+        subject: "物理", grade: "高一", type_id: "single_choice", difficulty: 3,
+        kp: &["运动学", "匀变速直线运动"], tags: &[FIG_TAG], source: None,
+        body: json!({
+            "kind": "choice", "multiple": false,
+            "stem": "下面六幅 $v$–$t$ 图像中，表示物体做匀变速直线运动的有（　　）",
+            "figures": [
+                { "asset": opt[0], "width": 0.24, "caption": "①", "aspect": 0.85, "wrap": "none", "align": "center" },
+                { "asset": opt[1], "width": 0.24, "caption": "②", "aspect": 0.85, "wrap": "none", "align": "center" },
+                { "asset": opt[2], "width": 0.24, "caption": "③", "aspect": 0.85, "wrap": "none", "align": "center" },
+                { "asset": opt[3], "width": 0.24, "caption": "④", "aspect": 0.85, "wrap": "none", "align": "center" },
+                { "asset": opt[4], "width": 0.24, "caption": "⑤", "aspect": 0.85, "wrap": "none", "align": "center" },
+                { "asset": opt[5], "width": 0.24, "caption": "⑥", "aspect": 0.85, "wrap": "none", "align": "center" }
+            ],
+            "figure_columns": { "1": 3 }, "figure_auto": false,
+            "options": opts(&["①②", "②③", "③⑤", "②⑤"]),
+            "answer": ["B"],
+            "solution": "②③是倾斜直线，加速度不变；⑤先减速后匀速，⑥的加速度在变。"
+        }),
+    });
+    // 两张图一左一右：每行 2 张，图 1 靠左、图 2 靠右
+    seeds.push(Seed {
+        subject: "物理", grade: "高一", type_id: "solution", difficulty: 2,
+        kp: &["力学", "牛顿运动定律"], tags: &[FIG_TAG], source: None,
+        body: json!({
+            "kind": "solution",
+            "stem": r"如图，左边是物块在斜面上的受力情景，右边是它运动的 $v$–$t$ 图像。根据两幅图说明物块的运动过程。",
+            "figures": [
+                { "asset": incline, "width": 0.4, "caption": "", "aspect": 0.63, "wrap": "none", "align": "left" },
+                { "asset": vt, "width": 0.36, "caption": "", "aspect": 0.68, "wrap": "none", "align": "right" }
+            ],
+            "figure_columns": { "1": 2 }, "figure_auto": false,
+            "parts": [], "answer": "先沿斜面匀加速下滑，到 $t_1$ 后匀速运动。", "solution": ""
+        }),
+    });
+
+    let mut note = None;
+    match render::find_tools() {
+        Some(tools) => {
+            // 返回配图的键和按原始尺寸该占的栏宽（一栏按 425 pt 算），图里的字才和正文一样大
+            let mut tikz = |code: &str| -> (String, f64) {
+                let svg = render::compile_tikz(&tools, code).expect("TikZ 编译失败");
+                let asset = lib.store_tikz(code, &svg).expect("存 TikZ 失败");
+                let w = asset
+                    .width
+                    .map_or(0.4, |w| (w / 425.0 * 100.0).round() / 100.0);
+                (asset.key, w)
+            };
+            let (parabola, parabola_w) = tikz(
+                r"\draw[->] (-1,0) -- (3.4,0) node[right] {$x$};
+\draw[->] (0,-1.4) -- (0,2.4) node[above] {$y$};
+\draw[thick, domain=-0.6:2.6, smooth, samples=50] plot (\x, {\x*\x - 2*\x});
+\fill (1,-1) circle (1.5pt) node[below] {$(1,-1)$};
+\node[below left] at (0,0) {$O$};",
+            );
+            let (triangle, triangle_w) = tikz(
+                r"\coordinate[label=above:$A$] (A) at (1.2,2.4);
+\coordinate[label=below left:$B$] (B) at (0,0);
+\coordinate[label=below right:$C$] (C) at (3.6,0);
+\coordinate[label=below:$D$] (D) at (1.2,0);
+\draw[thick] (A) -- (B) -- (C) -- cycle;
+\draw[dashed] (A) -- (D);
+\draw (1.2,0.25) -| (1.45,0);
+\node at (1.8,-0.75) {图 4};",
+            );
+            // 数学多图：选项是四个函数图像
+            let graph = |f: &str, domain: &str| {
+                format!(
+                    "\\draw[->] (-1.6,0) -- (1.8,0) node[right] {{$x$}};\n\\draw[->] (0,-1.4) -- (0,1.8) node[above] {{$y$}};\n\\draw[thick, domain={domain}, smooth, samples=60] plot (\\x, {{{f}}});\n\\node[below left] at (0,0) {{$O$}};"
+                )
+            };
+            let g_exp = tikz(&graph("pow(2,\\x)/2", "-1.5:1.2")).0;
+            let g_log = tikz(&graph("ln(\\x)/ln(2)/1.5", "0.15:1.7")).0;
+            let g_sq = tikz(&graph("\\x*\\x", "-1.25:1.25")).0;
+            let g_inv = tikz(&graph("0.3/\\x", "0.18:1.7")).0;
+            seeds.push(Seed {
+                subject: "数学",
+                grade: "高一",
+                type_id: "single_choice",
+                difficulty: 1,
+                kp: &["函数", "指数函数与对数函数"],
+                tags: &[FIG_TAG, "TikZ"],
+                source: None,
+                body: json!({
+                    "kind": "choice", "multiple": false,
+                    "stem": r"函数 $y=\log_2 x$ 的大致图像是（　　）",
+                    "options": [
+                        { "label": "A", "text": "", "figure": g_exp },
+                        { "label": "B", "text": "", "figure": g_log },
+                        { "label": "C", "text": "", "figure": g_sq },
+                        { "label": "D", "text": "", "figure": g_inv }
+                    ],
+                    "answer": ["B"],
+                    "solution": r"$y=\log_2 x$ 的定义域是 $(0,+\infty)$，过点 $(1,0)$，单调递增。"
+                }),
+            });
+            // 数学多图：两张图并排（圆锥和它的侧面展开图）
+            let (cone, cone_w) = tikz(
+                r"\draw (0,0) ellipse (1 and 0.3);
+\draw (-1,0) -- (0,2.2) -- (1,0);
+\draw[dashed] (0,0) -- (0,2.2) node[midway,left] {$h$};
+\draw[dashed] (0,0) -- (1,0) node[midway,below] {$r$};
+\node at (0,-0.8) {图 1};",
+            );
+            let (sector, sector_w) = tikz(
+                r"\draw (0,0) -- (0:2.4) arc (0:150:2.4) -- cycle;
+\draw (0:0.5) arc (0:150:0.5) node[midway, above right] {$\theta$};
+\node[below] at (1.2,0) {$l$};
+\node at (0.4,-0.7) {图 2};",
+            );
+            seeds.push(Seed {
+                subject: "数学", grade: "高一", type_id: "solution", difficulty: 3,
+                kp: &["立体几何", "圆锥"], tags: &[FIG_TAG, "TikZ"], source: None,
+                body: json!({
+                    "kind": "solution",
+                    "stem": r"如图 1，圆锥的底面半径为 $r=1$，高为 $h=2\sqrt2$；图 2 是它的侧面展开图。",
+                    "figures": [
+                        { "asset": cone, "width": cone_w, "natural": cone_w, "caption": "", "aspect": 1.2, "wrap": "none", "align": "center" },
+                        { "asset": sector, "width": sector_w, "natural": sector_w, "caption": "", "aspect": 0.75, "wrap": "none", "align": "center" }
+                    ],
+                    "figure_auto": false,
+                    "parts": [
+                        { "stem": r"求母线长 $l$；", "answer": "$l=3$", "solution": r"$l=\sqrt{r^2+h^2}=3$。" },
+                        { "stem": r"求展开图扇形的圆心角 $\theta$。", "answer": r"$\theta=\dfrac{2\pi}{3}$", "solution": r"$\theta l=2\pi r$。" }
+                    ],
+                    "answer": "", "solution": ""
+                }),
+            });
+            // 数学多图：两段题干，图在第一段后面、靠左、文字环绕
+            let (circle, circle_w) = tikz(
+                r"\draw[thick] (0,0) circle (1.2);
+\coordinate[label=left:$A$] (A) at (180:1.2);
+\coordinate[label=right:$B$] (B) at (0:1.2);
+\coordinate[label=above:$C$] (C) at (60:1.2);
+\fill (0,0) circle (1pt) node[below] {$O$};
+\draw (A) -- (B) (A) -- (C) -- (B);",
+            );
+            seeds.push(Seed {
+                subject: "数学", grade: "初三", type_id: "solution", difficulty: 2,
+                kp: &["圆", "圆周角"], tags: &[FIG_TAG, "TikZ"], source: None,
+                body: json!({
+                    "kind": "solution",
+                    "stem": "阅读材料：圆的直径所对的圆周角是直角。这个结论在证明垂直关系时很常用，也是求线段长度的重要依据。
+
+如图，$AB$ 是 $\\odot O$ 的直径，$C$ 是圆上一点，$AB=10$，$AC=6$。求 $BC$ 的长，并说明理由。",
+                    "figures": [{ "asset": circle, "width": circle_w, "natural": circle_w, "caption": "", "aspect": 0.95, "at": 1, "wrap": "left", "align": "center" }],
+                    "figure_auto": false,
+                    "parts": [], "answer": "$BC=8$",
+                    "solution": r"$AB$ 是直径，所以 $\angle ACB=90^\circ$，$BC=\sqrt{AB^2-AC^2}=8$。"
+                }),
+            });
+            seeds.push(Seed {
+                subject: "数学", grade: "高一", type_id: "single_choice", difficulty: 2,
+                kp: &["函数", "二次函数"], tags: &[FIG_TAG, "TikZ"], source: None,
+                body: json!({
+                    "kind": "choice", "multiple": false,
+                    "stem": r"二次函数 $y=x^2-2x$ 的图像如图所示，则它的顶点坐标和对称轴分别是（　　）",
+                    "figures": [{ "asset": parabola, "width": parabola_w, "natural": parabola_w, "caption": "", "aspect": 0.85 }],
+                    "figure_layout": "right", "figure_auto": false,
+                    "options": opts(&[r"$(1,-1)$，$x=1$", r"$(-1,1)$，$x=-1$", r"$(1,1)$，$x=1$", r"$(2,0)$，$x=2$"]),
+                    "answer": ["A"],
+                    "solution": r"$y=(x-1)^2-1$。"
+                }),
+            });
+            seeds.push(Seed {
+                subject: "数学", grade: "高一", type_id: "solution", difficulty: 3,
+                kp: &["解三角形"], tags: &[FIG_TAG, "TikZ"], source: None,
+                body: json!({
+                    "kind": "solution",
+                    "stem": r"如图 4，在 $\triangle ABC$ 中，$AD\perp BC$ 于 $D$，$AB=\sqrt{5}$，$BD=1$，$DC=2$。求 $\angle BAC$ 的余弦值。",
+                    "figures": [{ "asset": triangle, "width": triangle_w, "natural": triangle_w, "caption": "", "aspect": 0.8 }],
+                    "figure_layout": "below", "figure_auto": true,
+                    "parts": [], "answer": r"$\cos\angle BAC=\dfrac{\sqrt{10}}{10}$",
+                    "solution": r"$AD=2$，$AC=2\sqrt2$，$BC=3$，由余弦定理得 $\cos\angle BAC=\dfrac{5+8-9}{2\sqrt5\cdot2\sqrt2}=\dfrac{\sqrt{10}}{10}$。"
+                }),
+            });
+        }
+        None => note = Some("这台电脑上没有 TeX，几道 TikZ 题没有加。".to_string()),
+    }
+    (seeds, note)
+}
+
+fn add_seed(lib: &mut Library, s: Seed, double_id: &str) {
+    let kp = if s.kp.is_empty() {
+        vec![]
+    } else {
+        let path: Vec<String> = s.kp.iter().map(|x| x.to_string()).collect();
+        vec![
+            lib.ensure_knowledge_point_path(s.subject, &path)
+                .expect("建知识点失败")
+                .id,
+        ]
+    };
+    let mut tags: Vec<String> = s.tags.iter().map(|t| t.to_string()).collect();
+    tags.push(TAG.into());
+    let q = Question {
+        id: None,
+        uuid: None,
+        revision: 0,
+        subject: s.subject.into(),
+        grade: Some(s.grade.into()),
+        type_id: if s.type_id == "t-double" {
+            double_id.into()
+        } else {
+            s.type_id.into()
+        },
+        difficulty: Some(s.difficulty),
+        body: s.body,
+        fields: json!({}),
+        source_year: s.source.map(|x| x.0),
+        source_region: s.source.map(|x| x.1.into()),
+        source_exam: s.source.map(|x| x.2.into()),
+        source_number: s.source.map(|x| x.3.into()),
+        origin: "manual".into(),
+        tags,
+        knowledge_points: kp,
+        created_at: None,
+        updated_at: None,
+    };
+    let stem: String = q.body["stem"]
+        .as_str()
+        .unwrap_or("")
+        .chars()
+        .take(20)
+        .collect();
+    if let Err(e) = lib.save_question(q) {
+        eprintln!("没加进去：{stem}……：{e}");
+        std::process::exit(1);
+    }
+}
+
 fn main() {
     let mut args = std::env::args().skip(1).collect::<Vec<_>>();
     let remove = args.iter().any(|a| a == "--remove");
-    args.retain(|a| a != "--remove");
+    let rerender = args.iter().any(|a| a == "--rerender-tikz");
+    let remove_tag = args
+        .iter()
+        .position(|a| a == "--remove-tag")
+        .and_then(|i| args.get(i + 1).cloned());
+    if let Some(t) = &remove_tag {
+        args.retain(|a| a != "--remove-tag" && a != t);
+    }
+    args.retain(|a| a != "--remove" && a != "--rerender-tikz");
     let path = args
         .first()
         .map(PathBuf::from)
@@ -555,9 +934,9 @@ fn main() {
             std::process::exit(1);
         }
     };
-    let tagged = |lib: &Library| {
+    let tagged = |lib: &Library, tag: &str| {
         lib.list_questions(&QuestionFilter {
-            tag: Some(TAG.into()),
+            tag: Some(tag.into()),
             limit: Some(500),
             ..Default::default()
         })
@@ -565,22 +944,54 @@ fn main() {
         .items
     };
 
-    if remove {
-        let items = tagged(&lib);
+    if rerender {
+        let Some(tools) = render::find_tools() else {
+            eprintln!("没有找到 TeX，编译不了");
+            std::process::exit(1);
+        };
+        let keys = lib.tikz_keys().expect("读配图失败");
+        for key in &keys {
+            let code = lib.tikz_source(key).expect("读 TikZ 源码失败");
+            match render::compile_tikz(&tools, &code) {
+                Ok(svg) => {
+                    lib.store_tikz(&code, &svg).expect("存 TikZ 失败");
+                }
+                Err(e) => eprintln!("{} 编译失败：{e}", &key[..12]),
+            }
+        }
+        println!(
+            "重新编译了 {} 张 TikZ 配图（题库：{}）。",
+            keys.len(),
+            path.display()
+        );
+        return;
+    }
+
+    if let Some(t) = remove_tag {
+        let items: Vec<_> = tagged(&lib, &t)
+            .into_iter()
+            .filter(|q| q.tags.iter().any(|x| x == TAG))
+            .collect();
         for q in &items {
             lib.delete_question(q.id.unwrap()).expect("删除失败");
         }
         println!(
-            "删掉了 {} 道测试题（题库：{}）。知识点和题型没有动，需要的话在界面里删。",
+            "删掉了 {} 道带“{t}”标签的测试题（题库：{}）。",
             items.len(),
             path.display()
         );
         return;
     }
 
-    if !tagged(&lib).is_empty() {
+    if remove {
+        let items = tagged(&lib, TAG);
+        for q in &items {
+            lib.delete_question(q.id.unwrap()).expect("删除失败");
+        }
         println!(
-            "这个题库里已经有测试题了，没有重复添加。要重新加，先运行：cargo run --example seed -- --remove"
+            "删掉了 {} 道测试题（题库：{}）。知识点、题型和配图文件没有动。",
+            items.len(),
+            path.display()
         );
         return;
     }
@@ -595,61 +1006,50 @@ fn main() {
                 .expect("建题型失败")
         });
 
-    let mut added = 0;
-    for s in seeds() {
-        let kp = if s.kp.is_empty() {
-            vec![]
-        } else {
-            let path: Vec<String> = s.kp.iter().map(|x| x.to_string()).collect();
-            vec![
-                lib.ensure_knowledge_point_path(s.subject, &path)
-                    .expect("建知识点失败")
-                    .id,
-            ]
-        };
-        let mut tags: Vec<String> = s.tags.iter().map(|t| t.to_string()).collect();
-        tags.push(TAG.into());
-        let q = Question {
-            id: None,
-            uuid: None,
-            revision: 0,
-            subject: s.subject.into(),
-            grade: Some(s.grade.into()),
-            type_id: if s.type_id == "t-double" {
-                double.id.clone()
-            } else {
-                s.type_id.into()
-            },
-            difficulty: Some(s.difficulty),
-            body: s.body,
-            fields: json!({}),
-            source_year: s.source.map(|x| x.0),
-            source_region: s.source.map(|x| x.1.into()),
-            source_exam: s.source.map(|x| x.2.into()),
-            source_number: s.source.map(|x| x.3.into()),
-            origin: "manual".into(),
-            tags,
-            knowledge_points: kp,
-            created_at: None,
-            updated_at: None,
-        };
-        let stem: String = q.body["stem"]
-            .as_str()
-            .unwrap_or("")
-            .chars()
-            .take(20)
-            .collect();
-        match lib.save_question(q) {
-            Ok(_) => added += 1,
-            Err(e) => {
-                eprintln!("没加进去：{stem}……：{e}");
-                std::process::exit(1);
-            }
+    let basic_done = tagged(&lib, TAG)
+        .iter()
+        .any(|q| !q.tags.iter().any(|t| t == FIG_TAG));
+    let figures_done = !tagged(&lib, FIG_TAG).is_empty();
+    let mut report = Vec::new();
+
+    if basic_done {
+        report.push("基础题已经加过，跳过".to_string());
+    } else {
+        let list = seeds();
+        let n = list.len();
+        for s in list {
+            add_seed(&mut lib, s, &double.id);
         }
+        report.push(format!("加了 {n} 道基础题和题型“{}”", double.name));
     }
-    println!(
-        "加了 {added} 道测试题和题型“{}”（题库：{}）。都带标签“{TAG}”。",
-        double.name,
-        path.display()
-    );
+
+    // 多图题按题干判断：已经有的跳过，新加的补上
+    let existing: Vec<String> = tagged(&lib, FIG_TAG)
+        .iter()
+        .filter_map(|q| q.body["stem"].as_str().map(String::from))
+        .collect();
+    let (list, note) = figure_seeds(&mut lib);
+    let mut n = 0;
+    for s in list {
+        if existing
+            .iter()
+            .any(|e| Some(e.as_str()) == s.body["stem"].as_str())
+        {
+            continue;
+        }
+        add_seed(&mut lib, s, &double.id);
+        n += 1;
+    }
+    let figures_done = figures_done && n == 0;
+    if n == 0 {
+        report.push("多图题都已经有了，跳过".to_string());
+    } else {
+        report.push(format!("加了 {n} 道多图题（标签“{FIG_TAG}”）"));
+    }
+    report.extend(note);
+
+    println!("{}。题库：{}", report.join("；"), path.display());
+    if basic_done && figures_done {
+        println!("要重新加，先运行：cargo run --example seed -- --remove");
+    }
 }

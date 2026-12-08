@@ -428,6 +428,7 @@ pub fn validate_body(qtype: &QuestionType, body: &Value) -> Result<()> {
     }
     str_field(body, "stem")?;
     str_field(body, "solution")?;
+    validate_figures(body)?;
 
     match qtype.base.as_str() {
         "choice" => validate_choice(qtype, body),
@@ -469,6 +470,87 @@ fn validate_choice(qtype: &QuestionType, body: &Value) -> Result<()> {
             "{}的答案至少要 {} 个",
             qtype.name, qtype.min_answers
         )));
+    }
+    Ok(())
+}
+
+/// 配图的摆法（plan.md 5.6）
+pub const FIGURE_LAYOUTS: &[&str] = &["below", "row", "right"];
+
+/// 配图：figures 是列表，每张图有 asset（配图文件名）、width（占栏宽的比例）、可选的图注
+fn validate_figures(body: &Value) -> Result<()> {
+    match body.get("figure_layout") {
+        None | Some(Value::Null) => {}
+        Some(Value::String(l)) if FIGURE_LAYOUTS.contains(&l.as_str()) => {}
+        Some(_) => {
+            return Err(invalid(
+                "配图摆法只能是题干下方（below）、并排（row）、右侧（right）",
+            ));
+        }
+    }
+    match body.get("figure_columns") {
+        None | Some(Value::Null) => {}
+        Some(Value::Object(map)) => {
+            for (at, n) in map {
+                if at.parse::<u32>().is_err() || !n.as_u64().is_some_and(|n| (1..=6).contains(&n)) {
+                    return Err(invalid("每行几张图应该是 1 到 6"));
+                }
+            }
+        }
+        Some(_) => return Err(invalid("“figure_columns”应该是对象")),
+    }
+    let figures = match body.get("figures") {
+        None | Some(Value::Null) => return Ok(()),
+        Some(Value::Array(f)) => f,
+        Some(_) => return Err(invalid("配图“figures”应该是列表")),
+    };
+    for (i, f) in figures.iter().enumerate() {
+        let n = i + 1;
+        if f.get("asset")
+            .and_then(Value::as_str)
+            .is_none_or(str::is_empty)
+        {
+            return Err(invalid(format!("第 {n} 张图没有指定图片")));
+        }
+        match f.get("width") {
+            None | Some(Value::Null) => {}
+            Some(w) => {
+                let w = w
+                    .as_f64()
+                    .ok_or_else(|| invalid(format!("第 {n} 张图的宽度应该是数字")))?;
+                if !(0.05..=1.0).contains(&w) {
+                    return Err(invalid(format!("第 {n} 张图的宽度应该在 5% 到 100% 之间")));
+                }
+            }
+        }
+        str_field(f, "caption")?;
+        match f.get("at") {
+            None | Some(Value::Null) => {}
+            Some(v) if v.as_u64().is_some() => {}
+            Some(_) => {
+                return Err(invalid(format!(
+                    "第 {n} 张图的位置应该是段落序号（0、1、2…）"
+                )));
+            }
+        }
+        match f.get("wrap").and_then(Value::as_str) {
+            None | Some("none" | "left" | "right")
+                if f.get("wrap").is_none_or(Value::is_string) => {}
+            _ => {
+                return Err(invalid(format!(
+                    "第 {n} 张图的环绕方式只能是 none、left、right"
+                )));
+            }
+        }
+        match f.get("align").and_then(Value::as_str) {
+            None | Some("left" | "center" | "right")
+                if f.get("align").is_none_or(Value::is_string) => {}
+            _ => {
+                return Err(invalid(format!(
+                    "第 {n} 张图的对齐只能是 left、center、right"
+                )));
+            }
+        }
     }
     Ok(())
 }
@@ -549,6 +631,7 @@ fn validate_parts(body: &Value, owner: &str) -> Result<()> {
                 }
                 str_field(part, "stem")?;
                 str_field(part, "solution")?;
+                validate_figures(part).map_err(|e| invalid(format!("{name}：{e}")))?;
                 validate_parts(part, &name)?;
             }
             Ok(())
@@ -760,6 +843,44 @@ mod tests {
         let mut dup = seven.clone();
         dup["answers"] = json!(["A", "A"]);
         assert!(validate_body(&t("seven_five"), &dup).is_err());
+    }
+
+    #[test]
+    fn figures_are_checked() {
+        let mut body = choice(json!(["A"]));
+        body["figures"] = json!([{"asset": "a.png", "width": 0.5, "caption": "图 1"}]);
+        body["figure_layout"] = json!("row");
+        assert!(validate_body(&t("single_choice"), &body).is_ok());
+        body["figure_layout"] = json!("left");
+        assert!(validate_body(&t("single_choice"), &body).is_err());
+        body["figure_layout"] = json!("below");
+        body["figures"] = json!([{"asset": "a.png", "width": 2}]);
+        assert!(validate_body(&t("single_choice"), &body).is_err());
+        body["figures"] = json!([{"width": 0.5}]);
+        assert!(validate_body(&t("single_choice"), &body).is_err());
+        body["figures"] =
+            json!([{"asset": "a.png", "width": 0.3, "at": 0, "wrap": "right", "align": "center"}]);
+        assert!(validate_body(&t("single_choice"), &body).is_ok());
+        body["figures"] = json!([{"asset": "a.png", "wrap": "float"}]);
+        assert!(validate_body(&t("single_choice"), &body).is_err());
+        body["figures"] = json!([{"asset": "a.png", "at": -1}]);
+        assert!(validate_body(&t("single_choice"), &body).is_err());
+        body["figures"] = json!([{"asset": "a.png", "align": 3}]);
+        assert!(validate_body(&t("single_choice"), &body).is_err());
+        body["figures"] = json!([{"asset": "a.png"}, {"asset": "b.png"}]);
+        body["figure_columns"] = json!({"1": 2});
+        assert!(validate_body(&t("single_choice"), &body).is_ok());
+        body["figure_columns"] = json!({"1": 9});
+        assert!(validate_body(&t("single_choice"), &body).is_err());
+        body["figure_columns"] = json!({"x": 2});
+        assert!(validate_body(&t("single_choice"), &body).is_err());
+        body["figure_columns"] = json!(null);
+        let part =
+            json!({"kind": "solution", "parts": [{"stem": "x", "figures": [{"asset": ""}]}]});
+        let err = validate_body(&t("solution"), &part)
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("第 (1) 问"), "{err}");
     }
 
     #[test]

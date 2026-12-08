@@ -5,6 +5,8 @@ import type { Body, ChoiceOption, Part, Question, QuestionType } from "../types"
 import { CIRCLED } from "../body";
 import { visibleLength } from "../render";
 import { Rich } from "./Rich";
+import { FigureBlock, FigureOptions, type FigureEdit } from "./Figures";
+import { assetUrl } from "../api";
 
 function partLabel(depth: number, i: number): string {
   if (depth === 0) return `(${i + 1})`;
@@ -32,12 +34,19 @@ function Answer({ label, text, children }: { label: string; text?: string; child
 }
 
 function Options({ options, correct, teacher, columns }: { options: ChoiceOption[]; correct: (l: string) => boolean; teacher: boolean; columns: number }) {
+  // 选项全是图：按图排成 2×2 或 1×4
+  if (options.length > 0 && options.every((o) => o.figure)) {
+    return <FigureOptions options={options} correct={correct} teacher={teacher} />;
+  }
   return (
     <div className={`qv-options cols-${optionColumns(options, columns)}`}>
       {options.map((o) => (
         <div key={o.label} className={teacher && correct(o.label) ? "qv-option correct" : "qv-option"}>
           <span className="qv-option-label">{o.label}.</span>
-          {o.figure ? <span className="img-placeholder">［图］</span> : <Rich text={o.text} inline />}
+          <span>
+            <Rich text={o.text} inline />
+            {o.figure && <img className="qv-option-fig" src={assetUrl(o.figure)} alt={`选项 ${o.label}`} draggable={false} />}
+          </span>
         </div>
       ))}
     </div>
@@ -51,7 +60,7 @@ function Parts({ parts, depth, teacher }: { parts: Part[]; depth: number; teache
         <li key={i}>
           <span className="qv-part-label">{partLabel(depth, i)}</span>
           <div className="qv-part-body">
-            <Rich text={p.stem} />
+            <FigureBlock part={p} text={p.stem} render={(t) => <Rich text={t} />} />
             {p.parts && p.parts.length > 0 && <Parts parts={p.parts} depth={depth + 1} teacher={teacher} />}
             {teacher && <Answer label="答" text={p.answer} />}
             {teacher && <Answer label="析" text={p.solution} />}
@@ -67,23 +76,31 @@ function AnswerSpace({ lines }: { lines: number }) {
   return <div className="qv-space" style={{ height: `${Math.min(lines, 12) * 1.9}em` }} aria-label={`答题区 ${lines} 行`} />;
 }
 
-function BodyView({ body, teacher, qtype }: { body: Body; teacher: boolean; qtype?: QuestionType }) {
+function BodyView({ body, teacher, qtype, edit }: { body: Body; teacher: boolean; qtype?: QuestionType; edit?: FigureEdit }) {
   const columns = qtype?.layout.option_columns ?? 0;
   switch (body.kind) {
     case "choice":
       return (
         <>
-          <Rich text={body.stem} />
-          {body.statements && body.statements.length > 0 && (
-            <ol className="qv-statements">
-              {body.statements.map((s, i) => (
-                <li key={i}>
-                  <span>{CIRCLED[i] ?? i + 1}</span>
-                  <Rich text={s} inline />
-                </li>
-              ))}
-            </ol>
-          )}
+          <FigureBlock
+            part={body}
+            edit={edit}
+            text={body.stem}
+            render={(t) => <Rich text={t} />}
+            extra={
+              body.statements &&
+              body.statements.length > 0 && (
+                <ol className="qv-statements">
+                  {body.statements.map((s, i) => (
+                    <li key={i}>
+                      <span>{CIRCLED[i] ?? i + 1}</span>
+                      <Rich text={s} inline />
+                    </li>
+                  ))}
+                </ol>
+              )
+            }
+          />
           <Options options={body.options} correct={(l) => body.answer.includes(l)} teacher={teacher} columns={columns} />
           {teacher && <Answer label="答" text={body.answer.join("")} />}
           {teacher && <Answer label="析" text={body.solution} />}
@@ -92,8 +109,13 @@ function BodyView({ body, teacher, qtype }: { body: Body; teacher: boolean; qtyp
     case "judge":
       return (
         <>
-          <Rich text={body.stem} />
-          {!teacher && <span className="qv-judge">（　　）</span>}
+          <FigureBlock
+            part={body}
+            edit={edit}
+            text={body.stem}
+            render={(t) => <Rich text={t} />}
+            extra={!teacher && <span className="qv-judge">（　　）</span>}
+          />
           {teacher && <Answer label="答" text={body.answer === null ? "" : body.answer ? "对" : "错"} />}
           {teacher && <Answer label="析" text={body.solution} />}
         </>
@@ -101,14 +123,19 @@ function BodyView({ body, teacher, qtype }: { body: Body; teacher: boolean; qtyp
     case "fill":
       return (
         <>
-          <Rich text={body.stem} blankAnswers={teacher ? body.blanks.map((b) => b.answer) : undefined} blankHints={body.blanks.map((b) => b.hint)} />
+          <FigureBlock
+            part={body}
+            edit={edit}
+            text={body.stem}
+            render={(t) => <Rich text={t} blankAnswers={teacher ? body.blanks.map((b) => b.answer) : undefined} blankHints={body.blanks.map((b) => b.hint)} />}
+          />
           {teacher && <Answer label="析" text={body.solution} />}
         </>
       );
     case "solution":
       return (
         <>
-          <Rich text={body.stem} />
+          <FigureBlock part={body} edit={edit} text={body.stem} render={(t) => <Rich text={t} />} />
           {body.conditions && body.conditions.length > 0 && (
             <ol className="qv-statements">
               {body.conditions.map((c, i) => (
@@ -132,7 +159,7 @@ function BodyView({ body, teacher, qtype }: { body: Body; teacher: boolean; qtyp
     case "group":
       return (
         <>
-          <Rich text={body.stem} className="qv-material" />
+          <FigureBlock part={body} edit={edit} text={body.stem} render={(t) => <Rich text={t} className="qv-material" />} />
           <ol className="qv-children">
             {body.children.map((c, i) => (
               <li key={i}>
@@ -149,7 +176,12 @@ function BodyView({ body, teacher, qtype }: { body: Body; teacher: boolean; qtyp
     case "cloze":
       return (
         <>
-          <Rich text={body.stem} numberBlanks blankAnswers={teacher ? body.items.map((it) => it.options.find((o) => o.label === it.answer)?.text) : undefined} />
+          <FigureBlock
+            part={body}
+            edit={edit}
+            text={body.stem}
+            render={(t) => <Rich text={t} numberBlanks blankAnswers={teacher ? body.items.map((it) => it.options.find((o) => o.label === it.answer)?.text) : undefined} />}
+          />
           <ol className="qv-children">
             {body.items.map((it, i) => (
               <li key={i}>
@@ -166,7 +198,7 @@ function BodyView({ body, teacher, qtype }: { body: Body; teacher: boolean; qtyp
     case "shared_choice":
       return (
         <>
-          <Rich text={body.stem} numberBlanks blankAnswers={teacher ? body.answers : undefined} />
+          <FigureBlock part={body} edit={edit} text={body.stem} render={(t) => <Rich text={t} numberBlanks blankAnswers={teacher ? body.answers : undefined} />} />
           <Options options={body.options} correct={(l) => body.answers.includes(l)} teacher={false} columns={columns || 1} />
           {teacher && <Answer label="答" text={body.answers.map((a, i) => `${i + 1}. ${a ?? "—"}`).join("　")} />}
           {teacher && <Answer label="析" text={body.solution} />}
@@ -176,7 +208,7 @@ function BodyView({ body, teacher, qtype }: { body: Body; teacher: boolean; qtyp
       const area = body.answer_area;
       return (
         <>
-          <Rich text={body.stem} />
+          <FigureBlock part={body} edit={edit} text={body.stem} render={(t) => <Rich text={t} />} />
           {!teacher && area?.kind === "grid" && (
             <div className="qv-grid" aria-label={`作文格 ${area.count} 格`}>
               {Array.from({ length: 40 }, (_, i) => (
@@ -194,10 +226,21 @@ function BodyView({ body, teacher, qtype }: { body: Body; teacher: boolean; qtyp
   }
 }
 
-export function QuestionView({ question, teacher, qtype }: { question: Question; teacher: boolean; qtype?: QuestionType }) {
+export function QuestionView({
+  question,
+  teacher,
+  qtype,
+  onFigures,
+}: {
+  question: Question;
+  teacher: boolean;
+  qtype?: QuestionType;
+  /** 给了就能在纸上直接调题干配图（选中的题） */
+  onFigures?: FigureEdit["onChange"];
+}) {
   return (
     <div className="qv">
-      <BodyView body={question.body} teacher={teacher} qtype={qtype} />
+      <BodyView body={question.body} teacher={teacher} qtype={qtype} edit={onFigures ? { onChange: onFigures } : undefined} />
     </div>
   );
 }

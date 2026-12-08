@@ -1,5 +1,52 @@
 // 和 Rust 侧（src-tauri/src/library）一致的数据结构。题目内容的结构见 plan.md 5.3。
 
+/** 图和文字的关系：独占一行 / 图在左、文字环绕 / 图在右、文字环绕 */
+export type FigureWrap = "none" | "left" | "right";
+export type FigureAlign = "left" | "center" | "right";
+
+/**
+ * 配图（plan.md 5.2、5.6）。asset 是题库里配图的文件名。
+ * 位置是“锚点式”的：at 表示放在第几段文字前面（0 = 开头，段数 = 末尾），不存坐标，
+ * 换纸张、换模板、导出 Word / PDF 都跟着文字走，不会跑位。
+ */
+export interface Figure {
+  asset: string;
+  /** 占栏宽的比例，0.05–1 */
+  width: number;
+  caption?: string;
+  /** 高 / 宽，自动摆放时用 */
+  aspect?: number;
+  /** TikZ 图按原始尺寸算出的宽度比例（栏宽按 15 cm 算），自动摆放时优先用它，图里的字才和正文一样大 */
+  natural?: number;
+  /** 放在第几段文字前面；不写就是末尾（环绕的图不写就是开头） */
+  at?: number;
+  wrap?: FigureWrap;
+  /** 在自己的格子里靠左、居中、靠右（同一位置的几张图排成网格，每张一格） */
+  align?: FigureAlign;
+}
+
+/** 旧的整体摆法（M2 初版）：题干下方 / 并排一行 / 右侧。现在每张图有自己的位置，这个只用来兼容老数据 */
+export type FigureLayout = "below" | "row" | "right";
+
+/** 能带配图的部分（题干、小问） */
+export interface WithFigures {
+  figures?: Figure[];
+  figure_layout?: FigureLayout;
+  /** 还是自动摆法：老师手动改过摆法或宽度后变成 false，再加图也不自动改 */
+  figure_auto?: boolean;
+  /** 同一位置独占一行的几张图排成网格：每行几张，键是位置（at）。不写就按图的数量自动定 */
+  figure_columns?: Record<string, number>;
+}
+
+export interface Asset {
+  key: string;
+  kind: "image" | "svg" | "tikz";
+  /** 显示用的文件（TikZ 是编译出的 SVG） */
+  display: string;
+  width: number | null;
+  height: number | null;
+}
+
 export interface ChoiceOption {
   label: string;
   text: string;
@@ -7,7 +54,7 @@ export interface ChoiceOption {
   figure?: string;
 }
 
-export interface ChoiceBody {
+export interface ChoiceBody extends WithFigures {
   kind: "choice";
   multiple?: boolean;
   stem: string;
@@ -19,7 +66,7 @@ export interface ChoiceBody {
   lock_options?: boolean;
 }
 
-export interface JudgeBody {
+export interface JudgeBody extends WithFigures {
   kind: "judge";
   stem: string;
   answer: boolean | null;
@@ -32,7 +79,7 @@ export interface Blank {
   hint?: string;
 }
 
-export interface FillBody {
+export interface FillBody extends WithFigures {
   kind: "fill";
   /** 用 {{blank:n}} 标空 */
   stem: string;
@@ -40,14 +87,14 @@ export interface FillBody {
   solution?: string;
 }
 
-export interface Part {
+export interface Part extends WithFigures {
   stem: string;
   answer?: string;
   solution?: string;
   parts?: Part[];
 }
 
-export interface SolutionBody {
+export interface SolutionBody extends WithFigures {
   kind: "solution";
   stem: string;
   parts: Part[];
@@ -60,7 +107,7 @@ export interface SolutionBody {
 
 export type ChildBody = ChoiceBody | JudgeBody | FillBody | SolutionBody | EssayBody;
 
-export interface GroupBody {
+export interface GroupBody extends WithFigures {
   kind: "group";
   /** 共享的材料 */
   stem: string;
@@ -74,14 +121,14 @@ export interface ClozeItem {
   answer: string | null;
 }
 
-export interface ClozeBody {
+export interface ClozeBody extends WithFigures {
   kind: "cloze";
   stem: string;
   items: ClozeItem[];
   solution?: string;
 }
 
-export interface SharedChoiceBody {
+export interface SharedChoiceBody extends WithFigures {
   kind: "shared_choice";
   stem: string;
   options: ChoiceOption[];
@@ -89,7 +136,7 @@ export interface SharedChoiceBody {
   solution?: string;
 }
 
-export interface EssayBody {
+export interface EssayBody extends WithFigures {
   kind: "essay";
   stem: string;
   answer_area?: { kind: "lines" | "grid"; count: number } | null;

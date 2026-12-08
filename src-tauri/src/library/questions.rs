@@ -155,6 +155,7 @@ fn normalize(lib: &Library, mut q: Question) -> Result<Question> {
         }
     }
     q.tags = tags;
+    lib.check_asset_refs(&q.body)?;
     q.knowledge_points.sort_unstable();
     q.knowledge_points.dedup();
     for kp in &q.knowledge_points {

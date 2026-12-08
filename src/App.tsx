@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, errorText, inTauri } from "./api";
 import { kpPath, newQuestion } from "./body";
+import { addFigures, figureFromAsset, importFiles } from "./figures";
 import type { KnowledgePoint, LibraryInfo, Question, QuestionFilter, QuestionPage, QuestionType } from "./types";
 import { QuestionStream } from "./components/QuestionStream";
 import { QuestionEditor } from "./components/QuestionEditor";
@@ -103,6 +104,24 @@ export default function App() {
 
   // 换了筛选条件就回到只显示前 100 道
   useEffect(() => setLimit(PAGE_SIZE), [filter]);
+
+  // 按标签、搜索、题型、难度筛选时，看看别的学科还有没有符合条件的题
+  const [otherSubjects, setOtherSubjects] = useState(0);
+  useEffect(() => {
+    const narrowing = filter.query || filter.tag || filter.type_id || filter.difficulty;
+    if (!info || !filter.subject || !narrowing || filter.knowledge_point || filter.unclassified) {
+      setOtherSubjects(0);
+      return;
+    }
+    let alive = true;
+    api
+      .listQuestions({ ...filter, subject: undefined, limit: 1 })
+      .then((all) => alive && setOtherSubjects(Math.max(0, all.total - page.total)))
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [info, filter, page.total]);
 
   useEffect(() => {
     if (info) reload();
@@ -299,6 +318,16 @@ export default function App() {
         )}
         <QuestionStream
           title={scopeTitle}
+          notice={
+            otherSubjects > 0 && (
+              <>
+                其他学科还有 {otherSubjects} 道符合条件的题。
+                <button type="button" className="link" onClick={() => setSubject("")}>
+                  看全部学科
+                </button>
+              </>
+            )
+          }
           path={scopePath}
           items={page.items}
           total={page.total}
@@ -307,6 +336,21 @@ export default function App() {
           kps={kps}
           teacher={teacher}
           onSelect={select}
+          onFigures={(patch) => {
+            if (!draft) return;
+            const body = { ...draft.body, ...patch };
+            delete body.figure_layout;
+            setDraft({ ...draft, body });
+          }}
+          onDropImages={async (files) => {
+            if (!draft) return;
+            try {
+              const assets = await importFiles(files);
+              setDraft((d) => (d ? { ...d, body: addFigures(d.body, assets.map(figureFromAsset)) } : d));
+            } catch (e) {
+              setError(errorText(e));
+            }
+          }}
           onMore={() => setLimit((n) => n + PAGE_SIZE)}
           empty={
             filtering ? (
@@ -363,6 +407,7 @@ export default function App() {
               setDraft(q);
               setError(null);
             }}
+            onError={setError}
           />
         </aside>
       )}

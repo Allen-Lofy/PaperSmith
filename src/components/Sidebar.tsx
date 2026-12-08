@@ -1,6 +1,6 @@
 // 左侧栏：学科、全部 / 未归类、知识点树（新建、改名、拖动、删除）、标签、题型管理入口。
 
-import { useEffect, useMemo, useRef, useState, type DragEvent } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { api, errorText } from "../api";
 import type { KnowledgePoint } from "../types";
 import { Icon } from "./Icon";
@@ -105,21 +105,8 @@ export function Sidebar(props: Props) {
     }
   };
 
-  const onDragOver = (e: DragEvent, k: KnowledgePoint) => {
-    if (dragging === null || dragging === k.id) return;
-    e.preventDefault();
-    const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
-    const y = (e.clientY - rect.top) / rect.height;
-    setDrop({ id: k.id, zone: y < 0.28 ? "before" : y > 0.72 ? "after" : "inside" });
-  };
-
-  const onDrop = async (e: DragEvent) => {
-    e.preventDefault();
-    const d = drop;
-    const id = dragging;
-    setDrop(null);
-    setDragging(null);
-    if (!d || id === null) return;
+  const applyDrop = async (d: NonNullable<Drop>, id: number) => {
+    if (d.id === id) return;
     const target = kps.find((k) => k.id === d.id)!;
     if (d.zone === "inside") {
       const n = (children.get(target.id) ?? []).filter((c) => c.id !== id).length;
@@ -132,6 +119,62 @@ export function Sidebar(props: Props) {
     }
   };
 
+  /** 按住知识点拖动：移动超过 5 像素才开始；落在别的知识点的上部、中间、下部 = 放到它前面、里面、后面。
+   *  用鼠标事件自己处理，不用浏览器拖放（Mac 程序里浏览器拖放不稳定）。 */
+  const startDrag = (e: React.PointerEvent, k: KnowledgePoint) => {
+    if (e.button !== 0 || editing === k.id || (e.target as HTMLElement).closest("button, input")) return;
+    const row = e.currentTarget as HTMLElement;
+    const sx = e.clientX;
+    const sy = e.clientY;
+    let started = false;
+    let current: Drop = null;
+    const zoneAt = (x: number, y: number): Drop => {
+      const el = document.elementFromPoint(x, y)?.closest<HTMLElement>("[data-kp]");
+      if (!el) return null;
+      const id = Number(el.dataset.kp);
+      if (id === k.id) return null;
+      const r = el.getBoundingClientRect();
+      const t = (y - r.top) / r.height;
+      return { id, zone: t < 0.28 ? "before" : t > 0.72 ? "after" : "inside" };
+    };
+    const move = (ev: PointerEvent) => {
+      if (!started && Math.hypot(ev.clientX - sx, ev.clientY - sy) < 5) return;
+      if (!started) {
+        started = true;
+        setDragging(k.id);
+        try {
+          row.setPointerCapture(ev.pointerId);
+        } catch {
+          // 没有指针捕获也能拖
+        }
+      }
+      current = zoneAt(ev.clientX, ev.clientY);
+      setDrop(current);
+    };
+    const stop = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("keydown", esc);
+      setDragging(null);
+      setDrop(null);
+    };
+    const up = () => {
+      const d = current;
+      const was = started;
+      stop();
+      if (was && d) {
+        // 拖完后的那次点击不要当成“选中知识点”
+        suppressClick.current = true;
+        applyDrop(d, k.id);
+      }
+    };
+    const esc = (ev: KeyboardEvent) => ev.key === "Escape" && stop();
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("keydown", esc);
+  };
+  const suppressClick = useRef(false);
+
   const renderNode = (k: KnowledgePoint, depth: number) => {
     const kids = children.get(k.id) ?? [];
     const open = expanded.has(k.id);
@@ -142,19 +185,15 @@ export function Sidebar(props: Props) {
         <div
           className={`nav-row tree-row${selected ? " selected" : ""}${dropClass}`}
           style={{ paddingLeft: 8 + depth * 14 }}
-          draggable={editing !== k.id}
-          onDragStart={(e) => {
-            setDragging(k.id);
-            e.dataTransfer.effectAllowed = "move";
+          data-kp={k.id}
+          onPointerDown={(e) => startDrag(e, k)}
+          onClick={() => {
+            if (suppressClick.current) {
+              suppressClick.current = false;
+              return;
+            }
+            onScope({ kind: "kp", id: k.id });
           }}
-          onDragEnd={() => {
-            setDragging(null);
-            setDrop(null);
-          }}
-          onDragOver={(e) => onDragOver(e, k)}
-          onDragLeave={() => setDrop((d) => (d?.id === k.id ? null : d))}
-          onDrop={onDrop}
-          onClick={() => onScope({ kind: "kp", id: k.id })}
           onDoubleClick={() => setEditing(k.id)}
         >
           <button
@@ -285,7 +324,7 @@ export function Sidebar(props: Props) {
           )}
         </div>
         {subject ? (
-          <ul className="nav-list tree" role="tree" onDragOver={(e) => dragging !== null && e.preventDefault()}>
+          <ul className={`nav-list tree${dragging !== null ? " dragging" : ""}`} role="tree">
             {roots.map((k) => renderNode(k, 0))}
             {editing === "new-root" && (
               <li>

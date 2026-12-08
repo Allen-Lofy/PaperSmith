@@ -2,6 +2,7 @@
 // 先把公式和 {{blank:n}} 换成占位符，再交给 Markdown，最后把占位符换成 MathJax 画好的 SVG。
 
 import { Marked } from "marked";
+import { assetUrl } from "./api";
 
 declare global {
   interface Window {
@@ -34,8 +35,11 @@ const md = new Marked({ gfm: true, breaks: true });
 md.use({
   renderer: {
     html: ({ text }) => escapeHtml(text),
-    // 图片在 M2 接入题库的 asset，现在先显示占位
-    image: ({ href, text }) => `<span class="img-placeholder">［图 ${escapeHtml(text || href)}］</span>`,
+    // 文字里的 ![](asset:文件名) 显示题库里的配图；其他地址不加载（题目不该依赖网络）
+    image: ({ href, text }) =>
+      href.startsWith("asset:")
+        ? `<img class="inline-fig" src="${escapeHtml(assetUrl(href.slice(6).trim()))}" alt="${escapeHtml(text)}">`
+        : `<span class="img-placeholder">［图 ${escapeHtml(text || href)}］</span>`,
   },
 });
 

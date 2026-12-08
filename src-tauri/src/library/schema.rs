@@ -148,6 +148,14 @@ CREATE UNIQUE INDEX tags_uuid ON tags(uuid);
 CREATE UNIQUE INDEX knowledge_points_sibling_name
     ON knowledge_points(subject, ifnull(parent_id, 0), name);
 "#,
+    // 第 3 版：配图（plan.md 5.2）。文件按内容哈希命名（<sha256>.<扩展名>），同一张图只存一份；
+    // file 就是题目里引用配图用的“键”。TikZ 存源码（.tex），rendered 是编译出的 SVG。
+    r#"
+ALTER TABLE assets ADD COLUMN width REAL;
+ALTER TABLE assets ADD COLUMN height REAL;
+ALTER TABLE assets ADD COLUMN created_at TEXT;
+CREATE UNIQUE INDEX assets_file ON assets(file);
+"#,
 ];
 
 /// 有 uuid 列的表（第 2 版起）

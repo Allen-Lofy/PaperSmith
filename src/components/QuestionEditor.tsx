@@ -1,6 +1,6 @@
 // 题目编辑：题目信息 + 按基本结构变化的内容编辑（plan.md 5.3）。
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type {
   Body, ChildBody, ChoiceBody, ChoiceOption, ClozeBody, EssayBody, FillBody, GroupBody, JudgeBody,
   KnowledgePoint, Part, Question, QuestionType, SharedChoiceBody, SolutionBody,
@@ -10,6 +10,13 @@ import {
   BASE_NAMES, CIRCLED, convertBody, countBlanks, emptyChild, kpPath, labelsFor, relabel, renumberBlanks, syncBlanks, syncToBlanks,
 } from "../body";
 import { AutoTextarea } from "./AutoTextarea";
+import { FiguresEditor } from "./FiguresEditor";
+import { assetUrl, errorText } from "../api";
+import { addFigures, figureFromAsset, imageFiles, importFiles } from "../figures";
+import type { WithFigures } from "../types";
+
+/** 编辑器里各处报错都交给面板顶上的错误条 */
+const ErrorContext = createContext<(msg: string) => void>(() => {});
 import { Icon } from "./Icon";
 
 interface Props {
@@ -18,6 +25,7 @@ interface Props {
   subjects: string[];
   kps: KnowledgePoint[];
   onChange: (q: Question) => void;
+  onError: (msg: string) => void;
 }
 
 /** 数据库里存的是 UTC 时间，显示成本地日期 */
@@ -31,7 +39,7 @@ function splitTags(s: string): string[] {
   return s.split(/[,，、;；\s]+/).map((t) => t.trim()).filter(Boolean);
 }
 
-export function QuestionEditor({ question, types, subjects, kps, onChange }: Props) {
+export function QuestionEditor({ question, types, subjects, kps, onChange, onError }: Props) {
   const set = <K extends keyof Question>(key: K, value: Question[K]) => onChange({ ...question, [key]: value });
   const qtype = types.find((t) => t.id === question.type_id);
 
@@ -44,8 +52,48 @@ export function QuestionEditor({ question, types, subjects, kps, onChange }: Pro
     if (t) onChange({ ...question, type_id: id, body: convertBody(question.body, t) });
   };
 
+  // 粘贴、拖进来的图片加到题干配图里
+  const [dropping, setDropping] = useState(false);
+  const addImages = async (files: File[]) => {
+    if (!files.length) return;
+    try {
+      const assets = await importFiles(files);
+      onChange({ ...question, body: addFigures(question.body, assets.map(figureFromAsset)) });
+    } catch (e) {
+      onError(errorText(e));
+    }
+  };
+
   return (
-    <div className="editor">
+    <ErrorContext.Provider value={onError}>
+    <div
+      className={dropping ? "editor dropping" : "editor"}
+      onPaste={(e) => {
+        const files = imageFiles(e.clipboardData);
+        if (files.length) {
+          e.preventDefault();
+          addImages(files);
+        }
+      }}
+      onDragOver={(e) => {
+        if (e.dataTransfer.types.includes("Files")) {
+          e.preventDefault();
+          setDropping(true);
+        }
+      }}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node)) setDropping(false);
+      }}
+      onDrop={(e) => {
+        setDropping(false);
+        if (e.defaultPrevented) return;
+        const files = imageFiles(e.dataTransfer);
+        if (files.length) {
+          e.preventDefault();
+          addImages(files);
+        }
+      }}
+    >
       <section className="form-grid">
         <label className="field">
           <span>学科</span>
@@ -139,6 +187,7 @@ export function QuestionEditor({ question, types, subjects, kps, onChange }: Pro
         </p>
       )}
     </div>
+    </ErrorContext.Provider>
   );
 }
 
@@ -301,6 +350,13 @@ function moved<T>(list: T[], i: number, d: number): T[] {
 
 // ---------- 按结构分派 ----------
 
+/** 题干下面的配图区 */
+function Figs<T extends WithFigures>({ part, onChange, compact }: { part: T; onChange: (p: T) => void; compact?: boolean }) {
+  const onError = useContext(ErrorContext);
+  // FiguresEditor 给的是整个新对象（旧的整体摆法字段已去掉），直接用，不再和旧对象合并
+  return <FiguresEditor part={part} compact={compact} onError={onError} onChange={(next) => onChange(next as T)} />;
+}
+
 function BodyEditor({ body, qtype, onChange }: { body: Body; qtype?: QuestionType; onChange: (b: Body) => void }) {
   switch (body.kind) {
     case "choice":
@@ -337,6 +393,16 @@ function OptionsEditor({
   onChange: (options: ChoiceOption[], renamed: Map<string, string>) => void;
   hint?: string;
 }) {
+  const onError = useContext(ErrorContext);
+  const setFigure = async (i: number, files: FileList | File[] | null) => {
+    if (!files || !files.length) return;
+    try {
+      const [a] = await importFiles(files);
+      if (a) onChange(options.map((x, j) => (j === i ? { ...x, figure: a.key } : x)), new Map());
+    } catch (e) {
+      onError(errorText(e));
+    }
+  };
   // 增删后按题型的标签样式重编标签，并告诉调用方旧标签对应的新标签
   const update = (next: ChoiceOption[]) => {
     const relabeled = relabel(next, qtype);
@@ -352,7 +418,19 @@ function OptionsEditor({
       {options.map((o, i) => {
         const correct = isCorrect?.(o.label) ?? false;
         return (
-          <div key={i} className="option-row">
+          <div
+            key={i}
+            className="option-row"
+            onDragOver={(e) => e.dataTransfer.types.includes("Files") && e.preventDefault()}
+            onDrop={(e) => {
+              const files = imageFiles(e.dataTransfer);
+              if (files.length) {
+                // 只 preventDefault：外层编辑区看到已经处理过，就只收起高亮、不再加到题干配图
+                e.preventDefault();
+                setFigure(i, files);
+              }
+            }}
+          >
             <button
               type="button"
               className={`opt-label${correct ? " correct" : ""}`}
@@ -363,11 +441,26 @@ function OptionsEditor({
             >
               {o.label}
             </button>
-            <AutoTextarea
-              value={o.text}
-              aria-label={`选项 ${o.label}`}
-              onChange={(e) => onChange(options.map((x, j) => (j === i ? { ...x, text: e.target.value } : x)), new Map())}
-            />
+            <div className="option-main">
+              <AutoTextarea
+                value={o.text}
+                aria-label={`选项 ${o.label}`}
+                placeholder={o.figure ? "图下面的文字（可空）" : undefined}
+                onChange={(e) => onChange(options.map((x, j) => (j === i ? { ...x, text: e.target.value } : x)), new Map())}
+              />
+              {o.figure && (
+                <div className="option-fig">
+                  <img src={assetUrl(o.figure)} alt={`选项 ${o.label} 的图`} draggable={false} />
+                  <button type="button" className="ghost-icon" title="去掉这张图" onClick={() => onChange(options.map((x, j) => (j === i ? { ...x, figure: undefined } : x)), new Map())}>
+                    <Icon name="close" size={12} />
+                  </button>
+                </div>
+              )}
+            </div>
+            <label className="ghost-icon" title={o.figure ? "换一张图" : "选项用图（也可以把图片拖到这一行）"}>
+              <Icon name="image" size={13} />
+              <input type="file" accept="image/*" hidden onChange={(e) => { setFigure(i, e.target.files); e.target.value = ""; }} />
+            </label>
             <button type="button" className="ghost-icon" title="删除这个选项" disabled={options.length <= 2} onClick={() => update(options.filter((_, j) => j !== i))}>
               <Icon name="close" size={13} />
             </button>
@@ -396,6 +489,7 @@ function ChoiceEditor({ body, qtype, onChange }: { body: ChoiceBody; qtype?: Que
   return (
     <section className="body-editor">
       <TextField label="题干" value={body.stem} placeholder={STEM_HINT} onChange={(stem) => onChange({ ...body, stem })} />
+      <Figs part={body} onChange={onChange} />
       {statements ? (
         <div className="statements-editor">
           <div className="text-field-head">
@@ -445,6 +539,7 @@ function JudgeEditor({ body, onChange }: { body: JudgeBody; onChange: (b: Body) 
   return (
     <section className="body-editor">
       <TextField label="题干" value={body.stem} placeholder={STEM_HINT} onChange={(stem) => onChange({ ...body, stem })} />
+      <Figs part={body} onChange={onChange} />
       <div className="field">
         <span>答案</span>
         <div className="segmented">
@@ -464,6 +559,7 @@ function FillEditor({ body, hints, onChange }: { body: FillBody; hints: boolean;
   return (
     <section className="body-editor">
       <BlankStem label="题干" stem={body.stem} onStem={(stem) => onChange({ ...body, stem, blanks: syncBlanks(stem, body.blanks) })} />
+      <Figs part={body} onChange={onChange} />
       {body.blanks.map((b, i) => (
         <div key={i} className={hints ? "blank-row with-hint" : "blank-row"}>
           <span className="blank-no">{i + 1}</span>
@@ -495,6 +591,7 @@ function SolutionEditor({ body, onChange }: { body: SolutionBody; onChange: (b: 
   return (
     <section className="body-editor">
       <TextField label="题干" value={body.stem} placeholder={STEM_HINT} onChange={(stem) => onChange({ ...body, stem })} />
+      <Figs part={body} onChange={onChange} />
       {conditions ? (
         <div className="statements-editor">
           <div className="text-field-head">
@@ -565,6 +662,7 @@ function PartsEditor({ parts, depth, onChange }: { parts: Part[]; depth: number;
             <ListTools i={i} n={parts.length} onMove={(d) => onChange(moved(parts, i, d))} onRemove={() => onChange(parts.filter((_, j) => j !== i))} removeTitle="删除这一问" />
           </div>
           <TextField label="题干" value={p.stem} onChange={(stem) => update(i, { ...p, stem })} />
+          <Figs part={p} compact onChange={(np) => update(i, np)} />
           {depth + 1 < MAX_DEPTH && <PartsEditor parts={p.parts ?? []} depth={depth + 1} onChange={(sub) => update(i, { ...p, parts: sub })} />}
           <TextField label="答案" value={p.answer ?? ""} onChange={(answer) => update(i, { ...p, answer })} />
           <TextField label="解析" value={p.solution ?? ""} onChange={(solution) => update(i, { ...p, solution })} />
@@ -584,6 +682,7 @@ function GroupEditor({ body, onChange }: { body: GroupBody; onChange: (b: Body) 
   return (
     <section className="body-editor">
       <TextField label="材料（各小题共用）" value={body.stem} placeholder="文章、图表说明、实验背景……" onChange={(stem) => onChange({ ...body, stem })} />
+      <Figs part={body} onChange={onChange} />
       {body.children.map((c, i) => (
         <div key={i} className="nested">
           <div className="nested-head">
@@ -624,6 +723,7 @@ function ClozeEditor({ body, qtype, onChange }: { body: ClozeBody; qtype?: Quest
   return (
     <section className="body-editor">
       <BlankStem label="短文" stem={body.stem} onStem={(stem) => onChange({ ...body, stem, items: syncToBlanks(stem, body.items, make) })} />
+      <Figs part={body} onChange={onChange} />
       {body.items.map((item, i) => (
         <div key={i} className="cloze-item">
           <span className="blank-no">{i + 1}</span>
@@ -664,6 +764,7 @@ function SharedChoiceEditor({ body, qtype, onChange }: { body: SharedChoiceBody;
   return (
     <section className="body-editor">
       <BlankStem label="短文" stem={body.stem} onStem={(stem) => onChange({ ...body, stem, answers: syncToBlanks(stem, body.answers, () => null) })} />
+      <Figs part={body} onChange={onChange} />
       <OptionsEditor
         options={body.options}
         qtype={qtype}
@@ -701,6 +802,7 @@ function EssayEditor({ body, onChange }: { body: EssayBody; onChange: (b: Body) 
   return (
     <section className="body-editor">
       <TextField label="题目要求" value={body.stem} onChange={(stem) => onChange({ ...body, stem })} />
+      <Figs part={body} onChange={onChange} />
       <div className="form-grid">
         <div className="field">
           <span>学生版答题区</span>

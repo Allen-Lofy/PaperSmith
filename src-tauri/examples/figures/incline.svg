@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 150" font-family="Times New Roman, STSong, serif">
+  <g fill="none" stroke="#222" stroke-width="1.6" stroke-linejoin="round">
+    <path d="M20 130 H220 L20 40 Z"/>
+    <g transform="translate(110 80.5) rotate(24.2)"><rect x="-20" y="-24" width="40" height="24" fill="#fff"/></g>
+    <path d="M190 130 A30 30 0 0 1 192.6 117.7" />
+  </g>
+  <path d="M20 130 H230" stroke="#222" stroke-width="1"/>
+  <g stroke="#222" stroke-width="1"><path d="M30 130 l-8 8 M50 130 l-8 8 M70 130 l-8 8 M90 130 l-8 8 M110 130 l-8 8 M130 130 l-8 8 M150 130 l-8 8 M170 130 l-8 8 M190 130 l-8 8 M210 130 l-8 8"/></g>
+  <text x="176" y="126" font-size="14" font-style="italic" fill="#222">θ</text>
+  <text x="-5" y="-7" font-size="15" font-style="italic" fill="#222" transform="translate(110 80.5) rotate(24.2)">m</text>
+  <text x="112" y="148" font-size="13" fill="#222">图 1</text>
+</svg>

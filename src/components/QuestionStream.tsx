@@ -5,6 +5,8 @@ import { useEffect, useRef } from "react";
 import type { KnowledgePoint, Question, QuestionType } from "../types";
 import { kpPath, sourceLabel } from "../body";
 import { QuestionView } from "./QuestionView";
+import type { WithFigures } from "../types";
+import { imageFiles } from "../figures";
 
 interface Props {
   title: string;
@@ -16,7 +18,13 @@ interface Props {
   kps: KnowledgePoint[];
   teacher: boolean;
   empty: React.ReactNode;
+  /** 纸的标题下面的提示（比如其他学科还有题） */
+  notice?: React.ReactNode;
   onSelect: (id: number) => void;
+  /** 在纸上调选中那道题的配图（拖宽度、换顺序、换摆法） */
+  onFigures: (patch: Partial<WithFigures>) => void;
+  /** 图片拖到选中的题上 */
+  onDropImages: (files: File[]) => void;
   onMore?: () => void;
 }
 
@@ -44,7 +52,7 @@ function Meta({ q, types, kps }: { q: Question; types: QuestionType[]; kps: Know
   );
 }
 
-export function QuestionStream({ title, path, items, total, draft, types, kps, teacher, empty, onSelect, onMore }: Props) {
+export function QuestionStream({ title, path, items, total, draft, types, kps, teacher, empty, notice, onSelect, onFigures, onDropImages, onMore }: Props) {
   const selectedRef = useRef<HTMLDivElement>(null);
   const selectedId = draft ? (draft.id ?? "new") : null;
 
@@ -65,11 +73,19 @@ export function QuestionStream({ title, path, items, total, draft, types, kps, t
         tabIndex={-1}
         aria-pressed={selected}
         onClick={() => q.id !== null && onSelect(q.id)}
+        onDragOver={(e) => selected && e.dataTransfer.types.includes("Files") && e.preventDefault()}
+        onDrop={(e) => {
+          const files = imageFiles(e.dataTransfer);
+          if (selected && files.length) {
+            e.preventDefault();
+            onDropImages(files);
+          }
+        }}
       >
         <Meta q={shown} types={types} kps={kps} />
         <span className="sq-no">{n === null ? "新" : `${n}.`}</span>
         <div className="sq-body">
-          <QuestionView question={shown} teacher={teacher} qtype={types.find((t) => t.id === shown.type_id)} />
+          <QuestionView question={shown} teacher={teacher} qtype={types.find((t) => t.id === shown.type_id)} onFigures={selected ? onFigures : undefined} />
         </div>
       </div>
     );
@@ -84,6 +100,7 @@ export function QuestionStream({ title, path, items, total, draft, types, kps, t
           <p className="paper-sub">
             共 {total} 道，{teacher ? "教师版" : "学生版"}
           </p>
+          {notice && <p className="paper-notice">{notice}</p>}
         </header>
         {draft && draft.id === null && block(draft, null, "new")}
         {items.length === 0 && !(draft && draft.id === null) ? (

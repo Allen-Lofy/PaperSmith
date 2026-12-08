@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 110 230" font-family="Times New Roman, STSong, serif" fill="#222">
+  <g stroke="#222" stroke-width="1.6" fill="none" stroke-linejoin="round">
+    <path d="M15 20 H95"/>
+    <path d="M22 20 l-8 -8 M38 20 l-8 -8 M54 20 l-8 -8 M70 20 l-8 -8 M86 20 l-8 -8" stroke-width="1"/>
+    <path d="M55 20 V40 L40 48 L70 60 L40 72 L70 84 L40 96 L70 108 L40 120 L70 132 L55 140 V150"/>
+    <rect x="35" y="150" width="40" height="34" fill="#fff"/>
+    <path d="M90 167 H104 M97 150 V184" stroke-width="1" stroke-dasharray="3 3"/>
+  </g>
+  <text x="49" y="172" font-size="15" font-style="italic">m</text>
+  <text x="42" y="214" font-size="13">图 3</text>
+</svg>

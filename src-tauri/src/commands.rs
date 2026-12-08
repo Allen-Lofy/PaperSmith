@@ -5,7 +5,8 @@ use tauri::State;
 
 use crate::AppState;
 use crate::library::types::{BASES, QuestionType};
-use crate::library::{KnowledgePoint, Library, Question, QuestionFilter, QuestionPage};
+use crate::library::{Asset, KnowledgePoint, Library, Question, QuestionFilter, QuestionPage};
+use crate::render;
 
 type CmdResult<T> = Result<T, String>;
 
@@ -153,4 +154,60 @@ pub fn knowledge_point_usage(state: State<AppState>, id: i64) -> CmdResult<Knowl
 #[tauri::command]
 pub fn delete_knowledge_point(state: State<AppState>, id: i64) -> CmdResult<()> {
     with_library(&state, |lib| lib.delete_knowledge_point(id))
+}
+
+// ---------- 配图 ----------
+
+/// 存一张图：请求体就是图片的原始字节（界面用 invoke 传 Uint8Array）
+#[tauri::command]
+pub fn import_asset(state: State<AppState>, request: tauri::ipc::Request) -> CmdResult<Asset> {
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
+        return Err("没有收到图片数据".into());
+    };
+    with_library(&state, |lib| lib.import_asset(bytes))
+}
+
+#[tauri::command]
+pub fn asset_info(state: State<AppState>, key: String) -> CmdResult<Option<Asset>> {
+    with_library(&state, |lib| lib.asset(&key))
+}
+
+#[derive(Serialize)]
+pub struct TexStatus {
+    available: bool,
+    /// 找到的 latex 在哪
+    engine: Option<String>,
+}
+
+#[tauri::command]
+pub fn tex_status(state: State<AppState>) -> TexStatus {
+    TexStatus {
+        available: state.tex.is_some(),
+        engine: state.tex.as_ref().map(|t| t.latex.display().to_string()),
+    }
+}
+
+/// 编译 TikZ 并存进题库。同样的代码编译过就直接用缓存。编译在后台线程里做，不占着题库。
+#[tauri::command]
+pub async fn render_tikz(state: State<'_, AppState>, code: String) -> CmdResult<Asset> {
+    let code = code.trim().to_string();
+    let cached = with_library(&state, |lib| lib.find_tikz(&code))?;
+    if let Some(asset) = cached {
+        return Ok(asset);
+    }
+    let tools = state
+        .tex
+        .clone()
+        .ok_or_else(|| render::RenderError::NoTex.to_string())?;
+    let source = code.clone();
+    let svg = tauri::async_runtime::spawn_blocking(move || render::compile_tikz(&tools, &source))
+        .await
+        .map_err(|e| format!("编译线程出错：{e}"))?
+        .map_err(|e| e.to_string())?;
+    with_library(&state, |lib| lib.store_tikz(&code, &svg))
+}
+
+#[tauri::command]
+pub fn tikz_source(state: State<AppState>, key: String) -> CmdResult<String> {
+    with_library(&state, |lib| lib.tikz_source(&key))
 }

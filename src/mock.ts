@@ -2,7 +2,61 @@
 // 题型、知识点的规则只做了个大概，以 Rust 为准。
 
 import type { Backend } from "./api";
-import type { BaseKind, KnowledgePoint, Question, QuestionType } from "./types";
+import type { Asset, BaseKind, KnowledgePoint, Question, QuestionType } from "./types";
+import inclineSvg from "../src-tauri/examples/figures/incline.svg?raw";
+import vtSvg from "../src-tauri/examples/figures/vt-graph.svg?raw";
+import optA from "../src-tauri/examples/figures/opt-a.svg?raw";
+import optB from "../src-tauri/examples/figures/opt-b.svg?raw";
+import optC from "../src-tauri/examples/figures/opt-c.svg?raw";
+import optD from "../src-tauri/examples/figures/opt-d.svg?raw";
+
+// ---------- 配图：存在内存里，用 data URL 显示 ----------
+
+const assets = new Map<string, { asset: Asset; url: string }>();
+
+export function mockAssetUrl(key: string): string {
+  return assets.get(key)?.url ?? "";
+}
+
+function hex(buf: ArrayBuffer): string {
+  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+function sniff(bytes: Uint8Array): [Asset["kind"], string, string] | null {
+  const b = (i: number) => bytes[i];
+  if (b(0) === 0x89 && b(1) === 0x50) return ["image", "png", "image/png"];
+  if (b(0) === 0xff && b(1) === 0xd8) return ["image", "jpg", "image/jpeg"];
+  if (b(0) === 0x47 && b(1) === 0x49) return ["image", "gif", "image/gif"];
+  const head = new TextDecoder().decode(bytes.slice(0, 2048)).toLowerCase();
+  if (head.includes("<svg")) return ["svg", "svg", "image/svg+xml"];
+  return null;
+}
+
+async function storeAsset(bytes: Uint8Array, knownKey?: string): Promise<Asset> {
+  const kind = sniff(bytes);
+  if (!kind) throw "不认识的图片格式，支持 PNG、JPG、GIF、WebP、SVG";
+  const key = knownKey ?? `${hex(await crypto.subtle.digest("SHA-256", bytes as BufferSource))}.${kind[1]}`;
+  const hit = assets.get(key);
+  if (hit) return hit.asset;
+  const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: kind[2] }));
+  const size = await new Promise<[number, number] | null>((resolve) => {
+    const img = new Image();
+    img.onload = () => resolve([img.naturalWidth, img.naturalHeight]);
+    img.onerror = () => resolve(null);
+    img.src = url;
+  });
+  const asset: Asset = { key, kind: kind[0], display: key, width: size?.[0] ?? null, height: size?.[1] ?? null };
+  assets.set(key, { asset, url });
+  return asset;
+}
+
+// 示例题用的图：固定的键，开局就放进去
+const fake = (n: number, ext: string) => `${String(n).padStart(64, "0")}.${ext}`;
+const SAMPLE_FIGURES: [string, string][] = [
+  [fake(1, "svg"), inclineSvg], [fake(2, "svg"), vtSvg],
+  [fake(3, "svg"), optA], [fake(4, "svg"), optB], [fake(5, "svg"), optC], [fake(6, "svg"), optD],
+];
+const samplesReady = Promise.all(SAMPLE_FIGURES.map(([key, svg]) => storeAsset(new TextEncoder().encode(svg), key)));
 
 const SUBJECTS = ["数学", "物理", "化学", "生物", "语文", "英语", "历史", "地理", "政治"];
 const BASES: [BaseKind, string][] = [
@@ -131,6 +185,40 @@ function samples(): Question[] {
         solution: "",
       },
     }),
+    q(8, {
+      subject: "物理", type_id: "solution", difficulty: 3, tags: ["多图"],
+      body: {
+        kind: "solution",
+        stem: "如图 1，质量为 $m$ 的物块从倾角为 $\\theta$ 的光滑斜面顶端由静止下滑，其速度随时间变化的关系如图 2 所示。",
+        figures: [
+          { asset: fake(1, "svg"), width: 0.42, caption: "", aspect: 150 / 240 },
+          { asset: fake(2, "svg"), width: 0.38, caption: "", aspect: 150 / 220 },
+        ],
+        figure_layout: "row",
+        figure_auto: true,
+        parts: [
+          { stem: "求物块下滑的加速度大小；", answer: "$a=g\\sin\\theta$", solution: "" },
+          { stem: "求图 2 中 $t_1$ 时刻之后物块做什么运动。", answer: "匀速直线运动", solution: "" },
+        ],
+        answer: "",
+        solution: "",
+      },
+    }),
+    q(9, {
+      subject: "物理", type_id: "single_choice", difficulty: 2, tags: ["多图"],
+      body: {
+        kind: "choice", multiple: false,
+        stem: "物体由静止开始做匀加速直线运动，下列 $v$–$t$ 图像中正确的是（　　）",
+        options: [
+          { label: "A", text: "", figure: fake(3, "svg") },
+          { label: "B", text: "", figure: fake(4, "svg") },
+          { label: "C", text: "", figure: fake(5, "svg") },
+          { label: "D", text: "", figure: fake(6, "svg") },
+        ],
+        answer: ["B"],
+        solution: "初速度为零的匀加速直线运动，$v=at$，图像是过原点的倾斜直线。",
+      },
+    }),
   ];
 }
 
@@ -157,7 +245,19 @@ export function createMockBackend(): Backend {
     kps.some((k) => k.subject === subject && k.parent_id === parent && k.name === name && k.id !== except);
 
   return {
-    libraryInfo: () => delay({ path: "浏览器预览：示例数据，不保存", subjects: SUBJECTS, tags: tags(), bases: BASES }),
+    async importAsset(bytes) {
+      return storeAsset(bytes);
+    },
+    assetInfo: async (key) => assets.get(key)?.asset ?? null,
+    texStatus: async () => ({ available: false, engine: null }),
+    renderTikz: async () => {
+      throw "浏览器预览里不能编译 TikZ，请在桌面程序里试";
+    },
+    tikzSource: async () => {
+      throw "浏览器预览里没有 TikZ 源码";
+    },
+
+    libraryInfo: () => samplesReady.then(() => delay({ path: "浏览器预览：示例数据，不保存", subjects: SUBJECTS, tags: tags(), bases: BASES })),
 
     async listQuestions(f) {
       const words = (f.query ?? "").split(/\s+/).filter(Boolean);

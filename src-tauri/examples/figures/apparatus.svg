@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 160" font-family="STSong, Songti SC, serif" fill="#222">
+  <g stroke="#222" stroke-width="1.5" fill="none" stroke-linejoin="round">
+    <path d="M60 30 V62 L30 120 Q28 128 36 128 H104 Q112 128 110 120 L80 62 V30"/>
+    <path d="M56 30 H84"/>
+    <path d="M70 30 V12 H190 V95"/>
+    <path d="M160 70 V128 Q160 134 166 134 H224 Q230 134 230 128 V70"/>
+    <path d="M160 100 H230" stroke-dasharray="3 3" stroke-width="1"/>
+    <path d="M45 138 H95 M50 138 V150 M90 138 V150"/>
+    <path d="M62 148 Q70 140 78 148"/>
+  </g>
+  <g fill="#222" opacity=".25"><path d="M37 104 H103 L110 120 Q112 128 104 128 H36 Q28 128 30 120 Z"/><path d="M161 100 H229 V128 Q229 133 224 133 H166 Q161 133 161 128 Z"/></g>
+  <text x="30" y="24" font-size="13">稀盐酸</text>
+  <text x="58" y="118" font-size="12">大理石</text>
+  <text x="168" y="124" font-size="12">澄清石灰水</text>
+  <text x="250" y="80" font-size="13">甲</text>
+</svg>

@@ -6,6 +6,7 @@
 //!   assets/  templates/  types/  sources/  exports/
 //! ```
 
+pub mod assets;
 mod knowledge;
 mod questions;
 mod schema;
@@ -16,6 +17,7 @@ use std::path::{Path, PathBuf};
 
 use rusqlite::Connection;
 
+pub use assets::Asset;
 pub use knowledge::KnowledgePoint;
 pub use questions::{Question, QuestionFilter, QuestionPage};
 

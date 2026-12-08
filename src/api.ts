@@ -1,9 +1,9 @@
 // 调用 Rust 侧的命令（src-tauri/src/commands.rs）。
 // 在普通浏览器里打开时（只跑 vite，没有 Tauri）改用内存里的示例数据，方便调界面；数据不保存。
 
-import { invoke } from "@tauri-apps/api/core";
-import type { KnowledgePoint, LibraryInfo, Question, QuestionFilter, QuestionPage, QuestionType } from "./types";
-import { createMockBackend } from "./mock";
+import { convertFileSrc, invoke } from "@tauri-apps/api/core";
+import type { Asset, KnowledgePoint, LibraryInfo, Question, QuestionFilter, QuestionPage, QuestionType } from "./types";
+import { createMockBackend, mockAssetUrl } from "./mock";
 
 export interface Backend {
   libraryInfo(): Promise<LibraryInfo>;
@@ -24,6 +24,14 @@ export interface Backend {
   moveKnowledgePoint(id: number, parentId: number | null, index: number): Promise<void>;
   knowledgePointUsage(id: number): Promise<{ descendants: number; questions: number }>;
   deleteKnowledgePoint(id: number): Promise<void>;
+
+  /** 存一张图（PNG / JPG / GIF / WebP / SVG），同样的图只存一份 */
+  importAsset(bytes: Uint8Array): Promise<Asset>;
+  assetInfo(key: string): Promise<Asset | null>;
+  texStatus(): Promise<{ available: boolean; engine: string | null }>;
+  /** 编译 TikZ 并存进题库（编译过的直接用缓存） */
+  renderTikz(code: string): Promise<Asset>;
+  tikzSource(key: string): Promise<string>;
 }
 
 export const inTauri = "__TAURI_INTERNALS__" in window;
@@ -47,9 +55,26 @@ const tauriBackend: Backend = {
   moveKnowledgePoint: (id, parentId, index) => invoke("move_knowledge_point", { id, parentId, index }),
   knowledgePointUsage: (id) => invoke("knowledge_point_usage", { id }),
   deleteKnowledgePoint: (id) => invoke("delete_knowledge_point", { id }),
+
+  importAsset: (bytes) => invoke("import_asset", bytes),
+  assetInfo: (key) => invoke("asset_info", { key }),
+  texStatus: () => invoke("tex_status"),
+  renderTikz: (code) => invoke("render_tikz", { code }),
+  tikzSource: (key) => invoke("tikz_source", { key }),
 };
 
 export const api: Backend = inTauri ? tauriBackend : createMockBackend();
+
+/** 配图显示用的文件：TikZ 显示编译出的 SVG */
+export function displayKey(key: string): string {
+  return key.endsWith(".tex") ? key.slice(0, -4) + ".svg" : key;
+}
+
+/** 配图在界面里的地址（Rust 侧用 psasset 协议提供文件） */
+export function assetUrl(key: string): string {
+  const display = displayKey(key);
+  return inTauri ? convertFileSrc(display, "psasset") : mockAssetUrl(display);
+}
 
 /** 把命令返回的错误变成一句话 */
 export function errorText(e: unknown): string {

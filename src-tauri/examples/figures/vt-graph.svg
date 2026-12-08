@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 150" font-family="Times New Roman, STSong, serif" fill="#222">
+  <g stroke="#222" stroke-width="1.4" fill="none">
+    <path d="M30 120 H200 M30 120 V15"/>
+    <path d="M196 116 l6 4 l-6 4 M26 19 l4 -6 l4 6" stroke-linejoin="round"/>
+    <path d="M30 120 L120 45 L180 45" stroke-width="1.8"/>
+    <path d="M120 45 V120 M30 45 H120" stroke-dasharray="4 3" stroke-width="1"/>
+  </g>
+  <text x="22" y="134" font-size="13" font-style="italic">O</text>
+  <text x="200" y="136" font-size="14" font-style="italic">t</text>
+  <text x="12" y="18" font-size="14" font-style="italic">v</text>
+  <text x="10" y="49" font-size="13" font-style="italic">v₀</text>
+  <text x="114" y="136" font-size="13" font-style="italic">t₁</text>
+  <text x="100" y="148" font-size="13">图 2</text>
+</svg>

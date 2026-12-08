@@ -32,7 +32,7 @@ fn collect_strings(value: &Value, out: &mut String) {
                     continue;
                 }
                 // 配图、音频是文件引用，不是文字
-                if matches!(key.as_str(), "figure" | "audio") {
+                if matches!(key.as_str(), "figure" | "audio" | "asset" | "figure_layout") {
                     continue;
                 }
                 // 选择题、七选五的答案是选项标签（["A", "C"]）；完形每空的答案也是标签
