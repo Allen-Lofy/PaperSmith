@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>PaperSmith 卷匠</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <!-- MathJax 配置和 GeoSketch 一致（plan.md 5.1）；出错时抛异常，由 render.ts 标红 -->
+    <script>
+      MathJax = {
+        tex: {
+          packages: {
+            "[-]": ["autoload", "require", "bussproofs", "unicode", "verb", "noerrors", "noundefined"],
+            "[+]": ["physics", "cancel", "extpfeil", "mhchem"],
+          },
+          macros: {
+            bm: ["\\boldsymbol{#1}", 1],
+            div: "\\mathbin{÷}",
+            vv: ["\\overrightarrow{#1}", 1],
+            R: "\\mathbb{R}",
+            N: "\\mathbb{N}",
+            Z: "\\mathbb{Z}",
+            Q: "\\mathbb{Q}",
+            C: "\\mathbb{C}",
+          },
+          environments: {
+            displaylines: ["\\begin{gathered}", "\\end{gathered}"],
+            eqalign: ["\\begin{aligned}", "\\end{aligned}"],
+          },
+          formatError: (jax, err) => {
+            throw err;
+          },
+        },
+        svg: { fontCache: "none" },
+        startup: { typeset: false },
+        options: { enableMenu: false },
+      };
+    </script>
+    <script src="/vendor/tex-svg-full.js"></script>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
