@@ -2,13 +2,15 @@
 // 在普通浏览器里打开时（只跑 vite，没有 Tauri）改用内存里的示例数据，方便调界面；数据不保存。
 
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
-import type { Asset, KnowledgePoint, LibraryInfo, Question, QuestionFilter, QuestionPage, QuestionType } from "./types";
+import type { Asset, GradeGroup, KnowledgePoint, LibraryInfo, Question, QuestionFilter, QuestionPage, QuestionType } from "./types";
 import { createMockBackend, mockAssetUrl } from "./mock";
 
 export interface Backend {
   libraryInfo(): Promise<LibraryInfo>;
 
   listQuestions(filter: QuestionFilter): Promise<QuestionPage>;
+  /** 按年级看题库：每个年级的题数和各知识点的题数 */
+  listGrades(subject?: string): Promise<GradeGroup[]>;
   getQuestion(id: number): Promise<Question>;
   saveQuestion(question: Question): Promise<Question>;
   deleteQuestion(id: number): Promise<void>;
@@ -40,6 +42,7 @@ const tauriBackend: Backend = {
   libraryInfo: () => invoke("library_info"),
 
   listQuestions: (filter) => invoke("list_questions", { filter }),
+  listGrades: (subject) => invoke("list_grades", { subject: subject ?? null }),
   getQuestion: (id) => invoke("get_question", { id }),
   saveQuestion: (question) => invoke("save_question", { question }),
   deleteQuestion: (id) => invoke("delete_question", { id }),

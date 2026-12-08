@@ -62,6 +62,7 @@ pub fn run() {
             commands::library_info,
             commands::list_question_types,
             commands::list_questions,
+            commands::list_grades,
             commands::get_question,
             commands::save_question,
             commands::delete_question,

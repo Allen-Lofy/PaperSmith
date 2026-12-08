@@ -143,7 +143,7 @@ function samples(): Question[] {
       },
     }),
     q(3, {
-      type_id: "combo_choice", difficulty: 3, knowledge_points: [3],
+      type_id: "combo_choice", difficulty: 3, knowledge_points: [3], grade: null,
       body: {
         kind: "choice", multiple: false, stem: "给出下列命题，其中正确的是（　　）",
         statements: ["函数 $y=x^3$ 是奇函数；", "函数 $y=2^x$ 在 $\\R$ 上单调递增；", "函数 $y=\\dfrac1x$ 在定义域上单调递减。"],
@@ -159,7 +159,7 @@ function samples(): Question[] {
       },
     }),
     q(5, {
-      type_id: "solution", difficulty: 4, knowledge_points: [8],
+      type_id: "solution", difficulty: 4, knowledge_points: [8], grade: "高二",
       body: {
         kind: "solution", stem: "已知数列 $\\{a_n\\}$ 满足 $a_1=1$，$a_{n+1}=2a_n+1$。",
         parts: [
@@ -268,11 +268,30 @@ export function createMockBackend(): Backend {
         .filter((x) => !f.type_id || x.type_id === f.type_id)
         .filter((x) => !f.difficulty || x.difficulty === f.difficulty)
         .filter((x) => !f.tag || x.tags.includes(f.tag))
+        .filter((x) => !f.grade || x.grade === f.grade)
+        .filter((x) => !f.ungraded || !x.grade)
         .filter((x) => !under || x.knowledge_points.some((k) => under.includes(k)))
         .filter((x) => !f.unclassified || x.knowledge_points.length === 0)
         .sort((a, b) => (b.updated_at ?? "").localeCompare(a.updated_at ?? "") || (b.id ?? 0) - (a.id ?? 0));
       const offset = f.offset ?? 0;
       return delay({ items: hits.slice(offset, offset + (f.limit ?? 50)), total: hits.length });
+    },
+    async listGrades(subject) {
+      const groups = new Map<string | null, { count: number; kps: Map<number, number> }>();
+      for (const x of questions.filter((q) => !subject || q.subject === subject)) {
+        const g = x.grade || null;
+        const e = groups.get(g) ?? { count: 0, kps: new Map() };
+        e.count++;
+        x.knowledge_points.forEach((k) => e.kps.set(k, (e.kps.get(k) ?? 0) + 1));
+        groups.set(g, e);
+      }
+      const order = ["初一", "初二", "初三", "高一", "高二", "高三"];
+      const rank = (g: string | null) => (g === null ? 99 : order.indexOf(g) === -1 ? 50 : order.indexOf(g));
+      return delay(
+        [...groups.entries()]
+          .sort((a, b) => rank(a[0]) - rank(b[0]))
+          .map(([grade, e]) => ({ grade, count: e.count, knowledge_points: [...e.kps.entries()] as [number, number][] })),
+      );
     },
     async getQuestion(id) {
       const found = questions.find((x) => x.id === id);

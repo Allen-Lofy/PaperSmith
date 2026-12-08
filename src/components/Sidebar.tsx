@@ -2,10 +2,15 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, errorText } from "../api";
-import type { KnowledgePoint } from "../types";
+import type { GradeGroup, KnowledgePoint } from "../types";
 import { Icon } from "./Icon";
 
-export type Scope = { kind: "all" } | { kind: "unclassified" } | { kind: "kp"; id: number };
+export type Scope =
+  | { kind: "all" }
+  | { kind: "unclassified" }
+  | { kind: "kp"; id: number }
+  /** 某个年级（null = 没填年级），可以再选这个年级下的某个知识点 */
+  | { kind: "grade"; grade: string | null; kp?: number };
 
 interface Props {
   subjects: string[];
@@ -18,10 +23,14 @@ interface Props {
   tags: string[];
   tag: string | undefined;
   onTag: (t: string | undefined) => void;
+  /** 按年级看：每个年级的题数和各知识点的题数 */
+  grades: GradeGroup[];
   onOpenTypes: () => void;
   ask: (message: string, ok: string, danger?: boolean) => Promise<boolean>;
   onError: (msg: string) => void;
 }
+
+const FOLD_KEY = "papersmith.sidebar.folded";
 
 type Drop = { id: number; zone: "before" | "inside" | "after" } | null;
 
@@ -31,6 +40,31 @@ export function Sidebar(props: Props) {
   const [editing, setEditing] = useState<number | "new-root" | { parent: number } | null>(null);
   const [menu, setMenu] = useState<number | null>(null);
   const [dragging, setDragging] = useState<number | null>(null);
+  // 侧栏各组折叠起来的，记在本机
+  const [folded, setFolded] = useState<Set<string>>(() => {
+    try {
+      return new Set(JSON.parse(localStorage.getItem(FOLD_KEY) ?? "[]"));
+    } catch {
+      return new Set();
+    }
+  });
+  const toggleFold = (name: string) =>
+    setFolded((f) => {
+      const n = new Set(f);
+      if (n.has(name)) n.delete(name);
+      else n.add(name);
+      localStorage.setItem(FOLD_KEY, JSON.stringify([...n]));
+      return n;
+    });
+  // 年级下面展开了哪些（年级本身，以及年级里的知识点），键如 "高一"、"高一/12"
+  const [gradeOpen, setGradeOpen] = useState<Set<string>>(new Set());
+  const toggleGrade = (key: string) =>
+    setGradeOpen((s) => {
+      const n = new Set(s);
+      if (n.has(key)) n.delete(key);
+      else n.add(key);
+      return n;
+    });
   const [drop, setDrop] = useState<Drop>(null);
 
   const children = useMemo(() => {
@@ -175,6 +209,90 @@ export function Sidebar(props: Props) {
   };
   const suppressClick = useRef(false);
 
+  /** 一组的标题：点一下折叠或展开，折叠时显示数量 */
+  const sectionHead = (name: string, title: string, count?: number, tools?: React.ReactNode) => (
+    <div className="nav-section">
+      <button type="button" className="section-toggle" aria-expanded={!folded.has(name)} onClick={() => toggleFold(name)}>
+        <Icon name={folded.has(name) ? "chevronRight" : "chevronDown"} size={11} />
+        <span>{title}</span>
+        {count !== undefined && folded.has(name) && <span className="nav-count">{count}</span>}
+      </button>
+      {!folded.has(name) && tools}
+    </div>
+  );
+
+  /** 年级下面的知识点：只列这个年级有题的（含下级），数量只算这个年级 */
+  const renderGrade = (g: GradeGroup) => {
+    const key = g.grade ?? "";
+    const direct = new Map(g.knowledge_points);
+    const memo = new Map<number, number>();
+    const total = (k: KnowledgePoint): number => {
+      const hit = memo.get(k.id);
+      if (hit !== undefined) return hit;
+      const n = (direct.get(k.id) ?? 0) + (children.get(k.id) ?? []).reduce((s, c) => s + total(c), 0);
+      memo.set(k.id, n);
+      return n;
+    };
+    const open = gradeOpen.has(key);
+    const selected = scope.kind === "grade" && scope.grade === g.grade && scope.kp === undefined;
+    const node = (k: KnowledgePoint, depth: number): React.ReactNode => {
+      if (total(k) === 0) return null;
+      const kids = (children.get(k.id) ?? []).filter((c) => total(c) > 0);
+      const kkey = `${key}/${k.id}`;
+      const kOpen = gradeOpen.has(kkey);
+      const sel = scope.kind === "grade" && scope.grade === g.grade && scope.kp === k.id;
+      return (
+        <li key={k.id}>
+          <div
+            className={`nav-row tree-row${sel ? " selected" : ""}`}
+            style={{ paddingLeft: 8 + depth * 14 }}
+            onClick={() => onScope({ kind: "grade", grade: g.grade, kp: k.id })}
+          >
+            <button
+              type="button"
+              className={`twisty${kids.length ? "" : " empty"}`}
+              tabIndex={-1}
+              aria-label={kOpen ? "收起" : "展开"}
+              onClick={(e) => {
+                e.stopPropagation();
+                toggleGrade(kkey);
+              }}
+            >
+              {kids.length > 0 && <Icon name={kOpen ? "chevronDown" : "chevronRight"} size={12} />}
+            </button>
+            <span className="nav-label" title={k.name}>
+              {k.name}
+            </span>
+            <span className="nav-count">{total(k)}</span>
+          </div>
+          {kOpen && kids.length > 0 && <ul role="group">{kids.map((c) => node(c, depth + 1))}</ul>}
+        </li>
+      );
+    };
+    const tops = (children.get(null) ?? []).filter((k) => total(k) > 0);
+    return (
+      <li key={key}>
+        <div className={`nav-row tree-row${selected ? " selected" : ""}`} style={{ paddingLeft: 8 }} onClick={() => onScope({ kind: "grade", grade: g.grade })}>
+          <button
+            type="button"
+            className={`twisty${tops.length ? "" : " empty"}`}
+            tabIndex={-1}
+            aria-label={open ? "收起" : "展开"}
+            onClick={(e) => {
+              e.stopPropagation();
+              toggleGrade(key);
+            }}
+          >
+            {tops.length > 0 && <Icon name={open ? "chevronDown" : "chevronRight"} size={12} />}
+          </button>
+          <span className="nav-label">{g.grade ?? "未填年级"}</span>
+          <span className="nav-count">{g.count}</span>
+        </div>
+        {open && tops.length > 0 && <ul role="group">{tops.map((k) => node(k, 1))}</ul>}
+      </li>
+    );
+  };
+
   const renderNode = (k: KnowledgePoint, depth: number) => {
     const kids = children.get(k.id) ?? [];
     const open = expanded.has(k.id);
@@ -315,15 +433,17 @@ export function Sidebar(props: Props) {
           </li>
         </ul>
 
-        <div className="nav-section">
-          <span>知识点</span>
-          {subject && (
+        {sectionHead(
+          "kp",
+          "知识点",
+          kps.length,
+          subject && (
             <button type="button" className="ghost-icon" title="添加知识点" onClick={() => setEditing("new-root")}>
               <Icon name="plus" size={13} />
             </button>
-          )}
-        </div>
-        {subject ? (
+          ),
+        )}
+        {folded.has("kp") ? null : subject ? (
           <ul className={`nav-list tree${dragging !== null ? " dragging" : ""}`} role="tree">
             {roots.map((k) => renderNode(k, 0))}
             {editing === "new-root" && (
@@ -354,11 +474,17 @@ export function Sidebar(props: Props) {
           <p className="nav-empty">先在上面选一个学科，再整理它的知识点。</p>
         )}
 
+        {props.grades.length > 0 && (
+          <>
+            {sectionHead("grade", "年级", props.grades.length)}
+            {!folded.has("grade") && <ul className="nav-list tree">{props.grades.map(renderGrade)}</ul>}
+          </>
+        )}
+
         {props.tags.length > 0 && (
           <>
-            <div className="nav-section">
-              <span>标签</span>
-            </div>
+            {sectionHead("tag", "标签", props.tags.length)}
+            {!folded.has("tag") && (
             <ul className="nav-list">
               {props.tags.map((t) => (
                 <li key={t}>
@@ -373,6 +499,7 @@ export function Sidebar(props: Props) {
                 </li>
               ))}
             </ul>
+            )}
           </>
         )}
       </div>

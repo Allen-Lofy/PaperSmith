@@ -245,6 +245,61 @@ impl Library {
         Ok(std::fs::read_to_string(path)?)
     }
 
+    /// 补全配图的默认值（plan.md 5.6、第 6 节）：AI 录题、导入时往往只给图和图注，
+    /// 这里按题库里图的尺寸补上长宽比和大小，规则和界面的自动摆放一样：
+    /// TikZ 图按原始尺寸（一栏按 425 pt 算）；其他图的高度不超过栏宽的 0.42 倍，
+    /// 同一组几张时每张不超过 0.92 / 张数。位置、环绕、每行几张不写，显示时有默认值。
+    pub(super) fn fill_figure_defaults(&self, value: &mut Value) -> Result<()> {
+        match value {
+            Value::Object(map) => {
+                if let Some(Value::Array(figures)) = map.get_mut("figures") {
+                    let n = figures.len().max(1) as f64;
+                    for f in figures.iter_mut() {
+                        let Some(obj) = f.as_object_mut() else {
+                            continue;
+                        };
+                        let Some(key) = obj.get("asset").and_then(Value::as_str).map(String::from)
+                        else {
+                            continue;
+                        };
+                        let asset = self.asset(&key)?;
+                        let size = asset.as_ref().and_then(|a| a.width.zip(a.height));
+                        let round = |x: f64| (x * 100.0).round() / 100.0;
+                        if !obj.contains_key("aspect")
+                            && let Some((w, h)) = size.filter(|(w, _)| *w > 0.0) {
+                                obj.insert("aspect".into(), Value::from(round(h / w)));
+                            }
+                        if !obj.contains_key("width") {
+                            let width = match (&asset, size) {
+                                (Some(a), Some((w, _))) if a.kind == "tikz" => {
+                                    let natural = round((w / 425.0).clamp(0.08, 1.0));
+                                    obj.insert("natural".into(), Value::from(natural));
+                                    natural
+                                }
+                                _ => {
+                                    let aspect =
+                                        obj.get("aspect").and_then(Value::as_f64).unwrap_or(0.75);
+                                    round((0.42 / aspect).min(0.5).min(0.92 / n).max(0.12))
+                                }
+                            };
+                            obj.insert("width".into(), Value::from(width));
+                        }
+                    }
+                }
+                for (_, v) in map.iter_mut() {
+                    self.fill_figure_defaults(v)?;
+                }
+            }
+            Value::Array(items) => {
+                for v in items {
+                    self.fill_figure_defaults(v)?;
+                }
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+
     /// 保存题目前检查：引用的配图都要在题库里
     pub(super) fn check_asset_refs(&self, body: &Value) -> Result<()> {
         let mut refs = Vec::new();
@@ -352,6 +407,35 @@ mod tests {
             refs,
             ["aaa.png", "bbb.svg", "ccc.png", "ddd.png", "eee.tex"]
         );
+    }
+
+    #[test]
+    fn fills_figure_defaults_for_ai_input() {
+        let (_d, mut lib) = lib();
+        let wide = lib.import_asset(SVG.as_bytes()).unwrap(); // 120 × 80
+        let tall = lib
+            .import_asset(br#"<svg viewBox="0 0 50 150"></svg>"#)
+            .unwrap();
+        let tikz = lib
+            .store_tikz("\\draw (0,0)--(1,0);", r#"<svg viewBox="0 0 85 40"></svg>"#)
+            .unwrap();
+        // AI 只给了图和图注
+        let mut q = crate::library::questions::tests::sample("见图");
+        q.body["figures"] = json!([{"asset": wide.key, "caption": "图 1"}, {"asset": tall.key}, {"asset": tikz.key}]);
+        let saved = lib.save_question(q).unwrap();
+        let f = &saved.body["figures"];
+        assert_eq!(f[0]["aspect"], json!(0.67));
+        assert_eq!(f[0]["width"], json!(0.31)); // 0.92 / 3
+        assert_eq!(f[1]["aspect"], json!(3.0));
+        assert_eq!(f[1]["width"], json!(0.14)); // 0.42 / 3
+        assert_eq!(f[2]["width"], json!(0.2)); // 85 / 425
+        assert_eq!(f[2]["natural"], json!(0.2));
+        // 已经给了的不改
+        let mut q = crate::library::questions::tests::sample("见图");
+        q.body["figures"] = json!([{"asset": wide.key, "width": 0.8, "aspect": 0.5}]);
+        let saved = lib.save_question(q).unwrap();
+        assert_eq!(saved.body["figures"][0]["width"], json!(0.8));
+        assert_eq!(saved.body["figures"][0]["aspect"], json!(0.5));
     }
 
     #[test]

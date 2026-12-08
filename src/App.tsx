@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, errorText, inTauri } from "./api";
 import { kpPath, newQuestion } from "./body";
 import { addFigures, figureFromAsset, importFiles } from "./figures";
-import type { KnowledgePoint, LibraryInfo, Question, QuestionFilter, QuestionPage, QuestionType } from "./types";
+import type { GradeGroup, KnowledgePoint, LibraryInfo, Question, QuestionFilter, QuestionPage, QuestionType } from "./types";
 import { QuestionStream } from "./components/QuestionStream";
 import { QuestionEditor } from "./components/QuestionEditor";
 import { ConfirmDialog, type ConfirmRequest } from "./components/ConfirmDialog";
@@ -61,6 +61,13 @@ export default function App() {
     return t;
   }, []);
   const reloadKps = useCallback(() => api.listKnowledgePoints().then(setKps).catch((e) => setError(errorText(e))), []);
+  // 按年级看：当前学科每个年级的题数和各知识点题数；题目、知识点变了都要重新取
+  const [grades, setGrades] = useState<GradeGroup[]>([]);
+  const [gradesVersion, setGradesVersion] = useState(0);
+  useEffect(() => {
+    api.listGrades(subject || undefined).then(setGrades).catch(() => {});
+  }, [subject, gradesVersion, kps]);
+  const reloadGrades = () => setGradesVersion((v) => v + 1);
   const reloadInfo = useCallback(() => api.libraryInfo().then(setInfo).catch(() => {}), []);
 
   // 启动
@@ -88,8 +95,10 @@ export default function App() {
       type_id: typeFilter,
       difficulty,
       tag,
-      knowledge_point: scope.kind === "kp" ? scope.id : undefined,
+      knowledge_point: scope.kind === "kp" ? scope.id : scope.kind === "grade" ? scope.kp : undefined,
       unclassified: scope.kind === "unclassified" || undefined,
+      grade: scope.kind === "grade" && scope.grade !== null ? scope.grade : undefined,
+      ungraded: (scope.kind === "grade" && scope.grade === null) || undefined,
     }),
     [debouncedQuery, subject, typeFilter, difficulty, tag, scope],
   );
@@ -156,8 +165,13 @@ export default function App() {
   const create = async () => {
     if (!(await confirmDiscard())) return;
     const t = types.find((x) => x.id === (typeFilter ?? "single_choice")) ?? types[0];
-    const kp = scope.kind === "kp" ? kps.find((k) => k.id === scope.id) : undefined;
-    if (t) open(newQuestion(t, kp?.subject ?? (subject || "数学"), kp ? [kp.id] : []));
+    const kpId = scope.kind === "kp" ? scope.id : scope.kind === "grade" ? scope.kp : undefined;
+    const kp = kpId !== undefined ? kps.find((k) => k.id === kpId) : undefined;
+    if (!t) return;
+    const q = newQuestion(t, kp?.subject ?? (subject || "数学"), kp ? [kp.id] : []);
+    // 在某个年级下新建：自动填上这个年级
+    if (scope.kind === "grade" && scope.grade) q.grade = scope.grade;
+    open(q);
   };
 
   const save = async () => {
@@ -168,6 +182,7 @@ export default function App() {
       flash("已保存");
       reload();
       reloadKps();
+      reloadGrades();
       reloadInfo();
     } catch (e) {
       setError(errorText(e));
@@ -187,6 +202,7 @@ export default function App() {
       flash("已删除");
       reload();
       reloadKps();
+      reloadGrades();
     } catch (e) {
       setError(errorText(e));
     }
@@ -233,9 +249,23 @@ export default function App() {
 
   const subjectKps = useMemo(() => kps.filter((k) => k.subject === subject), [kps, subject]);
 
+  const gradeName = (g: string | null) => g ?? "未填年级";
   const scopeTitle =
-    scope.kind === "all" ? "全部题目" : scope.kind === "unclassified" ? "未归类" : kpPath(kps, scope.id).slice(-1)[0] ?? "知识点";
-  const scopePath = scope.kind === "kp" ? [subject, ...kpPath(kps, scope.id).slice(0, -1)].filter(Boolean).join(" / ") : subject || "所有学科";
+    scope.kind === "all"
+      ? "全部题目"
+      : scope.kind === "unclassified"
+        ? "未归类"
+        : scope.kind === "kp"
+          ? kpPath(kps, scope.id).slice(-1)[0] ?? "知识点"
+          : scope.kp !== undefined
+            ? kpPath(kps, scope.kp).slice(-1)[0] ?? "知识点"
+            : gradeName(scope.grade);
+  const scopePath =
+    scope.kind === "kp"
+      ? [subject, ...kpPath(kps, scope.id).slice(0, -1)].filter(Boolean).join(" / ")
+      : scope.kind === "grade"
+        ? [subject || "所有学科", ...(scope.kp !== undefined ? [gradeName(scope.grade), ...kpPath(kps, scope.kp).slice(0, -1)] : [])].join(" / ")
+        : subject || "所有学科";
   const filtering = !!(filter.query || filter.type_id || filter.difficulty || filter.tag);
 
   if (fatal) {
@@ -257,6 +287,7 @@ export default function App() {
           setScope({ kind: "all" });
         }}
         kps={subjectKps}
+        grades={grades}
         onKpsChanged={reloadKps}
         scope={scope}
         onScope={setScope}

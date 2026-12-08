@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>PaperSmith 侧栏：按年级分类的三种放法</title>
+<style>
+  :root {
+    --desk: #141517; --panel: #1a1b1e; --surface: #1d1e21; --field: #232428; --line: #2c2d31; --line-strong: #3c3d42;
+    --ink: #e5e3de; --ink-2: #a7a5a0; --ink-3: #75757a; --accent: #a9bedc; --accent-soft: #252f3d;
+    --btn: #26272b; --seg-on: #4a4c53; --hover: rgba(255,255,255,.045);
+    --paper: #e6e2d8; --paper-ink: #2a2925;
+    --ui: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+    --serif: "Songti SC", "STSong", "SimSun", serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #0d0e10; color: var(--ink); font: 13px/1.5 var(--ui); padding: 24px; }
+  h1 { font-size: 17px; margin: 0 0 4px; }
+  .lead { color: var(--ink-2); margin: 0 0 20px; }
+  .cols { display: grid; grid-template-columns: repeat(3, 1fr); gap: 22px; }
+  .card h2 { font-size: 15px; margin: 0 0 4px; }
+  .card p { color: var(--ink-2); margin: 0 0 12px; line-height: 1.7; min-height: 4.6em; }
+  .window { display: flex; height: 620px; border-radius: 10px; overflow: hidden; background: var(--desk); box-shadow: 0 16px 48px rgba(0,0,0,.5); border: 1px solid #222; }
+  .sidebar { width: 236px; flex: none; background: var(--panel); border-right: 1px solid var(--line); padding: 34px 8px 10px; display: flex; flex-direction: column; position: relative; }
+  .traffic { position: absolute; left: 12px; top: 11px; display: flex; gap: 7px; }
+  .traffic i { width: 11px; height: 11px; border-radius: 50%; background: #4a4b4f; }
+  .desk { flex: 1; display: flex; justify-content: center; padding: 34px 14px 0; }
+  .paper { width: 100%; background: var(--paper); color: var(--paper-ink); border-radius: 2px; padding: 16px 16px; font: 12px/1.8 var(--serif); }
+  .paper .t { text-align: center; font-weight: 700; font-size: 14px; }
+  .paper .s { text-align: center; color: #7a766d; font: 11px var(--ui); margin-bottom: 10px; }
+  .paper .q { margin-bottom: 9px; }
+  .paper .bar { height: 7px; border-radius: 3px; background: #cfc9bc; margin: 4px 0; }
+  .select { display: flex; align-items: center; justify-content: space-between; height: 30px; padding: 0 8px; border-radius: 6px; font-weight: 600; font-size: 14px; }
+  .select.small { font-size: 13px; font-weight: 500; background: var(--btn); height: 28px; }
+  .chev { color: var(--ink-3); font-size: 11px; }
+  .row { display: flex; align-items: center; gap: 7px; height: 27px; padding: 0 8px; border-radius: 5px; color: var(--ink); white-space: nowrap; }
+  .row .ic { width: 14px; color: var(--ink-3); text-align: center; font-size: 11px; }
+  .row .n { margin-left: auto; color: var(--ink-3); font-size: 11.5px; }
+  .row.sel { background: var(--accent-soft); color: var(--accent); }
+  .row.sel .ic, .row.sel .n { color: var(--accent); }
+  .d1 { padding-left: 24px; } .d2 { padding-left: 40px; } .d3 { padding-left: 56px; }
+  .sec { display: flex; align-items: center; gap: 5px; height: 26px; margin-top: 12px; padding: 0 8px; color: var(--ink-3); font-size: 12px; }
+  .sec .plus { margin-left: auto; }
+  .sec .n { margin-left: auto; font-size: 11.5px; }
+  .seg { display: flex; padding: 2px; gap: 2px; border-radius: 7px; background: var(--btn); margin: 6px 4px 4px; }
+  .seg span { flex: 1; text-align: center; padding: 3px 0; border-radius: 5px; color: var(--ink-2); font-size: 12.5px; }
+  .seg span.on { background: var(--seg-on); color: var(--ink); font-weight: 500; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 0 4px 6px; }
+  .chip { display: inline-flex; gap: 4px; align-items: center; height: 22px; padding: 0 9px; border-radius: 11px; background: var(--accent-soft); color: #43597a; font: 11px var(--ui); }
+  .bottom { margin-top: auto; border-top: 1px solid var(--line); padding-top: 8px; }
+  .note { margin-top: 12px; color: var(--ink-2); line-height: 1.7; }
+  .note b { color: var(--ink); font-weight: 600; }
+</style>
+</head>
+<body>
+<h1>侧栏：按年级分类的三种放法</h1>
+<p class="lead">右边纸面只是示意：每一版都选中了“高一”，纸上列出筛出来的题。</p>
+
+<div class="cols">
+
+  <!-- A -->
+  <section class="card">
+    <h2>A　分组叠放，各组能折叠</h2>
+    <p>知识点、年级、标签三组上下排，每组点标题就折叠（折叠后显示数量）。点年级就按年级筛，也可以再点一个知识点，两个条件一起用。</p>
+    <div class="window">
+      <aside class="sidebar">
+        <div class="traffic"><i></i><i></i><i></i></div>
+        <div class="select">数学 <span class="chev">⌄</span></div>
+        <div class="row"><span class="ic">▤</span>全部题目</div>
+        <div class="row"><span class="ic">▭</span>未归类</div>
+        <div class="sec">▸ 知识点 <span class="n">9</span></div>
+        <div class="sec">▾ 年级</div>
+        <div class="row"><span class="ic">▤</span>初三<span class="n">3</span></div>
+        <div class="row sel"><span class="ic">▤</span>高一<span class="n">16</span></div>
+        <div class="row"><span class="ic">▤</span>高二<span class="n">6</span></div>
+        <div class="row"><span class="ic">▤</span>高三<span class="n">1</span></div>
+        <div class="sec">▾ 标签</div>
+        <div class="row"><span class="ic">#</span>真题<span class="n">4</span></div>
+        <div class="row"><span class="ic">#</span>易错<span class="n">3</span></div>
+        <div class="row"><span class="ic">#</span>压轴<span class="n">2</span></div>
+        <div class="bottom"><div class="row"><span class="ic">▦</span>题型</div></div>
+      </aside>
+      <div class="desk"><div class="paper"><div class="s">数学</div><div class="t">高一</div><div class="s">共 16 道</div>
+        <div class="q">1. 已知集合 A={x|x²−4x+3=0}……<div class="bar" style="width:70%"></div></div>
+        <div class="q">2. 函数 f(x)=2sin(2x+π/6)……<div class="bar" style="width:85%"></div></div>
+        <div class="q">3. 函数 y=log₂x 的大致图像……<div class="bar" style="width:60%"></div></div>
+      </div></div>
+    </div>
+    <div class="note"><b>好处</b>：改动最小，知识点和年级可以组合筛。<br><b>不足</b>：两种分类同时摆着，侧栏长。</div>
+  </section>
+
+  <!-- B -->
+  <section class="card">
+    <h2>B　切换分类方式</h2>
+    <p>侧栏顶上切换“知识点 / 年级”。按年级时，每个年级下面直接展开它自己的知识点（只列这个年级有题的），像“高一 › 函数 › 三角函数”。</p>
+    <div class="window">
+      <aside class="sidebar">
+        <div class="traffic"><i></i><i></i><i></i></div>
+        <div class="select">数学 <span class="chev">⌄</span></div>
+        <div class="seg"><span>按知识点</span><span class="on">按年级</span></div>
+        <div class="row"><span class="ic">▤</span>全部题目</div>
+        <div class="row"><span class="ic">▭</span>没填年级<span class="n">1</span></div>
+        <div class="sec">年级</div>
+        <div class="row"><span class="ic">▸</span>初三<span class="n">3</span></div>
+        <div class="row sel"><span class="ic">▾</span>高一<span class="n">16</span></div>
+        <div class="row d1"><span class="ic"></span>集合与常用逻辑<span class="n">2</span></div>
+        <div class="row d1"><span class="ic">▾</span>函数<span class="n">7</span></div>
+        <div class="row d2"><span class="ic"></span>三角函数<span class="n">3</span></div>
+        <div class="row d2"><span class="ic"></span>指数函数与对数函数<span class="n">4</span></div>
+        <div class="row d1"><span class="ic"></span>解三角形<span class="n">2</span></div>
+        <div class="row"><span class="ic">▸</span>高二<span class="n">6</span></div>
+        <div class="row"><span class="ic">▸</span>高三<span class="n">1</span></div>
+        <div class="sec">▸ 标签 <span class="n">3</span></div>
+        <div class="bottom"><div class="row"><span class="ic">▦</span>题型</div></div>
+      </aside>
+      <div class="desk"><div class="paper"><div class="s">数学</div><div class="t">高一</div><div class="s">共 16 道</div>
+        <div class="q">1. 已知集合 A={x|x²−4x+3=0}……<div class="bar" style="width:70%"></div></div>
+        <div class="q">2. 函数 f(x)=2sin(2x+π/6)……<div class="bar" style="width:85%"></div></div>
+        <div class="q">3. 函数 y=log₂x 的大致图像……<div class="bar" style="width:60%"></div></div>
+      </div></div>
+    </div>
+    <div class="note"><b>好处</b>：按年级整理时一目了然，适合按学期备课。<br><b>不足</b>：知识点树还是同一棵，只是按年级分开看。</div>
+  </section>
+
+  <!-- C -->
+  <section class="card">
+    <h2>C　年级作为第二个筛选</h2>
+    <p>学科下面多一个年级选择（可选“所有年级”）。选了年级后，下面的知识点树只显示这个年级有题的知识点，计数也只算这个年级。</p>
+    <div class="window">
+      <aside class="sidebar">
+        <div class="traffic"><i></i><i></i><i></i></div>
+        <div class="two"><div class="select small">数学 <span class="chev">⌄</span></div><div class="select small">高一 <span class="chev">⌄</span></div></div>
+        <div class="row"><span class="ic">▤</span>全部题目<span class="n">16</span></div>
+        <div class="row"><span class="ic">▭</span>未归类<span class="n">1</span></div>
+        <div class="sec">▾ 知识点 <span class="plus">＋</span></div>
+        <div class="row"><span class="ic"></span>集合与常用逻辑<span class="n">2</span></div>
+        <div class="row"><span class="ic">▾</span>函数<span class="n">7</span></div>
+        <div class="row d1"><span class="ic"></span>三角函数<span class="n">3</span></div>
+        <div class="row d1"><span class="ic"></span>指数函数与对数函数<span class="n">4</span></div>
+        <div class="row"><span class="ic"></span>解三角形<span class="n">2</span></div>
+        <div class="sec">▾ 标签</div>
+        <div class="row"><span class="ic">#</span>真题<span class="n">2</span></div>
+        <div class="row"><span class="ic">#</span>易错<span class="n">3</span></div>
+        <div class="bottom"><div class="row"><span class="ic">▦</span>题型</div></div>
+      </aside>
+      <div class="desk"><div class="paper"><div class="s">数学 / 高一</div><div class="t">全部题目</div><div class="s">共 16 道</div>
+        <div class="q">1. 已知集合 A={x|x²−4x+3=0}……<div class="bar" style="width:70%"></div></div>
+        <div class="q">2. 函数 f(x)=2sin(2x+π/6)……<div class="bar" style="width:85%"></div></div>
+        <div class="q">3. 函数 y=log₂x 的大致图像……<div class="bar" style="width:60%"></div></div>
+      </div></div>
+    </div>
+    <div class="note"><b>好处</b>：年级像学科一样常驻，侧栏短；知识点树跟着年级变。<br><b>不足</b>：看全部年级要切回“所有年级”。</div>
+  </section>
+</div>
+</body>
+</html>

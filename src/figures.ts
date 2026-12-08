@@ -36,7 +36,8 @@ export function placed(part: WithFigures, paragraphs: number): PlacedFigure[] {
   return (part.figures ?? []).map((f) => {
     const wrap: FigureWrap = f.wrap ?? (legacy === "right" ? "right" : "none");
     const at = Math.max(0, Math.min(paragraphs, f.at ?? (wrap === "none" ? paragraphs : 0)));
-    return { ...f, wrap, at, align: f.align ?? "center" };
+    // 宽度缺省时给个稳妥的值（后端保存时会按图的尺寸补上，这里只防老数据）
+    return { ...f, width: f.width ?? 0.4, wrap, at, align: f.align ?? "center" };
   });
 }
 

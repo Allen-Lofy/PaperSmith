@@ -73,6 +73,10 @@ pub struct QuestionFilter {
     pub type_id: Option<String>,
     pub difficulty: Option<u8>,
     pub tag: Option<String>,
+    /// 年级（按年级而不是知识点分类时用）
+    pub grade: Option<String>,
+    /// 只看没填年级的题
+    pub ungraded: bool,
     /// 知识点（含它的所有下级）
     pub knowledge_point: Option<i64>,
     /// 只看没挂知识点的题
@@ -80,6 +84,16 @@ pub struct QuestionFilter {
     /// 默认 50，最多 500
     pub limit: Option<u32>,
     pub offset: Option<u32>,
+}
+
+/// 一个年级：题数，以及每个知识点直接挂了几道这个年级的题
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct GradeGroup {
+    /// 空表示没填年级
+    pub grade: Option<String>,
+    pub count: i64,
+    /// (知识点 id, 题数)
+    pub knowledge_points: Vec<(i64, i64)>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -156,6 +170,7 @@ fn normalize(lib: &Library, mut q: Question) -> Result<Question> {
     }
     q.tags = tags;
     lib.check_asset_refs(&q.body)?;
+    lib.fill_figure_defaults(&mut q.body)?;
     q.knowledge_points.sort_unstable();
     q.knowledge_points.dedup();
     for kp in &q.knowledge_points {
@@ -332,6 +347,13 @@ impl Library {
             conditions.push("difficulty = ?");
             args.push(Box::new(d));
         }
+        if let Some(grade) = filter.grade.clone().filter(|s| !s.is_empty()) {
+            conditions.push("grade = ?");
+            args.push(Box::new(grade));
+        }
+        if filter.ungraded {
+            conditions.push("(grade IS NULL OR grade = '')");
+        }
         if let Some(tag) = filter.tag.clone().filter(|s| !s.is_empty()) {
             conditions.push(
                 "id IN (SELECT qt.question_id FROM question_tags qt
@@ -381,6 +403,65 @@ impl Library {
             .map(|row| self.finish(row))
             .collect::<Result<_>>()?;
         Ok(QuestionPage { items, total })
+    }
+
+    /// 按年级看题库：每个年级的题数，以及这个年级里每个知识点直接挂了几道题（侧栏“年级”那组用）。
+    /// 没填年级的题单独算一组（grade 为空），排在最后。
+    pub fn grade_overview(&self, subject: Option<&str>) -> Result<Vec<GradeGroup>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT nullif(grade, ''), COUNT(*) FROM questions
+             WHERE ?1 IS NULL OR subject = ?1 GROUP BY nullif(grade, '')",
+        )?;
+        let mut groups: Vec<GradeGroup> = stmt
+            .query_map([subject], |r| {
+                Ok(GradeGroup {
+                    grade: r.get(0)?,
+                    count: r.get(1)?,
+                    knowledge_points: Vec::new(),
+                })
+            })?
+            .collect::<rusqlite::Result<_>>()?;
+        let mut stmt = self.conn.prepare(
+            "SELECT nullif(q.grade, ''), qk.kp_id, COUNT(*) FROM questions q
+             JOIN question_knowledge_points qk ON qk.question_id = q.id
+             WHERE ?1 IS NULL OR q.subject = ?1
+             GROUP BY nullif(q.grade, ''), qk.kp_id",
+        )?;
+        let rows: Vec<(Option<String>, i64, i64)> = stmt
+            .query_map([subject], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+            .collect::<rusqlite::Result<_>>()?;
+        for (grade, kp, n) in rows {
+            if let Some(g) = groups.iter_mut().find(|g| g.grade == grade) {
+                g.knowledge_points.push((kp, n));
+            }
+        }
+        const ORDER: &[&str] = &[
+            "一年级",
+            "二年级",
+            "三年级",
+            "四年级",
+            "五年级",
+            "六年级",
+            "初一",
+            "七年级",
+            "初二",
+            "八年级",
+            "初三",
+            "九年级",
+            "高一",
+            "高二",
+            "高三",
+        ];
+        let rank = |g: &Option<String>| match g {
+            None => ORDER.len() + 1,
+            Some(g) => ORDER.iter().position(|o| o == g).unwrap_or(ORDER.len()),
+        };
+        groups.sort_by(|a, b| {
+            rank(&a.grade)
+                .cmp(&rank(&b.grade))
+                .then_with(|| a.grade.cmp(&b.grade))
+        });
+        Ok(groups)
     }
 
     /// 题库里用过的所有标签。
@@ -547,6 +628,44 @@ pub(crate) mod tests {
             0
         );
 
+        // 按年级看：高一 3 道，其中三角函数、数列各 1 道；再加一道没填年级的
+        let total = |lib: &Library, f: QuestionFilter| lib.list_questions(&f).unwrap().total;
+        let mut ungraded = sample("没填年级");
+        ungraded.grade = None;
+        ungraded.knowledge_points = vec![seq.id];
+        lib.save_question(ungraded).unwrap();
+        let overview = lib.grade_overview(Some("数学")).unwrap();
+        assert_eq!(overview.len(), 2);
+        assert_eq!(overview[0].grade.as_deref(), Some("高一"));
+        assert_eq!(overview[0].count, 3);
+        let mut kps = overview[0].knowledge_points.clone();
+        kps.sort();
+        let mut expect = vec![(trig.id, 1), (seq.id, 1)];
+        expect.sort();
+        assert_eq!(kps, expect);
+        assert_eq!((overview[1].grade.clone(), overview[1].count), (None, 1));
+        assert_eq!(
+            total(
+                &lib,
+                QuestionFilter {
+                    ungraded: true,
+                    ..Default::default()
+                }
+            ),
+            1
+        );
+        assert_eq!(
+            total(
+                &lib,
+                QuestionFilter {
+                    grade: Some("高一".into()),
+                    knowledge_point: Some(seq.id),
+                    ..Default::default()
+                }
+            ),
+            1
+        );
+
         let mut bad = sample("x");
         bad.knowledge_points = vec![9999];
         assert!(lib.save_question(bad).is_err());
@@ -632,6 +751,26 @@ pub(crate) mod tests {
         assert_eq!(
             by(QuestionFilter {
                 subject: Some("物理".into()),
+                ..Default::default()
+            }),
+            0
+        );
+        let grade = |g: &str| QuestionFilter {
+            grade: Some(g.into()),
+            ..Default::default()
+        };
+        assert_eq!(by(grade("高一")), 3);
+        assert_eq!(by(grade("高三")), 0);
+        let overview = lib.grade_overview(Some("数学")).unwrap();
+        assert_eq!(overview.len(), 1);
+        assert_eq!(
+            (overview[0].grade.as_deref(), overview[0].count),
+            (Some("高一"), 3)
+        );
+        assert!(lib.grade_overview(Some("物理")).unwrap().is_empty());
+        assert_eq!(
+            by(QuestionFilter {
+                ungraded: true,
                 ..Default::default()
             }),
             0

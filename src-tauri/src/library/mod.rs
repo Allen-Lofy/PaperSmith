@@ -19,7 +19,7 @@ use rusqlite::Connection;
 
 pub use assets::Asset;
 pub use knowledge::KnowledgePoint;
-pub use questions::{Question, QuestionFilter, QuestionPage};
+pub use questions::{GradeGroup, Question, QuestionFilter, QuestionPage};
 
 pub const DB_FILE: &str = "library.sqlite";
 const SUBDIRS: &[&str] = &["assets", "templates", "types", "sources", "exports"];

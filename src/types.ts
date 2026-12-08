@@ -205,10 +205,21 @@ export interface QuestionFilter {
   type_id?: string;
   difficulty?: number;
   tag?: string;
+  grade?: string;
+  /** 只看没填年级的题 */
+  ungraded?: boolean;
   knowledge_point?: number;
   unclassified?: boolean;
   limit?: number;
   offset?: number;
+}
+
+/** 一个年级：题数，以及每个知识点直接挂了几道这个年级的题（[知识点 id, 题数]） */
+export interface GradeGroup {
+  /** null 表示没填年级 */
+  grade: string | null;
+  count: number;
+  knowledge_points: [number, number][];
 }
 
 export interface QuestionPage {

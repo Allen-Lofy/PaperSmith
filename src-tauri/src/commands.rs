@@ -5,7 +5,9 @@ use tauri::State;
 
 use crate::AppState;
 use crate::library::types::{BASES, QuestionType};
-use crate::library::{Asset, KnowledgePoint, Library, Question, QuestionFilter, QuestionPage};
+use crate::library::{
+    Asset, GradeGroup, KnowledgePoint, Library, Question, QuestionFilter, QuestionPage,
+};
 use crate::render;
 
 type CmdResult<T> = Result<T, String>;
@@ -51,6 +53,12 @@ pub fn library_info(state: State<AppState>) -> CmdResult<LibraryInfo> {
 #[tauri::command]
 pub fn list_questions(state: State<AppState>, filter: QuestionFilter) -> CmdResult<QuestionPage> {
     with_library(&state, |lib| lib.list_questions(&filter))
+}
+
+/// 按年级看题库（某个学科，不给就是全部学科）：每个年级的题数和各知识点的题数
+#[tauri::command]
+pub fn list_grades(state: State<AppState>, subject: Option<String>) -> CmdResult<Vec<GradeGroup>> {
+    with_library(&state, |lib| lib.grade_overview(subject.as_deref()))
 }
 
 #[tauri::command]
