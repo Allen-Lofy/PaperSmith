@@ -240,3 +240,99 @@ export const ORIGIN_NAMES: Record<Origin, string> = {
   imported: "导入",
   ai: "AI 生成",
 };
+
+// ---------- 试卷、模板（plan.md 5.4、5.5） ----------
+
+/** 一道题在试卷里的分值：总分，或者按小问、按空 */
+export interface ItemScore {
+  total?: number;
+  parts?: number[];
+  blanks?: number[];
+}
+
+export interface PaperItem {
+  question_id: number;
+  score: ItemScore;
+  figure_overrides?: unknown;
+}
+
+export interface PaperSection {
+  id?: number | null;
+  /** 如“单项选择题”；编号（一、二、）由模板加 */
+  title: string;
+  /** 大题说明；null 就自动生成“本题共…小题，每小题…分”，空字符串是不要说明 */
+  note: string | null;
+  items: PaperItem[];
+}
+
+/** 试卷自己的设置：卷头信息，以及覆盖模板的几项（字段名和模板一样） */
+export interface PaperOverrides extends Partial<Omit<PaperTemplate, "id" | "name" | "builtin" | "modified">> {
+  subtitle?: string;
+  /** 考试时长，分钟 */
+  duration?: number;
+  show_total?: boolean;
+  /** 目标总分：和题目分值加起来对不上时提示 */
+  target_total?: number;
+}
+
+export interface Paper {
+  id: number | null;
+  uuid: string | null;
+  title: string;
+  template_id: string | null;
+  overrides: PaperOverrides;
+  sections: PaperSection[];
+  created_at: string | null;
+  updated_at: string | null;
+}
+
+export interface PaperSummary {
+  id: number;
+  uuid: string;
+  title: string;
+  template_id: string | null;
+  question_count: number;
+  total_score: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export type PaperSize = "A4" | "A3" | "B5" | "16K" | "8K";
+
+export interface PaperTemplate {
+  id: string;
+  name: string;
+  builtin: boolean;
+  modified: boolean;
+  paper: PaperSize;
+  landscape: boolean;
+  /** 上、右、下、左，毫米 */
+  margins: [number, number, number, number];
+  columns: 1 | 2;
+  column_sep: number;
+  column_rule: boolean;
+  font_cn: string;
+  font_cn_heading: string;
+  font_latin: string;
+  size_title: number;
+  size_section: number;
+  size_body: number;
+  size_answer: number;
+  line_spread: number;
+  question_number: string;
+  part_number: string;
+  option_label: string;
+  section_number: string;
+  header: boolean;
+  student_info: boolean;
+  page_number: string;
+  section_note: boolean;
+  continuous_subquestions: boolean;
+  answers: "inline" | "end";
+  answer_space: boolean;
+}
+
+export interface Exported {
+  path: string;
+  pages: number | null;
+}

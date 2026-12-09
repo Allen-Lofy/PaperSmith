@@ -7,6 +7,7 @@ import { kpPath, sourceLabel } from "../body";
 import { QuestionView } from "./QuestionView";
 import type { WithFigures } from "../types";
 import { imageFiles } from "../figures";
+import { Icon } from "./Icon";
 
 interface Props {
   title: string;
@@ -26,6 +27,10 @@ interface Props {
   /** 图片拖到选中的题上 */
   onDropImages: (files: File[]) => void;
   onMore?: () => void;
+  /** 正在组的试卷：每道题上出现“加入试卷” */
+  paperTitle?: string;
+  isInPaper?: (id: number) => boolean;
+  onTogglePaper?: (q: Question) => void;
 }
 
 function Meta({ q, types, kps }: { q: Question; types: QuestionType[]; kps: KnowledgePoint[] }) {
@@ -52,7 +57,7 @@ function Meta({ q, types, kps }: { q: Question; types: QuestionType[]; kps: Know
   );
 }
 
-export function QuestionStream({ title, path, items, total, draft, types, kps, teacher, empty, notice, onSelect, onFigures, onDropImages, onMore }: Props) {
+export function QuestionStream({ title, path, items, total, draft, types, kps, teacher, empty, notice, onSelect, onFigures, onDropImages, onMore, paperTitle, isInPaper, onTogglePaper }: Props) {
   const selectedRef = useRef<HTMLDivElement>(null);
   const selectedId = draft ? (draft.id ?? "new") : null;
 
@@ -83,6 +88,20 @@ export function QuestionStream({ title, path, items, total, draft, types, kps, t
         }}
       >
         <Meta q={shown} types={types} kps={kps} />
+        {onTogglePaper && q.id !== null && (
+          <button
+            type="button"
+            className={`paper-toggle${isInPaper?.(q.id) ? " added" : ""}`}
+            title={isInPaper?.(q.id) ? `已在“${paperTitle}”里，点一下移出` : `加入“${paperTitle}”`}
+            onClick={(e) => {
+              e.stopPropagation();
+              onTogglePaper(q);
+            }}
+          >
+            <Icon name={isInPaper?.(q.id) ? "check" : "plus"} size={12} />
+            {isInPaper?.(q.id) ? "已加入" : "加入试卷"}
+          </button>
+        )}
         <span className="sq-no">{n === null ? "新" : `${n}.`}</span>
         <div className="sq-body">
           <QuestionView question={shown} teacher={teacher} qtype={types.find((t) => t.id === shown.type_id)} onFigures={selected ? onFigures : undefined} />

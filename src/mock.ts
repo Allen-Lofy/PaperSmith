@@ -2,7 +2,8 @@
 // 题型、知识点的规则只做了个大概，以 Rust 为准。
 
 import type { Backend } from "./api";
-import type { Asset, BaseKind, KnowledgePoint, Question, QuestionType } from "./types";
+import type { Asset, BaseKind, KnowledgePoint, Paper, Question, QuestionType } from "./types";
+import { builtinTemplates, itemTotal } from "./papers";
 import inclineSvg from "../src-tauri/examples/figures/incline.svg?raw";
 import vtSvg from "../src-tauri/examples/figures/vt-graph.svg?raw";
 import optA from "../src-tauri/examples/figures/opt-a.svg?raw";
@@ -230,6 +231,9 @@ export function createMockBackend(): Backend {
     id, uuid: `kp-${id}`, parent_id, subject, name, order: i, question_count: 0,
   }));
   let nextKp = kps.length + 1;
+  let papers: Paper[] = [];
+  let nextPaper = 1;
+  let templates = builtinTemplates();
 
   const clone = <T,>(x: T): T => (x === undefined ? x : JSON.parse(JSON.stringify(x)));
   const delay = <T,>(x: T) => new Promise<T>((r) => setTimeout(() => r(clone(x)), 20));
@@ -245,6 +249,51 @@ export function createMockBackend(): Backend {
     kps.some((k) => k.subject === subject && k.parent_id === parent && k.name === name && k.id !== except);
 
   return {
+    listPapers: async () =>
+      delay(
+        papers.map((p) => ({
+          id: p.id!, uuid: p.uuid!, title: p.title, template_id: p.template_id,
+          question_count: p.sections.reduce((n, s) => n + s.items.length, 0),
+          total_score: p.sections.reduce((n, s) => n + s.items.reduce((m, it) => m + itemTotal(it.score), 0), 0),
+          created_at: p.created_at!, updated_at: p.updated_at!,
+        })),
+      ),
+    async getPaper(id) {
+      const p = papers.find((x) => x.id === id);
+      if (!p) throw `找不到编号为 ${id} 的试卷`;
+      return delay(p);
+    },
+    async savePaper(paper) {
+      if (!paper.title.trim()) throw "试卷要有标题";
+      if (paper.sections.some((s) => !s.title.trim())) throw "大题要有标题，如“单项选择题”";
+      const now = new Date().toISOString();
+      const p: Paper = { ...clone(paper), id: paper.id ?? nextPaper++, uuid: paper.uuid ?? `paper-${Date.now()}`, created_at: paper.created_at ?? now, updated_at: now };
+      papers = [p, ...papers.filter((x) => x.id !== p.id)];
+      return delay(p);
+    },
+    async deletePaper(id) {
+      papers = papers.filter((x) => x.id !== id);
+      return delay(undefined);
+    },
+    papersWithQuestion: async (id) =>
+      delay(papers.filter((p) => p.sections.some((s) => s.items.some((it) => it.question_id === id))).map((p) => [p.id!, p.title] as [number, string])),
+    listPaperTemplates: async () => delay(templates),
+    async savePaperTemplate(t) {
+      const saved = { ...t, id: t.id || `tpl-${Date.now()}`, modified: t.builtin };
+      templates = templates.some((x) => x.id === saved.id) ? templates.map((x) => (x.id === saved.id ? saved : x)) : [...templates, saved];
+      return delay(saved);
+    },
+    async deletePaperTemplate(id) {
+      const b = builtinTemplates().find((x) => x.id === id);
+      templates = b ? templates.map((x) => (x.id === id ? b : x)) : templates.filter((x) => x.id !== id);
+      return delay(undefined);
+    },
+    exportPaper: async () => {
+      throw "浏览器预览里不能导出，请在桌面程序里试";
+    },
+    openExport: async () => {},
+    revealExport: async () => {},
+
     async importAsset(bytes) {
       return storeAsset(bytes);
     },

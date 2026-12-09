@@ -2,7 +2,7 @@
 // 在普通浏览器里打开时（只跑 vite，没有 Tauri）改用内存里的示例数据，方便调界面；数据不保存。
 
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
-import type { Asset, GradeGroup, KnowledgePoint, LibraryInfo, Question, QuestionFilter, QuestionPage, QuestionType } from "./types";
+import type { Asset, Exported, GradeGroup, KnowledgePoint, LibraryInfo, Paper, PaperSummary, PaperTemplate, Question, QuestionFilter, QuestionPage, QuestionType } from "./types";
 import { createMockBackend, mockAssetUrl } from "./mock";
 
 export interface Backend {
@@ -34,6 +34,23 @@ export interface Backend {
   /** 编译 TikZ 并存进题库（编译过的直接用缓存） */
   renderTikz(code: string): Promise<Asset>;
   tikzSource(key: string): Promise<string>;
+
+  listPapers(): Promise<PaperSummary[]>;
+  getPaper(id: number): Promise<Paper>;
+  savePaper(paper: Paper): Promise<Paper>;
+  deletePaper(id: number): Promise<void>;
+  /** 哪些试卷用了这道题：[试卷编号, 标题] */
+  papersWithQuestion(id: number): Promise<[number, string][]>;
+
+  listPaperTemplates(): Promise<PaperTemplate[]>;
+  savePaperTemplate(t: PaperTemplate): Promise<PaperTemplate>;
+  /** 自建模板删掉；内置模板恢复默认 */
+  deletePaperTemplate(id: string): Promise<void>;
+
+  /** 导出：pdf 编译成 PDF，tex 只要 LaTeX 源码。生成在题库的 exports 文件夹 */
+  exportPaper(id: number, teacher: boolean, format: "pdf" | "tex"): Promise<Exported>;
+  openExport(path: string): Promise<void>;
+  revealExport(path: string): Promise<void>;
 }
 
 export const inTauri = "__TAURI_INTERNALS__" in window;
@@ -64,6 +81,20 @@ const tauriBackend: Backend = {
   texStatus: () => invoke("tex_status"),
   renderTikz: (code) => invoke("render_tikz", { code }),
   tikzSource: (key) => invoke("tikz_source", { key }),
+
+  listPapers: () => invoke("list_papers"),
+  getPaper: (id) => invoke("get_paper", { id }),
+  savePaper: (paper) => invoke("save_paper", { paper }),
+  deletePaper: (id) => invoke("delete_paper", { id }),
+  papersWithQuestion: (id) => invoke("papers_with_question", { id }),
+
+  listPaperTemplates: () => invoke("list_paper_templates"),
+  savePaperTemplate: (template) => invoke("save_paper_template", { template }),
+  deletePaperTemplate: (id) => invoke("delete_paper_template", { id }),
+
+  exportPaper: (id, teacher, format) => invoke("export_paper", { id, teacher, format }),
+  openExport: (path) => invoke("open_export", { path }),
+  revealExport: (path) => invoke("reveal_export", { path }),
 };
 
 export const api: Backend = inTauri ? tauriBackend : createMockBackend();

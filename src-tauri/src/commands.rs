@@ -4,9 +4,11 @@ use serde::Serialize;
 use tauri::State;
 
 use crate::AppState;
+use crate::export;
 use crate::library::types::{BASES, QuestionType};
 use crate::library::{
-    Asset, GradeGroup, KnowledgePoint, Library, Question, QuestionFilter, QuestionPage,
+    Asset, GradeGroup, KnowledgePoint, Library, Paper, PaperSummary, PaperTemplate, Question,
+    QuestionFilter, QuestionPage,
 };
 use crate::render;
 
@@ -218,4 +220,113 @@ pub async fn render_tikz(state: State<'_, AppState>, code: String) -> CmdResult<
 #[tauri::command]
 pub fn tikz_source(state: State<AppState>, key: String) -> CmdResult<String> {
     with_library(&state, |lib| lib.tikz_source(&key))
+}
+
+// ---------- 试卷 ----------
+
+#[tauri::command]
+pub fn list_papers(state: State<AppState>) -> CmdResult<Vec<PaperSummary>> {
+    with_library(&state, |lib| lib.list_papers())
+}
+
+#[tauri::command]
+pub fn get_paper(state: State<AppState>, id: i64) -> CmdResult<Paper> {
+    with_library(&state, |lib| lib.get_paper(id))
+}
+
+#[tauri::command]
+pub fn save_paper(state: State<AppState>, paper: Paper) -> CmdResult<Paper> {
+    with_library(&state, |lib| lib.save_paper(paper))
+}
+
+#[tauri::command]
+pub fn delete_paper(state: State<AppState>, id: i64) -> CmdResult<()> {
+    with_library(&state, |lib| lib.delete_paper(id))
+}
+
+/// 哪些试卷用了这道题：[试卷编号, 标题]
+#[tauri::command]
+pub fn papers_with_question(state: State<AppState>, id: i64) -> CmdResult<Vec<(i64, String)>> {
+    with_library(&state, |lib| lib.papers_with_question(id))
+}
+
+// ---------- 排版模板 ----------
+
+#[tauri::command]
+pub fn list_paper_templates(state: State<AppState>) -> CmdResult<Vec<PaperTemplate>> {
+    with_library(&state, |lib| Ok(lib.paper_templates()))
+}
+
+#[tauri::command]
+pub fn save_paper_template(
+    state: State<AppState>,
+    template: PaperTemplate,
+) -> CmdResult<PaperTemplate> {
+    with_library(&state, |lib| lib.save_paper_template(template))
+}
+
+#[tauri::command]
+pub fn delete_paper_template(state: State<AppState>, id: String) -> CmdResult<()> {
+    with_library(&state, |lib| lib.delete_paper_template(&id))
+}
+
+// ---------- 导出 ----------
+
+/// 导出试卷：format 是 pdf（编译成 PDF）或 tex（只要 LaTeX 源码）。生成在题库的 exports 文件夹里
+#[tauri::command]
+pub async fn export_paper(
+    state: State<'_, AppState>,
+    id: i64,
+    teacher: bool,
+    format: String,
+) -> CmdResult<export::Exported> {
+    let job = with_library(&state, |lib| Ok(export::prepare(lib, id, teacher)))?
+        .map_err(|e| e.to_string())?;
+    let tools = state.tex.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        if format == "tex" {
+            export::save_source(&job)
+        } else {
+            export::compile(tools.as_ref(), &job)
+        }
+    })
+    .await
+    .map_err(|e| format!("导出线程出错：{e}"))?
+    .map_err(|e| e.to_string())
+}
+
+/// 导出的文件只能在题库的 exports 文件夹里打开
+fn export_path(state: &State<AppState>, path: &str) -> CmdResult<std::path::PathBuf> {
+    let exports = with_library(state, |lib| Ok(lib.root().join("exports")))?;
+    let p = std::path::PathBuf::from(path);
+    let ok = p
+        .canonicalize()
+        .ok()
+        .zip(exports.canonicalize().ok())
+        .is_some_and(|(p, e)| p.starts_with(e));
+    if ok {
+        Ok(p)
+    } else {
+        Err("只能打开题库导出文件夹里的文件".into())
+    }
+}
+
+/// 用系统默认的程序打开导出的 PDF
+#[tauri::command]
+pub fn open_export(app: tauri::AppHandle, state: State<AppState>, path: String) -> CmdResult<()> {
+    use tauri_plugin_opener::OpenerExt;
+    let p = export_path(&state, &path)?;
+    app.opener()
+        .open_path(p.display().to_string(), None::<&str>)
+        .map_err(|e| format!("打不开：{e}"))
+}
+
+/// 在访达里显示导出的文件
+#[tauri::command]
+pub fn reveal_export(app: tauri::AppHandle, state: State<AppState>, path: String) -> CmdResult<()> {
+    use tauri_plugin_opener::OpenerExt;
+    let p = export_path(&state, &path)?;
+    app.opener()
+        .reveal_item_in_dir(p)
+        .map_err(|e| format!("打不开：{e}"))
 }

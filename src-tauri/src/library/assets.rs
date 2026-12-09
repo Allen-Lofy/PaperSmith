@@ -252,8 +252,10 @@ impl Library {
     pub(super) fn fill_figure_defaults(&self, value: &mut Value) -> Result<()> {
         match value {
             Value::Object(map) => {
+                let legacy = map.contains_key("figure_layout");
                 if let Some(Value::Array(figures)) = map.get_mut("figures") {
                     let n = figures.len().max(1) as f64;
+                    let single = figures.len() == 1;
                     for f in figures.iter_mut() {
                         let Some(obj) = f.as_object_mut() else {
                             continue;
@@ -266,9 +268,10 @@ impl Library {
                         let size = asset.as_ref().and_then(|a| a.width.zip(a.height));
                         let round = |x: f64| (x * 100.0).round() / 100.0;
                         if !obj.contains_key("aspect")
-                            && let Some((w, h)) = size.filter(|(w, _)| *w > 0.0) {
-                                obj.insert("aspect".into(), Value::from(round(h / w)));
-                            }
+                            && let Some((w, h)) = size.filter(|(w, _)| *w > 0.0)
+                        {
+                            obj.insert("aspect".into(), Value::from(round(h / w)));
+                        }
                         if !obj.contains_key("width") {
                             let width = match (&asset, size) {
                                 (Some(a), Some((w, _))) if a.kind == "tikz" => {
@@ -283,6 +286,20 @@ impl Library {
                                 }
                             };
                             obj.insert("width".into(), Value::from(width));
+                        }
+                        // 只有一张图、没说放哪：和界面的自动摆放一样，放题干右边、文字环绕
+                        // （很扁的图、很宽的图除外）
+                        let aspect = obj.get("aspect").and_then(Value::as_f64).unwrap_or(0.75);
+                        let width = obj.get("width").and_then(Value::as_f64).unwrap_or(0.4);
+                        if single
+                            && !legacy
+                            && !obj.contains_key("wrap")
+                            && !obj.contains_key("at")
+                            && aspect >= 0.5
+                            && width <= 0.5
+                        {
+                            obj.insert("wrap".into(), Value::from("right"));
+                            obj.insert("at".into(), Value::from(0));
                         }
                     }
                 }
@@ -436,6 +453,17 @@ mod tests {
         let saved = lib.save_question(q).unwrap();
         assert_eq!(saved.body["figures"][0]["width"], json!(0.8));
         assert_eq!(saved.body["figures"][0]["aspect"], json!(0.5));
+        assert!(
+            saved.body["figures"][0].get("wrap").is_none(),
+            "很宽的图不自动环绕"
+        );
+        // 只有一张图、没说放哪：放题干右边
+        let mut q = crate::library::questions::tests::sample("见图");
+        q.body["figures"] = json!([{"asset": tall.key}]);
+        let saved = lib.save_question(q).unwrap();
+        assert_eq!(saved.body["figures"][0]["wrap"], json!("right"));
+        assert_eq!(saved.body["figures"][0]["at"], json!(0));
+        assert!(f[0].get("wrap").is_none(), "几张图时不自动环绕");
     }
 
     #[test]

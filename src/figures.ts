@@ -75,7 +75,7 @@ export function figureFromAsset(a: Asset): Figure {
 
 /**
  * 自动摆放：
- * - 一张竖长的图（高 > 宽的 1.2 倍）放右边、文字环绕，其他单图放题干末尾、居中；
+ * - 一张图放题干右边、文字环绕（竖长的窄一些）；很扁的图或很宽的 TikZ 图放题干末尾、居中；
  * - 2–3 张宽度相近的图在题干末尾排成一行，宽高比差太多时一张一行；
  * - 4 张以上排成一行、自动换行。
  * 图的高度不超过栏宽的 0.42 倍。
@@ -87,8 +87,10 @@ export function autoArrange(figures: Figure[], paragraphs: number): { figures: F
   if (n === 0) return { figures };
   if (n === 1) {
     const a = aspect(figures[0]);
-    if (a > 1.2) return { figures: [{ ...figures[0], width: fit(figures[0], 0.3), at: 0, wrap: "right", align: "center" }] };
-    return { figures: [{ ...figures[0], width: fit(figures[0], a < 0.5 ? 0.7 : 0.5), ...end }] };
+    // 单张图一般放在题干右边、文字环绕（卷子上的习惯）；很扁的图（数轴之类）或很宽的 TikZ 图放题干下方
+    const w = fit(figures[0], a > 1.2 ? 0.3 : 0.38);
+    if (a >= 0.5 && w <= 0.5) return { figures: [{ ...figures[0], width: w, at: 0, wrap: "right", align: "center" }] };
+    return { figures: [{ ...figures[0], width: fit(figures[0], 0.7), ...end }] };
   }
   if (n <= 3) {
     const as = figures.map(aspect);

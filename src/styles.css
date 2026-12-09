@@ -501,6 +501,11 @@ kbd { font: 11px var(--ui-font); border: 1px solid var(--line-strong); border-bo
 .fb-cell.align-left { justify-content: flex-start; }
 .fb-cell.align-center { justify-content: center; }
 .fb-cell.align-right { justify-content: flex-end; }
+/* 都是居中的一组图：按各自的宽度靠在一起，整行居中 */
+.fb-grid.packed { display: flex; flex-direction: column; row-gap: 12px; }
+.fb-row { display: flex; justify-content: center; align-items: flex-end; }
+.fb-row .fb-cell { flex: none; }
+.fb-target.cell.insert { border: 0; border-radius: 2px; background: var(--accent); }
 /* “每行几张”：选中的题、鼠标移到这组图上时出现 */
 .fig-cols {
   position: absolute; z-index: 3; right: 0; top: -26px;
@@ -602,3 +607,71 @@ label.ghost-icon { cursor: default; margin-top: 3px; }
 .tikz-msg { color: var(--ink-3); text-align: center; margin: 0; line-height: 1.6; }
 .tikz-status { min-height: 20px; margin: 0; font-size: 12px; color: var(--ink-3); }
 .tikz-status.error { color: var(--red); white-space: pre-wrap; }
+
+/* ---------- 试卷（plan.md 5.4） ---------- */
+
+/* 侧栏：看试卷时，题库那几组不显示选中 */
+.sidebar.paper-mode .nav-list:not(.papers) .nav-row.selected { background: none; color: var(--ink); }
+.sidebar.paper-mode .nav-list:not(.papers) .nav-row.selected .icon { color: var(--ink-3); }
+
+/* 题库里每道题的“加入试卷” */
+.paper-toggle {
+  position: absolute; right: 14px; bottom: 8px; z-index: 1;
+  display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 9px;
+  border-radius: 11px; border: 0; background: var(--btn); color: var(--ink-2);
+  font: 11.5px var(--ui-font); opacity: 0; transition: opacity 0.12s;
+}
+.paper-toggle .icon { color: var(--accent); }
+.sq:hover .paper-toggle, .sq.selected .paper-toggle, .paper-toggle.added { opacity: 1; }
+.paper-toggle.added { background: var(--accent-soft); color: var(--accent); }
+.paper-toggle:hover { background: var(--btn-hover); color: var(--ink); }
+.paper-toggle.added:hover { background: var(--accent-soft); }
+
+/* 工具栏里正在组的试卷 */
+.paper-chip { display: inline-flex; align-items: center; gap: 6px; height: 28px; max-width: 280px; padding: 0 10px; border: 0; border-radius: 7px; background: var(--accent-soft); color: var(--accent); font-weight: 500; }
+.paper-chip span:not(.paper-chip-count) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.paper-chip-count { flex: none; color: var(--ink-3); font-weight: 400; font-size: 12px; }
+
+/* 纸面上的试卷 */
+.exam-head h2 { font-size: 22px; }
+.exam-sub { margin: 4px 0 0; font: 14px/1.6 var(--paper-font); color: var(--ink-2); }
+.exam-sub.teacher-mark { color: var(--red); }
+.exam-student u { display: inline-block; width: 6em; border-bottom: 1px solid currentColor; text-decoration: none; margin-right: 0.5em; }
+.exam-section + .exam-section { margin-top: 18px; }
+.exam-section-title { margin: 0 0 4px; font-size: 16px; font-weight: 400; line-height: 1.8; }
+.exam-section-title b { font-weight: 700; }
+.exam-section-empty, .exam-missing { margin: 4px 0 8px; font: 12.5px var(--ui-font); color: var(--ink-3); }
+.exam-paper .sq-no { min-width: 1.8em; }
+
+/* 组卷面板 */
+.pane-sub { font-weight: 400; font-size: 12px; color: var(--ink-3); }
+.paper-form { overflow-y: auto; flex: 1; padding: 0 16px 32px; display: flex; flex-direction: column; }
+.paper-form fieldset { border: 0; border-top: 1px solid var(--line); margin: 0; padding: 12px 0 16px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px 12px; min-width: 0; }
+.paper-form legend { padding: 0 8px 0 0; color: var(--ink); font-weight: 600; }
+.paper-form fieldset:first-child { border-top: 0; }
+.field-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.field-row select { flex: 1; min-width: 0; }
+.warn-text { margin: 0; color: var(--red); font-size: 12px; }
+.pane-card { margin: 4px 0 14px; padding: 10px 12px 12px; border-radius: 8px; background: var(--accent-soft); display: flex; flex-direction: column; gap: 10px; }
+.pane-card .form-grid { grid-template-columns: 1fr 1.4fr; }
+.card-head { display: flex; align-items: center; justify-content: space-between; color: var(--accent); }
+.split-score { display: flex; flex-direction: column; gap: 6px; }
+.split-inputs { display: flex; flex-wrap: wrap; gap: 6px 10px; }
+.split-inputs label { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--ink-2); }
+.split-inputs input { width: 56px; }
+.sections-field { grid-template-columns: 1fr !important; }
+.section-row { display: flex; flex-direction: column; gap: 4px; }
+.section-line { display: flex; align-items: center; gap: 6px; }
+.section-no { flex: none; color: var(--ink-2); }
+.section-line input { flex: 1; min-width: 0; }
+.section-stat { flex: none; font-size: 11.5px; color: var(--ink-3); }
+.section-note { resize: vertical; font-size: 12px; min-height: 38px; }
+.export-field { grid-template-columns: 1fr !important; }
+.export-buttons { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.export-buttons .text-button { align-self: center; height: 28px; }
+.export-result { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border-radius: 8px; background: var(--btn); font-size: 12.5px; }
+
+/* 模板：页边距四个框 */
+.margin-inputs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.margin-inputs label { display: flex; align-items: center; gap: 4px; font-size: 12px; color: var(--ink-2); }
+.margin-inputs input { width: 100%; min-width: 0; }

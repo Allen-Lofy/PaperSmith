@@ -110,7 +110,7 @@ pub fn document(code: &str, cjk: bool) -> String {
 }
 
 /// 从 TeX 日志里挑出错误：以“! ”开头的行和它后面指出位置的“l.行号”
-fn log_error(log: &str) -> String {
+pub(crate) fn log_error(log: &str) -> String {
     let lines: Vec<&str> = log.lines().collect();
     let Some(i) = lines.iter().position(|l| l.starts_with("! ")) else {
         return "没有生成图，请检查代码".into();
@@ -122,7 +122,15 @@ fn log_error(log: &str) -> String {
     msg
 }
 
-fn run(mut cmd: Command, dir: &Path) -> Result<std::process::ExitStatus, RenderError> {
+pub(crate) fn run(cmd: Command, dir: &Path) -> Result<std::process::ExitStatus, RenderError> {
+    run_for(cmd, dir, TIMEOUT)
+}
+
+pub(crate) fn run_for(
+    mut cmd: Command,
+    dir: &Path,
+    timeout: Duration,
+) -> Result<std::process::ExitStatus, RenderError> {
     let mut child = cmd
         .current_dir(dir)
         .env("openout_any", "p")
@@ -137,10 +145,10 @@ fn run(mut cmd: Command, dir: &Path) -> Result<std::process::ExitStatus, RenderE
         if let Some(status) = child.try_wait()? {
             return Ok(status);
         }
-        if start.elapsed() > TIMEOUT {
+        if start.elapsed() > timeout {
             let _ = child.kill();
             let _ = child.wait();
-            return Err(RenderError::Timeout(TIMEOUT.as_secs()));
+            return Err(RenderError::Timeout(timeout.as_secs()));
         }
         std::thread::sleep(Duration::from_millis(30));
     }

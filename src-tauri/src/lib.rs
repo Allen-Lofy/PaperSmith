@@ -1,4 +1,5 @@
 mod commands;
+pub mod export;
 pub mod library;
 pub mod render;
 
@@ -80,6 +81,17 @@ pub fn run() {
             commands::tex_status,
             commands::render_tikz,
             commands::tikz_source,
+            commands::list_papers,
+            commands::get_paper,
+            commands::save_paper,
+            commands::delete_paper,
+            commands::papers_with_question,
+            commands::list_paper_templates,
+            commands::save_paper_template,
+            commands::delete_paper_template,
+            commands::export_paper,
+            commands::open_export,
+            commands::reveal_export,
         ])
         .run(tauri::generate_context!())
         .expect("PaperSmith 启动失败");

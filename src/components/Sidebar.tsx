@@ -2,7 +2,8 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, errorText } from "../api";
-import type { GradeGroup, KnowledgePoint } from "../types";
+import type { GradeGroup, KnowledgePoint, PaperSummary } from "../types";
+import { num } from "../papers";
 import { Icon } from "./Icon";
 
 export type Scope =
@@ -26,6 +27,12 @@ interface Props {
   /** 按年级看：每个年级的题数和各知识点的题数 */
   grades: GradeGroup[];
   onOpenTypes: () => void;
+  /** 试卷 */
+  papers: PaperSummary[];
+  /** 正在看的试卷（看题库时是 null） */
+  openPaper: number | null;
+  onOpenPaper: (id: number) => void;
+  onNewPaper: () => void;
   ask: (message: string, ok: string, danger?: boolean) => Promise<boolean>;
   onError: (msg: string) => void;
 }
@@ -403,7 +410,7 @@ export function Sidebar(props: Props) {
   const roots = children.get(null) ?? [];
 
   return (
-    <nav className="sidebar" aria-label="题库导航">
+    <nav className={`sidebar${props.openPaper !== null ? " paper-mode" : ""}`} aria-label="题库导航">
       <div className="sidebar-top" data-tauri-drag-region>
         <select className="subject-select" value={props.subject} onChange={(e) => props.onSubject(e.target.value)} aria-label="学科">
           <option value="">全部学科</option>
@@ -501,6 +508,36 @@ export function Sidebar(props: Props) {
             </ul>
             )}
           </>
+        )}
+
+        {sectionHead(
+          "paper",
+          "试卷",
+          props.papers.length,
+          <span className="row-tools always">
+            <button type="button" className="ghost-icon" title="新建试卷" onClick={props.onNewPaper}>
+              <Icon name="plus" size={13} />
+            </button>
+          </span>,
+        )}
+        {!folded.has("paper") && (
+          <ul className="nav-list papers">
+            {props.papers.map((p) => (
+              <li key={p.id}>
+                <button
+                  type="button"
+                  className={`nav-row${props.openPaper === p.id ? " selected" : ""}`}
+                  title={`${p.question_count} 题，共 ${num(p.total_score)} 分`}
+                  onClick={() => props.onOpenPaper(p.id)}
+                >
+                  <Icon name="paper" />
+                  <span className="nav-label">{p.title}</span>
+                  <span className="nav-count">{p.question_count}</span>
+                </button>
+              </li>
+            ))}
+            {props.papers.length === 0 && <li className="nav-empty">还没有试卷。点 ＋ 新建一份，再到题库里挑题。</li>}
+          </ul>
         )}
       </div>
 

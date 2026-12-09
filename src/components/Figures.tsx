@@ -23,8 +23,17 @@ type Target = {
   before: number | null;
   y: number;
   /** 落在网格的某一格时，那一格的位置（高亮用） */
-  cell?: { left: number; top: number; width: number; height: number; n: number };
+  cell?: { left: number; top: number; width: number; height: number; n: number; insert?: boolean };
 };
+
+/** 靠在一起的一行图之间空多少（占栏宽的比例），和导出的 PDF 一样 */
+const PACK_GAP = 0.04;
+
+function chunk<T>(items: T[], n: number): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < items.length; i += Math.max(1, n)) out.push(items.slice(i, i + Math.max(1, n)));
+  return out;
+}
 
 function FigureImage({ asset, alt }: { asset: string; alt: string }) {
   const [broken, setBroken] = useState(false);
@@ -131,6 +140,47 @@ export function FigureBlock({
     // 这个位置已经有一组图：看落在网格的哪一格，插到那一格，后面的图依次往后挪
     const group = root.querySelector<HTMLElement>(`[data-grid="${CSS.escape(`${block}-${gap}`)}"]`);
     const grid = group?.querySelector<HTMLElement>(".fb-grid");
+    // 靠在一起的一行图：看落在哪一行、在哪两张图之间，插在那里（还是居中）
+    if (group && grid && group.dataset.packed && x >= 8 && x <= w - 8) {
+      const cols = Number(group.dataset.cols) || 1;
+      const rows = [...grid.children] as HTMLElement[];
+      const rest = figures.map((f, i) => ({ f, i })).filter(({ f, i }) => f.at === gap && f.wrap === "none" && i !== from);
+      const cellsOf = (row: HTMLElement) =>
+        ([...row.children] as HTMLElement[])
+          .map((c) => ({ c, i: Number(c.querySelector<HTMLElement>("[data-index]")?.dataset.index) }))
+          .filter((x) => x.i !== from);
+      let r = 0;
+      rows.forEach((row, j) => {
+        if (clientY >= row.getBoundingClientRect().top - 6) r = j;
+      });
+      const gr = grid.getBoundingClientRect();
+      const lastFull = rest.length % cols === 0;
+      let idx: number;
+      let bar: { left: number; top: number; height: number };
+      if (clientY > gr.bottom + 6 && lastFull) {
+        idx = rest.length;
+        bar = { left: gr.left + gr.width / 2 - 2, top: gr.bottom + 4, height: 40 };
+      } else {
+        const before = rows.slice(0, r).reduce((n, row) => n + cellsOf(row).length, 0);
+        const cells = cellsOf(rows[r]);
+        const pos = cells.filter(({ c }) => {
+          const b = c.getBoundingClientRect();
+          return clientX > b.left + b.width / 2;
+        }).length;
+        idx = Math.min(before + pos, rest.length);
+        const rb = rows[r].getBoundingClientRect();
+        const edge = cells[pos] ? cells[pos].c.getBoundingClientRect().left - 6 : cells.length ? cells[cells.length - 1].c.getBoundingClientRect().right + 4 : rb.left + rb.width / 2;
+        bar = { left: edge, top: rb.top, height: rb.height };
+      }
+      return {
+        gap,
+        wrap: "none",
+        align: "center",
+        before: rest[idx]?.i ?? null,
+        y: bar.top - box.top,
+        cell: { left: bar.left - box.left - 2, top: bar.top - box.top, width: 4, height: bar.height, n: idx + 1, insert: true },
+      };
+    }
     // 只要这个位置已经有一组图，拖到它上方、中间、下方都按格子算：
     // 在上方算第一行，在下方算最后一行（最后一行满了就另起一行），横向位置决定第几格
     if (group && grid && x >= 8 && x <= w - 8) {
@@ -225,13 +275,13 @@ export function FigureBlock({
 
   // ---------- 画 ----------
   /** cols：所在网格每行几张。宽度存的是占整栏的比例，格子只有 1/cols 栏宽，所以要换算 */
-  const fig = (f: PlacedFigure, i: number, cols = 1) => (
+  const fig = (f: PlacedFigure, i: number, cols = 1, fill = false) => (
     <figure
       key={`${f.asset}-${i}`}
       data-fig={block}
       data-index={i}
       className={`fig${f.wrap !== "none" ? ` fig-wrap-${f.wrap}` : ""}${edit ? " editable" : ""}${ghost?.i === i ? " dragged" : ""}`}
-      style={{ width: `${Math.min(100, f.width * cols * 100)}%` }}
+      style={{ width: fill ? "100%" : `${Math.min(100, f.width * cols * 100)}%` }}
       onPointerDown={(e) => startMove(e, i)}
     >
       <FigureImage asset={f.asset} alt={f.caption || `图 ${i + 1}`} />
@@ -247,8 +297,9 @@ export function FigureBlock({
   /** 同一位置的一组图：网格，每张一格，格子里各自对齐 */
   const grid = (g: number, row: (readonly [PlacedFigure, number])[]) => {
     const cols = columnsAt(part, g, row.map(([f]) => f));
+    const packed = row.every(([f]) => f.align === "center");
     return (
-      <div className="fb-group" data-grid={`${block}-${g}`} data-cols={cols}>
+      <div className="fb-group" data-grid={`${block}-${g}`} data-cols={cols} data-packed={packed ? "1" : undefined}>
         {edit && row.length >= 2 && (
           <div className="fig-cols" onClick={(e) => e.stopPropagation()}>
             <span>每行</span>
@@ -265,13 +316,32 @@ export function FigureBlock({
             <span>张</span>
           </div>
         )}
-        <div className="fb-grid" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
-          {row.map(([f, i]) => (
-            <div key={`${f.asset}-${i}`} className={`fb-cell align-${f.align}`}>
-              {fig(f, i, cols)}
-            </div>
-          ))}
-        </div>
+        {packed ? (
+          // 都是居中的：按各自的宽度靠在一起，整行居中（和导出的 PDF 一样）
+          <div className="fb-grid packed">
+            {chunk(row, cols).map((line, r) => {
+              const total = line.reduce((n, [f]) => n + f.width, 0) + PACK_GAP * (line.length - 1);
+              const scale = total > 1 ? 1 / total : 1;
+              return (
+                <div key={r} className="fb-row" style={{ columnGap: `${PACK_GAP * scale * 100}%` }}>
+                  {line.map(([f, i]) => (
+                    <div key={`${f.asset}-${i}`} className="fb-cell" style={{ width: `${f.width * scale * 100}%` }}>
+                      {fig(f, i, 1, true)}
+                    </div>
+                  ))}
+                </div>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="fb-grid" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
+            {row.map(([f, i]) => (
+              <div key={`${f.asset}-${i}`} className={`fb-cell align-${f.align}`}>
+                {fig(f, i, cols)}
+              </div>
+            ))}
+          </div>
+        )}
       </div>
     );
   };
@@ -301,10 +371,11 @@ export function FigureBlock({
       {extra}
       {gapContent(k)}
       {target?.cell && (
-        <div className="fb-target cell" style={{ left: target.cell.left, top: target.cell.top, width: target.cell.width, height: target.cell.height }}>
-          <span>
-            第 {target.cell.n} 格，{ALIGN_NAMES[target.align]}
-          </span>
+        <div
+          className={`fb-target cell${target.cell.insert ? " insert" : ""}`}
+          style={{ left: target.cell.left, top: target.cell.top, width: target.cell.width, height: target.cell.height }}
+        >
+          <span>{target.cell.insert ? `插到这里，第 ${target.cell.n} 张` : `第 ${target.cell.n} 格，${ALIGN_NAMES[target.align]}`}</span>
         </div>
       )}
       {target && !target.cell && (

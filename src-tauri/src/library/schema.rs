@@ -156,6 +156,12 @@ ALTER TABLE assets ADD COLUMN height REAL;
 ALTER TABLE assets ADD COLUMN created_at TEXT;
 CREATE UNIQUE INDEX assets_file ON assets(file);
 "#,
+    // 第 4 版：组卷（plan.md 5.4）。试卷记修改时间；大题可以写自己的说明（不写就自动生成“本题共…”）
+    r#"
+ALTER TABLE papers ADD COLUMN updated_at TEXT;
+ALTER TABLE paper_sections ADD COLUMN note TEXT;
+UPDATE papers SET updated_at = created_at WHERE updated_at IS NULL;
+"#,
 ];
 
 /// 有 uuid 列的表（第 2 版起）

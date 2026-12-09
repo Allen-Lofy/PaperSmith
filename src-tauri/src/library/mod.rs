@@ -8,8 +8,10 @@
 
 pub mod assets;
 mod knowledge;
-mod questions;
+pub mod papers;
+pub(crate) mod questions;
 mod schema;
+pub mod templates;
 pub mod text;
 pub mod types;
 
@@ -19,7 +21,9 @@ use rusqlite::Connection;
 
 pub use assets::Asset;
 pub use knowledge::KnowledgePoint;
+pub use papers::{Paper, PaperItem, PaperSection, PaperSummary};
 pub use questions::{GradeGroup, Question, QuestionFilter, QuestionPage};
+pub use templates::PaperTemplate;
 
 pub const DB_FILE: &str = "library.sqlite";
 const SUBDIRS: &[&str] = &["assets", "templates", "types", "sources", "exports"];
