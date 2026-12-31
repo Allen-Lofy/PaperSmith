@@ -1,0 +1,35 @@
+{
+  "说明": "菜单、快捷键和工具栏。快捷键里的 Ctrl 在 Mac 上是 ⌘。以 file.、view. 开头的由界面处理，其余交给核心。templates 表示列出 ribbon.json 里的公式模板，快捷键在 keymap.json",
+  "menus": [
+    { "title": "文件", "items": ["file.new", "file.open", "-", "file.save", "file.saveAs", "file.exportPdf"] },
+    { "title": "编辑", "items": ["edit.undo", "edit.redo", "-", "edit.cut", "edit.copy", "edit.paste", "-", "edit.selectAll", "-", "mode.toggle"] },
+    { "title": "公式", "templates": true },
+    { "title": "显示", "items": ["view.zoomIn", "view.zoomOut", "view.fitWidth", "view.fitPage", "-", "view.previousPage", "view.nextPage", "-", "view.pages", "view.marks", "view.output"] }
+  ],
+  "toolbar": ["file.open", "file.save", "|", "edit.undo", "edit.redo", "|", "mode", "<>", "zoom", "|", "view.output", "file.exportPdf"],
+  "commands": {
+    "file.new": { "title": "新建", "key": "Ctrl+N" },
+    "file.open": { "title": "打开…", "key": "Ctrl+O", "icon": "open" },
+    "file.save": { "title": "保存", "key": "Ctrl+S", "icon": "save" },
+    "file.saveAs": { "title": "另存为…", "key": "Ctrl+Shift+S" },
+    "file.exportPdf": { "title": "导出 PDF", "key": "Ctrl+Shift+E", "isMain": true },
+    "edit.undo": { "title": "撤销", "key": "Ctrl+Z", "icon": "undo" },
+    "edit.redo": { "title": "重做", "key": "Ctrl+Shift+Z", "icon": "redo" },
+    "edit.cut": { "title": "剪切", "key": "Ctrl+X" },
+    "edit.copy": { "title": "拷贝", "key": "Ctrl+C" },
+    "edit.paste": { "title": "粘贴", "key": "Ctrl+V" },
+    "edit.selectAll": { "title": "全选", "key": "Ctrl+A" },
+    "mode.normal": { "title": "常规" },
+    "mode.math": { "title": "数学" },
+    "mode.toggle": { "title": "切换常规、数学输入", "key": "Ctrl+M" },
+    "view.zoomIn": { "title": "放大", "key": "Ctrl+=", "icon": "plus" },
+    "view.zoomOut": { "title": "缩小", "key": "Ctrl+-", "icon": "minus" },
+    "view.fitWidth": { "title": "适合宽度", "key": "Ctrl+0" },
+    "view.fitPage": { "title": "适合页面", "key": "Ctrl+9" },
+    "view.previousPage": { "title": "上一页", "key": "Ctrl+Alt+Up" },
+    "view.nextPage": { "title": "下一页", "key": "Ctrl+Alt+Down" },
+    "view.pages": { "title": "页面缩略图", "isOn": true },
+    "view.marks": { "title": "编辑提示", "isOn": true },
+    "view.output": { "title": "输出效果", "isOn": false }
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "fonts": {
+    "Songti SC": "宋体", "STSong": "华文宋体", "Heiti SC": "黑体", "Kaiti SC": "楷体", "PingFang SC": "微软雅黑", "STFangsong": "仿宋",
+    "Yuanti SC": "幼圆", "Baoli SC": "隶书", "STIX Two Text": "Times New Roman", "Palatino": "Palatino Linotype", "Helvetica": "Arial", "Helvetica Neue": "微软雅黑"
+  },
+  "aliases": {
+    "SimSun": "Songti SC", "新宋体": "Songti SC", "NSimSun": "Songti SC", "华文宋体": "Songti SC", "华文中宋": "Songti SC", "SimHei": "Heiti SC", "华文黑体": "Heiti SC", "华文细黑": "Heiti SC",
+    "KaiTi": "Kaiti SC", "楷体_GB2312": "Kaiti SC", "华文楷体": "Kaiti SC", "KaiTi_GB2312": "Kaiti SC", "FangSong": "STFangsong", "仿宋_GB2312": "STFangsong", "华文仿宋": "STFangsong",
+    "Microsoft YaHei": "PingFang SC", "等线": "PingFang SC", "等线 Light": "PingFang SC", "DengXian": "PingFang SC", "Cambria Math": "STIX Two Text"
+  },
+  "mathFont": "Cambria Math",
+  "singleLine": 1.3,
+  "fractionScale": 1.37
+}

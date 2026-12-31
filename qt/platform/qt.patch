@@ -1,0 +1,12 @@
+对 Qt 6.12.1 源码的改动，精简Qt.sh 解压后打上。随程序分发 Qt 时要一并提供（LGPL）。
+Windows 上导出 PDF 时，Qt 只按文件名区分字体，同一个 .ttc 里的常规和粗体会被当成一种，粗体印成常规（或反过来）。记下是文件里的第几个就分得开。
+
+--- a/src/gui/text/windows/qwindowsfontenginedirectwrite.cpp
++++ b/src/gui/text/windows/qwindowsfontenginedirectwrite.cpp
+@@ -434,5 +434,6 @@
+     if (SUCCEEDED(m_directWriteFontFace->GetFiles(&numberOfFiles, &fontFile))) {
+         m_faceId.filename = QFile::encodeName(filenameFromFontFile(fontFile));
++        m_faceId.index = int(m_directWriteFontFace->GetIndex());
+         fontFile->Release();
+     }
+ 

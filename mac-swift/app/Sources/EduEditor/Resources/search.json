@@ -1,0 +1,11 @@
+{
+  "说明": "查找面板星号菜单里的现成写法。正则和替换的特别写法见 TextSearch.swift 开头，$…$ 之间按公式写",
+  "presets": [
+    { "title": "数字分数 1/2 改成分式", "pattern": "(\\d+)/(\\d+)", "replacement": "$\\frac{\\1}{\\2}$", "isRegex": true },
+    { "title": "【】里的内容改成“答案”", "pattern": "(【)(.+?)(】)", "replacement": "\\1答案\\3", "isRegex": true },
+    { "title": "去掉段首手打的题号", "pattern": "\\p\\d+[.．、]\\s*", "replacement": "", "isRegex": true },
+    { "title": "连续的空格改成一个", "pattern": " {2,}", "replacement": " ", "isRegex": true },
+    { "title": "平方厘米、平方米等单位", "pattern": "[cdk]?m\\x02", "replacement": "", "isRegex": true },
+    { "title": "所有公式", "pattern": "\\x08", "replacement": "", "isRegex": true }
+  ]
+}

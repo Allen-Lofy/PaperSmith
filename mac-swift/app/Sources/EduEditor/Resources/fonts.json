@@ -1,0 +1,20 @@
+{
+  "families": [
+    { "title": "宋体", "name": "Songti SC" }, { "title": "黑体", "name": "Heiti SC" }, { "title": "楷体", "name": "Kaiti SC" },
+    { "title": "苹方", "name": "PingFang SC" }, { "title": "仿宋", "name": "STFangsong" }
+  ],
+  "latinFamilies": [
+    { "title": "STIX Two", "name": "STIX Two Text" }, { "title": "Times New Roman", "name": "Times New Roman" },
+    { "title": "Palatino", "name": "Palatino" }, { "title": "Helvetica", "name": "Helvetica" }
+  ],
+  "mathFamilies": [
+    { "title": "STIX Two", "name": "STIX", "variable": "STIXTwoText-Italic", "upright": "STIXTwoText", "symbol": "STIXTwoMath-Regular" },
+    { "title": "Times New Roman", "name": "Times", "variable": "TimesNewRomanPS-ItalicMT", "upright": "TimesNewRomanPSMT", "symbol": "STIXTwoMath-Regular" },
+    { "title": "Palatino", "name": "Palatino", "variable": "Palatino-Italic", "upright": "Palatino-Roman", "symbol": "STIXTwoMath-Regular" }
+  ],
+  "sizes": [
+    { "title": "小二", "points": 18 }, { "title": "三号", "points": 16 }, { "title": "小三", "points": 15 }, { "title": "四号", "points": 14 },
+    { "title": "小四", "points": 12 }, { "title": "五号", "points": 10.5 }, { "title": "小五", "points": 9 }
+  ],
+  "colors": ["#1A1A1A", "#C8372D", "#2F73D9", "#1E3F7A", "#E08A1E", "#7A4FB5"]
+}

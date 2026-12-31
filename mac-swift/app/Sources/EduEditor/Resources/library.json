@@ -1,0 +1,12 @@
+{
+  "favorites": [
+    { "title": "求根公式", "items": ["$x=\\frac{-b\\pm\\sqrt{b^2-4ac}}{2a}$", "$\\Delta=b^2-4ac$"] },
+    { "title": "圆锥曲线", "items": ["$\\frac{x^2}{a^2}+\\frac{y^2}{b^2}=1(a>b>0)$", "$\\frac{x^2}{a^2}-\\frac{y^2}{b^2}=1$", "$y^2=2px(p>0)$"] },
+    { "title": "三角恒等式", "items": ["$\\sin^2\\alpha+\\cos^2\\alpha=1$", "$\\tan\\alpha=\\frac{\\sin\\alpha}{\\cos\\alpha}$"] },
+    { "title": "数列", "items": ["$a_n=a_1+(n-1)d$", "$S_n=\\frac{n(a_1+a_n)}{2}$"] }
+  ],
+  "resources": [
+    { "title": "我的资源", "icon": "folder", "children": ["常用题干", "函数图像", "几何底图"] },
+    { "title": "图片库", "icon": "photo.on.rectangle", "children": ["实验器材", "电路元件"] }
+  ]
+}

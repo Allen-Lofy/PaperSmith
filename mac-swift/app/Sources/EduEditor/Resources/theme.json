@@ -1,0 +1,21 @@
+{
+  "说明": "每个颜色依次为浅色、深色模式的值。藏青取自 GeoSketch 主蓝 #2166D9 的色相并压深，底色用它的中性灰",
+  "chrome":     ["#F0F0EF", "#1C1C1E"],
+  "surface":    ["#FAFAF9", "#262628"],
+  "desk":       ["#DFDFDE", "#141415"],
+  "line":       ["#D6D6D4", "#3A3A3D"],
+  "hover":      ["#E6E6E4", "#333337"],
+  "ink":        ["#1D1D1F", "#E8E8EA"],
+  "inkSoft":    ["#626267", "#9C9CA1"],
+  "accent":     ["#1E3F7A", "#8FB0EA"],
+  "accentSoft": ["#DCE4F2", "#263A5E"],
+  "accentFill": ["#1E3F7A", "#2F5599"],
+  "mathAid":    ["#8A4B1C", "#DDA070"],
+  "mark":       ["#8FA0B8", "#8FA0B8"],
+  "grid":       ["#000000", "#000000"],
+  "found":      ["#FCE8A6", "#FCE8A6"],
+  "redPen":     ["#C8372D", "#C8372D"],
+  "class1":     ["#8E8E93", "#9C9CA1"],
+  "class2":     ["#E08A1E", "#E99A36"],
+  "class3":     ["#2F73D9", "#5E97EC"]
+}

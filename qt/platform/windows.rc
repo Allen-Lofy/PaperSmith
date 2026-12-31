@@ -1,0 +1,21 @@
+// 程序图标和右键“属性”里看到的信息
+#pragma code_page(65001)
+1 ICON "AppIcon.ico"
+1 VERSIONINFO
+FILEVERSION 0,1,0,0
+PRODUCTVERSION 0,1,0,0
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "080404B0"
+    BEGIN
+      VALUE "FileDescription", "PaperSmith"
+      VALUE "ProductName", "PaperSmith"
+      VALUE "ProductVersion", "0.1"
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x804, 1200
+  END
+END

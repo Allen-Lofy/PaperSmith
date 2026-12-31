@@ -1,0 +1,4 @@
+GeoSketch 提交 ee16981（2026-12-28，v0.5.4 之后）的 Sources/GeoKernel，原样复制，不在这里改。
+v0.5.4 本身还没有空心点、图片旋转，绘图转换编不过；出了新发布版就换成发布版。
+
+升级：在 GeoSketch 目录运行 git archive 版本 Sources/GeoKernel，整个换掉这里的 Sources/GeoKernel，改上面的版本，再跑 core/Sketch 的测试。

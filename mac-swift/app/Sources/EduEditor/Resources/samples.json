@@ -1,0 +1,43 @@
+[
+  {
+    "name": "函数单元小测",
+    "paragraphs": [
+      { "kind": "bigTitle", "text": "函数单元小测" },
+      { "kind": "subtitle", "text": "高一数学　时间 40 分钟　满分 60 分" },
+      { "kind": "special", "text": "考生注意：答题前先写好姓名和考号；选择题只有一个正确选项，解答题要写出必要的过程。" },
+      { "kind": "heading1", "item": "number", "text": "选择题" },
+      { "kind": "questionTitle", "class": 1, "text": "函数 $f(x)=\\sqrt{2-x}+\\frac{1}{x+1}$ 的定义域是（　　）" },
+      { "kind": "options", "columns": 2, "text": "\\opt $(-\\infty,2]$\\opt $(-\\infty,-1)\\cup(-1,2]$\\opt $[-1,2]$\\opt $(-1,2]$" },
+      { "kind": "answer", "text": "【答案】B" },
+      { "kind": "analysis", "text": "【解析】由 $2-x\\ge 0$ 且 $x+1\\neq 0$，得 $x\\le 2$ 且 $x\\neq -1$，故选 B．" },
+      { "kind": "questionTitle", "class": 1, "text": "已知 $f(x)=\\cases{x^2+1,\\tab x\\le 0;2x,\\tab x>0}$　若 $f(a)=10$，则 $a$ 的值为（　　）" },
+      { "kind": "options", "text": "\\opt $-3$\\opt $5$\\opt $-3$ 或 $5$\\opt $\\pm 3$ 或 $5$" },
+      { "kind": "answer", "text": "【答案】C" },
+      { "kind": "analysis", "text": "【解析】当 $a\\le 0$ 时，$a^2+1=10$，解得 $a=-3$；当 $a>0$ 时，$2a=10$，解得 $a=5$．" },
+      { "kind": "heading1", "item": "number", "text": "填空题" },
+      { "kind": "questionTitle", "class": 2, "text": "计算：$\\abs{1-\\sqrt{3}}+\\log_2 8-\\sqrt[3]{27}=$ \\blank{6}．" },
+      { "kind": "answer", "text": "【答案】$\\sqrt{3}-1$" },
+      { "kind": "questionTitle", "class": 2, "text": "已知向量 $\\vec{a}=(1,2)$，$\\vec{b}=(m,-1)$，若 $\\vec{a}\\perp\\vec{b}$，则 $m=$ \\blank{6}．" },
+      { "kind": "answer", "text": "【答案】$2$" },
+      { "kind": "heading1", "item": "number", "text": "解答题" },
+      { "kind": "questionTitle", "class": 3, "figure": "parabola", "text": "如图，抛物线 $y=-x^2+2x+3$ 与 $x$ 轴交于 $A$，$B$ 两点（点 $A$ 在点 $B$ 的左侧），与 $y$ 轴交于点 $C$．" },
+      { "kind": "stem", "item": "number", "text": "求 $A$，$B$，$C$ 三点的坐标；" },
+      { "kind": "stem", "item": "number", "text": "求 $\\triangle ABC$ 的面积．" },
+      { "kind": "analysis", "text": "【解析】（1）令 $y=0$，得 $x_1=-1$，$x_2=3$，所以 $A(-1,0)$，$B(3,0)$；令 $x=0$，得 $C(0,3)$．" },
+      { "kind": "analysis", "text": "（2）$AB=4$，$OC=3$，所以 $S=\\frac{1}{2}\\times 4\\times 3=6$．" }
+    ]
+  },
+  {
+    "name": "等差数列练习",
+    "paragraphs": [
+      { "kind": "bigTitle", "text": "等差数列练习" },
+      { "kind": "body", "text": "等差数列 $\\{a_n\\}$ 的通项公式为 $a_n=a_1+(n-1)d$，前 $n$ 项和为 $S_n=\\frac{n(a_1+a_n)}{2}$．" },
+      { "kind": "heading1", "item": "number", "text": "选择题" },
+      { "kind": "questionTitle", "class": 1, "text": "已知 $\\{a_n\\}$ 是公差为 $2$ 的等差数列，$a_3=7$，则 $a_{10}=$（　　）" },
+      { "kind": "options", "text": "\\opt $19$\\opt $21$\\opt $23$\\opt $25$" },
+      { "kind": "answer", "text": "【答案】B" },
+      { "kind": "body", "text": "这一段还是普通正文，选中它按 F9 就会变成一道题。" },
+      { "kind": "body", "text": "在题内的段落上再按 F9，会从那一段起拆成新题。" }
+    ]
+  }
+]

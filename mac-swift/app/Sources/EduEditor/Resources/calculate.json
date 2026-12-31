@@ -1,0 +1,17 @@
+{
+  "说明": "计算结果和表格公式。digits 是写不完的小数留几位，tableDigits 是表格里的默认值。quick 里的 {} 会换成左边（LEFT）或上面（ABOVE）",
+  "digits": 4,
+  "tableDigits": 2,
+  "quick": [
+    { "id": "sum", "title": "求和", "text": "SUM({})" },
+    { "id": "average", "title": "平均", "text": "AVERAGE({})" },
+    { "id": "max", "title": "最高", "text": "MAX({})" },
+    { "id": "min", "title": "最低", "text": "MIN({})" },
+    { "id": "count", "title": "个数", "text": "COUNT({})" }
+  ],
+  "examples": [
+    { "title": "名次", "text": "RANK(E2,E$2:E$50)" },
+    { "title": "及格率", "text": "COUNTIF(ABOVE,>=60)/COUNT(ABOVE)*100" },
+    { "title": "四舍五入", "text": "ROUND(B2*0.4+C2*0.6,1)" }
+  ]
+}

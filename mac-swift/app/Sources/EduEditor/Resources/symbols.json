@@ -1,0 +1,16 @@
+{
+  "times": "×", "div": "÷", "cdot": "·", "pm": "±", "mp": "∓", "neq": "≠", "le": "≤", "ge": "≥", "approx": "≈", "equiv": "≡", "propto": "∝", "infty": "∞",
+  "in": "∈", "notin": "∉", "subseteq": "⊆", "supseteq": "⊇", "subset": "⊂", "cup": "∪", "cap": "∩", "empty": "∅", "complement": "∁",
+  "perp": "⊥", "parallel": "⫽", "shortparallel": "∥", "angle": "∠", "triangle": "△", "sim": "∽", "cong": "≌", "deg": "°", "odot": "⊙",
+  "forall": "∀", "exists": "∃", "neg": "¬", "and": "∧", "or": "∨", "because": "∵", "therefore": "∴", "to": "→", "Rightarrow": "⇒", "Leftrightarrow": "⇔",
+  "alpha": "α", "beta": "β", "gamma": "γ", "delta": "δ", "varepsilon": "ε", "theta": "θ", "lambda": "λ", "mu": "μ", "pi": "π", "rho": "ρ", "sigma": "σ", "tau": "τ", "varphi": "φ", "omega": "ω",
+  "Gamma": "Γ", "Delta": "Δ", "Theta": "Θ", "Lambda": "Λ", "Sigma": "Σ", "Phi": "Φ", "Omega": "Ω", "sum": "∑", "prod": "∏", "int": "∫", "ldots": "…",
+  "ne": "≠", "leq": "≤", "geq": "≥", "leqslant": "≤", "geqslant": "≥", "emptyset": "∅", "varnothing": "∅", "rightarrow": "→", "implies": "⇒", "iff": "⇔",
+  "land": "∧", "wedge": "∧", "lor": "∨", "vee": "∨", "lnot": "¬", "epsilon": "ϵ", "phi": "ϕ", "vartheta": "ϑ", "bigcup": "⋃", "bigcap": "⋂", "coprod": "∐", "iiint": "∭", "dots": "…", "cdots": "⋯",
+  "zeta": "ζ", "eta": "η", "iota": "ι", "kappa": "κ", "nu": "ν", "xi": "ξ", "upsilon": "υ", "chi": "χ", "psi": "ψ", "Xi": "Ξ", "Pi": "Π", "Psi": "Ψ", "supset": "⊃", "leftarrow": "←", "leftrightarrow": "↔", "Leftarrow": "⇐", "simeq": "≃", "partial": "∂", "nabla": "∇", "prime": "′", "circ": "∘", "oplus": "⊕", "star": "⋆", "ast": "∗", "mid": "∣", "langle": "⟨", "rangle": "⟩", "lfloor": "⌊", "rfloor": "⌋", "lceil": "⌈", "rceil": "⌉", "iint": "∬", "oint": "∮", "dag": "†", "ddag": "‡", "setminus": "∖", "ell": "ℓ", "quad": "\u2003", "qquad": "\u2003\u2003", ":": "\u2005", ",": "\u2009", ";": "\u2005", " ": "\u00A0",
+  "dagger": "†", "ddagger": "‡", "degree": "°", "lt": "<", "gt": ">", "coloneqq": "≔", "triangleq": "≜", "doteq": "≐", "ll": "≪", "gg": "≫", "prec": "≺", "succ": "≻",
+  "subsetneq": "⊊", "supsetneq": "⊋", "subsetneqq": "⊊", "supsetneqq": "⊋", "nsubseteq": "⊈", "nsubset": "⊄", "ni": "∋", "owns": "∋", "nmid": "∤", "nparallel": "∦",
+  "mapsto": "↦", "gets": "←", "uparrow": "↑", "downarrow": "↓", "longrightarrow": "→", "longleftrightarrow": "↔", "Longrightarrow": "⇒", "Longleftrightarrow": "⇔", "impliedby": "⇐",
+  "frown": "⌢", "smile": "⌣", "vdots": "⋮", "ddots": "⋱", "bullet": "•", "square": "□", "Box": "□", "bigtriangleup": "△", "vartriangle": "△", "sphericalangle": "∢", "measuredangle": "∡",
+  "otimes": "⊗", "hbar": "ℏ", "Re": "ℜ", "Im": "ℑ", "aleph": "ℵ", "varrho": "ϱ", "varsigma": "ς", "varpi": "ϖ", "Upsilon": "Υ", "checkmark": "✓"
+}

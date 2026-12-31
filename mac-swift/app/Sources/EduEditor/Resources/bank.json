@@ -1,0 +1,25 @@
+[
+  { "title": "我的题库", "type": "library", "children": [
+    { "title": "数学（高中一年级上册）", "type": "course", "children": [
+      { "title": "1. 函数的概念", "type": "folder", "children": [
+        { "title": "判断同一函数", "type": "question", "paragraphs": [
+          { "kind": "questionTitle", "class": 1, "text": "下列各组函数中，表示同一函数的是（　　）" },
+          { "kind": "options", "columns": 1, "text": "\\opt $f(x)=x$，$g(x)=\\sqrt{x^2}$\\opt $f(x)=\\abs{x}$，$g(x)=\\sqrt{x^2}$\\opt $f(x)=1$，$g(x)=\\frac{x}{x}$\\opt $f(x)=x$，$g(x)=\\frac{x^2}{x}$" },
+          { "kind": "answer", "text": "【答案】B" } ] },
+        { "title": "分段函数求值", "type": "question", "paragraphs": [
+          { "kind": "questionTitle", "class": 1, "text": "设 $f(x)=\\cases{x+2,\\tab x<0;x^2,\\tab x\\ge 0}$　则 $f(f(-1))=$（　　）" },
+          { "kind": "options", "text": "\\opt $0$\\opt $1$\\opt $3$\\opt $9$" },
+          { "kind": "answer", "text": "【答案】B" } ] } ] },
+      { "title": "2. 指数与对数", "type": "folder", "children": [
+        { "title": "对数运算", "type": "question", "paragraphs": [
+          { "kind": "questionTitle", "class": 2, "text": "计算：$\\log_3 9+\\lg 100=$ \\blank{5}．" },
+          { "kind": "answer", "text": "【答案】$4$" } ] },
+        { "title": "指数式化简", "type": "question", "paragraphs": [
+          { "kind": "questionTitle", "class": 2, "text": "化简：$\\frac{a^3\\cdot a^2}{a^4}=$ \\blank{5}（$a\\neq 0$）．" },
+          { "kind": "answer", "text": "【答案】$a$" } ] },
+        { "title": "比较大小", "type": "question", "paragraphs": [
+          { "kind": "questionTitle", "class": 1, "text": "设 $a=2^{0.3}$，$b=\\log_2 0.3$，$c=0.3^2$，则（　　）" },
+          { "kind": "options", "text": "\\opt $a>c>b$\\opt $a>b>c$\\opt $c>a>b$\\opt $b>c>a$" },
+          { "kind": "answer", "text": "【答案】A" } ] } ] },
+      { "title": "3. 三角函数", "type": "folder", "children": [] } ] } ] }
+]

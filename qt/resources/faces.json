@@ -1,0 +1,39 @@
+{
+  "说明": "核心里用的字体名和系统里字体族的对照。style 是要的那种样子，bold 是当粗体用的样子，不写就按粗细自己选。family 写几个时用第一个装了的。找不到的字体用 fallback，字体里没有的符号先到 symbols 里找",
+  "mac": {
+    "fallback": "Helvetica",
+    "symbols": "Apple Symbols",
+    "STIXTwoText": { "family": "STIX Two Text" },
+    "STIXTwoText-Italic": { "family": "STIX Two Text", "italic": true },
+    "STIXTwoMath-Regular": { "family": "STIX Two Math" },
+    "TimesNewRomanPSMT": { "family": "Times New Roman" },
+    "TimesNewRomanPS-ItalicMT": { "family": "Times New Roman", "italic": true },
+    "Palatino-Roman": { "family": "Palatino" },
+    "Palatino-Italic": { "family": "Palatino", "italic": true },
+    "Heiti SC": { "family": "Heiti SC", "style": "Light", "bold": "Medium" },
+    "Kaiti SC": { "family": "Kaiti SC", "bold": "Bold" },
+    "Yuanti SC": { "family": "Yuanti SC", "bold": "Bold" }
+  },
+  "win": {
+    "fallback": "Arial",
+    "symbols": "Segoe UI Symbol",
+    "Songti SC": { "family": ["SimSun", "NSimSun"] },
+    "STSong": { "family": ["STSong", "SimSun"] },
+    "Heiti SC": { "family": ["SimHei", "Microsoft YaHei"] },
+    "Kaiti SC": { "family": ["KaiTi", "SimSun"] },
+    "STFangsong": { "family": ["FangSong", "SimSun"] },
+    "PingFang SC": { "family": ["Microsoft YaHei", "SimHei"] },
+    "Yuanti SC": { "family": ["YouYuan", "Microsoft YaHei"] },
+    "Baoli SC": { "family": ["LiSu", "KaiTi"] },
+    "Xingkai SC": { "family": ["STXingkai", "KaiTi"] },
+    "Helvetica Neue": { "family": "Arial" },
+    "Helvetica": { "family": "Arial" },
+    "STIXTwoText": { "family": "STIX Two Text" },
+    "STIXTwoText-Italic": { "family": "STIX Two Text", "italic": true },
+    "STIXTwoMath-Regular": { "family": "STIX Two Math" },
+    "TimesNewRomanPSMT": { "family": "Times New Roman" },
+    "TimesNewRomanPS-ItalicMT": { "family": "Times New Roman", "italic": true },
+    "Palatino-Roman": { "family": "Palatino Linotype" },
+    "Palatino-Italic": { "family": "Palatino Linotype", "italic": true }
+  }
+}

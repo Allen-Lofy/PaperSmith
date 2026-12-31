@@ -1,0 +1,9 @@
+{
+  "说明": "综合修正的对照表。fullStops 是句号的写法，文档里哪种用得多就换成哪种；换行前是 sentenceEnds 里的字时分成两段；functions 是直立的函数名，units 里的单位不当作变量，symbols 是几个字符写成的符号",
+  "punctuation": { ",": "，", ";": "；", ":": "：", "?": "？", "!": "！", "(": "（", ")": "）" },
+  "fullStops": ["。", "．"],
+  "sentenceEnds": "”。．！？.!?；;",
+  "functions": ["arcsin", "arccos", "arctan", "sin", "cos", "tan", "cot", "log", "ln", "lg", "lim", "max", "min", "exp"],
+  "units": ["mm", "cm", "dm", "m", "km", "g", "kg", "mg", "t", "s", "min", "h", "L", "mL", "ml", "N", "Pa", "J", "W", "kW", "V", "A", "Hz", "mol", "K"],
+  "symbols": { "<=": "≤", ">=": "≥", "!=": "≠", "+-": "±" }
+}

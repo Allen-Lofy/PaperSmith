@@ -1,0 +1,21 @@
+{
+  "papers": [
+    { "name": "A4", "width": 210, "height": 297 },
+    { "name": "A3", "width": 297, "height": 420 },
+    { "name": "B5", "width": 182, "height": 257 },
+    { "name": "16 开", "width": 184, "height": 260 },
+    { "name": "8 开", "width": 260, "height": 368 }
+  ],
+  "setup": {
+    "name": "A4 纵向", "width": 210, "height": 297, "top": 22, "bottom": 20, "left": 26, "right": 24,
+    "keepsQuestions": true, "header": "", "footer": "第 {页码} 页　共 {总页数} 页"
+  },
+  "impositions": [
+    { "name": "A3 拼两页 A4", "width": 420, "height": 297, "margin": 0, "columns": 2 },
+    { "name": "A4 拼两页", "width": 297, "height": 210, "columns": 2 },
+    { "name": "A4 拼四页", "width": 210, "height": 297, "rows": 2, "columns": 2 },
+    { "name": "A3 对折小册子", "width": 420, "height": 297, "margin": 0, "order": "booklet" },
+    { "name": "A3 印两份相同的 A4", "width": 420, "height": 297, "margin": 0, "columns": 2, "order": "repeated" },
+    { "name": "A4 每张一页", "width": 210, "height": 297, "margin": 0, "columns": 1 }
+  ]
+}

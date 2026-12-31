@@ -1,0 +1,36 @@
+# 默认什么都不传，只放行下面列出的。用户的样本、EE 的文件和本地笔记都不传，加新目录前先想清楚
+/*
+!/.gitignore
+!/README.md
+!/LICENSE
+!/LICENSE-ADDITIONAL.md
+!/THIRD-PARTY-NOTICES.md
+!/.github/
+!/core/
+!/qt/
+!/docs/
+/docs/*
+!/docs/图标/
+# 规则和默认值，到重构阶段 4 搬进 qt/resources
+!/mac-swift/
+/mac-swift/*
+!/mac-swift/app/
+/mac-swift/app/*
+!/mac-swift/app/Sources/
+/mac-swift/app/Sources/*
+!/mac-swift/app/Sources/EduEditor/
+/mac-swift/app/Sources/EduEditor/*
+!/mac-swift/app/Sources/EduEditor/Resources/
+
+# 编译结果和本机文件
+.DS_Store
+.build/
+build/
+build-*/
+dist/
+.swiftpm/
+__pycache__/
+*.wsd
+*.pdf
+.env
+*.key

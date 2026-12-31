@@ -1,0 +1,38 @@
+{
+  "definitions": [
+    { "kind": "bigTitle", "style": { "cjkFont": "Heiti SC", "size": 20, "bold": true, "align": "center", "after": 2 } },
+    { "kind": "subtitle", "style": { "cjkFont": "Kaiti SC", "size": 11, "color": "#4A4E58", "align": "center", "after": 8 } },
+    { "kind": "heading1", "item": "number", "style": { "cjkFont": "Heiti SC", "size": 13, "bold": true, "before": 10, "after": 3, "numberFormat": { "numerals": "chinese", "prefix": "", "suffix": "、" } } },
+    { "kind": "heading2", "style": { "cjkFont": "Heiti SC", "size": 12, "bold": true, "before": 6, "after": 2 } },
+    { "kind": "heading3", "style": { "cjkFont": "Heiti SC", "size": 11, "bold": true, "before": 4 } },
+    { "kind": "smallTitle", "style": { "cjkFont": "Heiti SC", "size": 10.5, "color": "#1E3F7A", "before": 4 } },
+    { "kind": "appendix", "style": { "cjkFont": "Heiti SC", "size": 13, "bold": true, "before": 10 } },
+    { "kind": "body", "style": { "firstLineIndent": 2, "align": "justify" } },
+    { "kind": "special", "style": { "cjkFont": "Kaiti SC", "size": 10.5, "fill": "#F4F5F8", "frame": { "color": "#A3ADC0", "width": 0.6, "dashed": false, "radius": 4 }, "padding": 7, "align": "justify" } },
+
+    { "kind": "questionTitle", "item": "number", "category": 1, "style": { "before": 7, "align": "justify" } },
+    { "kind": "stem", "category": 1, "style": { "leftIndent": 1.6, "align": "justify" } },
+    { "kind": "options", "category": 1, "style": { "leftIndent": 1.6 } },
+    { "kind": "answer", "category": 1, "style": { "leftIndent": 1.6, "cjkFont": "Kaiti SC", "color": "#1E3F7A" } },
+    { "kind": "analysis", "category": 1, "style": { "leftIndent": 1.6, "cjkFont": "Kaiti SC", "align": "justify" } },
+
+    { "kind": "questionTitle", "item": "number", "category": 2, "style": { "before": 7, "align": "justify" } },
+    { "kind": "stem", "category": 2, "style": { "leftIndent": 1.6, "align": "justify" } },
+    { "kind": "answer", "category": 2, "style": { "leftIndent": 1.6, "cjkFont": "Kaiti SC", "color": "#1E3F7A" } },
+    { "kind": "options", "category": 2, "style": { "leftIndent": 1.6 } },
+    { "kind": "analysis", "category": 2, "style": { "leftIndent": 1.6, "cjkFont": "Kaiti SC", "align": "justify" } },
+
+    { "kind": "questionTitle", "item": "number", "category": 3, "style": { "before": 7, "align": "justify" } },
+    { "kind": "stem", "category": 3, "style": { "leftIndent": 1.6, "align": "justify" } },
+    { "kind": "stem", "item": "number", "category": 3, "style": { "leftIndent": 1.6, "align": "justify", "numberFormat": { "numerals": "arabic", "prefix": "（", "suffix": "）" } } },
+    { "kind": "analysis", "category": 3, "style": { "leftIndent": 1.6, "cjkFont": "Kaiti SC", "align": "justify" } },
+    { "kind": "options", "category": 3, "style": { "leftIndent": 1.6 } },
+    { "kind": "answer", "category": 3, "style": { "leftIndent": 1.6, "cjkFont": "Kaiti SC", "color": "#1E3F7A" } },
+
+    { "kind": "questionTitle", "item": "number", "style": { "before": 7, "align": "justify" } },
+    { "kind": "stem", "style": { "leftIndent": 1.6, "align": "justify" } },
+    { "kind": "options", "style": { "leftIndent": 1.6 } },
+    { "kind": "answer", "style": { "leftIndent": 1.6, "cjkFont": "Kaiti SC", "color": "#1E3F7A" } },
+    { "kind": "analysis", "style": { "leftIndent": 1.6, "cjkFont": "Kaiti SC", "align": "justify" } }
+  ]
+}
