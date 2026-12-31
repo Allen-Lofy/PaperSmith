@@ -183,7 +183,8 @@ final class MeasuredRulesTests: CoreTestCase {
     }
 
     /// 仿宋没有粗体，加粗时把笔画描粗
-    func testBoldWithoutBoldFace() {
+    func testBoldWithoutBoldFace() throws {
+        try XCTSkipUnless(isInstalled("STFangsong"), "没装华文仿宋")
         let cache = FontCache.shared
         XCTAssertGreaterThan(cache.font("STFangsong", 20, bold: true).thickness, 0)
         XCTAssertEqual(cache.font("STFangsong", 20).thickness, 0)
