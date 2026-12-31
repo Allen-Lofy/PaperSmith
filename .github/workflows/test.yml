@@ -1,0 +1,109 @@
+# 自动编译和测试。改了代码推到 main 时运行，也可以在网页上手动运行
+#   mac：核心的全部测试，编界面，界面测试
+#   core：把核心编成 Windows 的 CoreAPI.dll。在 Linux 上编，比在 Mac 上省免费分钟数；代码没变就用上次的
+#   windows：在真的 Windows 上编界面，跑同一套界面测试
+# 两边都画一张窗口截图，在运行结果页面下载
+name: 编译和测试
+on:
+  push:
+    branches: [main]
+    paths: ['core/**', 'qt/**', 'mac-swift/**', '.github/workflows/**', '!**.md']
+  pull_request:
+    paths: ['core/**', 'qt/**', 'mac-swift/**', '.github/workflows/**', '!**.md']
+  workflow_dispatch:
+permissions:
+  contents: read
+# 又推了新的，旧的就不跑了
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  SWIFT: 6.4.3
+  SWIFT_WASM_SHA256: 5f24408dc9737ce4cb23b7e3ed4306cabfa02cc02f22ab260b14579b955d4b12
+  # 截图时打的字：中文、西文、数字
+  SHOT_STEPS: '@light,=已知集合 A 和 B，求 A 与 B 的交集。12 abc'
+
+jobs:
+  mac:
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: 装 Qt
+        run: brew install --quiet qtbase qtsvg
+        env: { HOMEBREW_NO_AUTO_UPDATE: 1, HOMEBREW_NO_INSTALL_CLEANUP: 1 }
+      - name: 核心测试
+        run: swift test
+        working-directory: core
+      - name: 绘图转换测试
+        run: swift test
+        working-directory: core/Sketch
+      - name: 编界面
+        run: cmake -S . -B build -DCORE_DEBUG=ON && cmake --build build -j4
+        working-directory: qt
+      - name: 界面测试
+        run: build/input-tests && build/edu-check shot "" mac.png "$SHOT_STEPS"
+        working-directory: qt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: 截图-mac, path: qt/mac.png, retention-days: 14 }
+
+  core:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: dll
+        with:
+          path: |
+            core/.build/windows/CoreAPI.dll
+            core/.build/windows/CoreAPI.lib
+          key: core-dll-${{ env.SWIFT }}-${{ hashFiles('core/Package.swift', 'core/Sources/**', 'core/windows/**') }}
+      - name: 编 CoreAPI.dll
+        if: steps.dll.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p "$RUNNER_TEMP/tools" && cd "$RUNNER_TEMP/tools"
+          sdk=swift-$SWIFT-RELEASE_wasm.artifactbundle.tar.gz
+          curl -fsSLO "https://download.swift.org/swift-$SWIFT-release/wasm-sdk/swift-$SWIFT-RELEASE/$sdk"
+          echo "$SWIFT_WASM_SHA256  $sdk" | sha256sum -c -
+          tar -xzf "$sdk" && rm "$sdk"
+          # 镜像里工具都在 /usr/bin，build.sh 要的是“工具链/swift/usr/bin”
+          ln -s / swift
+          docker run --rm -v "$PWD:/tools" -v "$GITHUB_WORKSPACE:/work" -w /work -e EDU_WASM_TOOLCHAIN=/tools "swift:$SWIFT-noble" bash -c '
+            set -e
+            command -v python3 shasum || { apt-get update -qq && apt-get install -y -qq python3 perl > /dev/null; }
+            [ -e /usr/bin/lld-link ] || ln -s lld /usr/bin/lld-link
+            bash core/windows/build.sh'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: CoreAPI, path: core/.build/windows/CoreAPI.*, if-no-files-found: error, include-hidden-files: true, retention-days: 14 }
+
+  windows:
+    needs: core
+    runs-on: windows-2025
+    timeout-minutes: 40
+    defaults:
+      run: { shell: 'msys2 {0}' }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: CoreAPI, path: core/.build/windows }
+      - uses: msys2/setup-msys2@44f5200f40cc9c28b5d3fdc83540783f92d61f5e # v2.35.0
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-qt6-base mingw-w64-ucrt-x86_64-qt6-svg
+      - name: 编界面
+        run: |
+          cmake -S qt -B qt/build -G Ninja
+          cmake --build qt/build
+          cp core/.build/windows/CoreAPI.dll qt/build/
+          mkdir -p qt/build/fonts && cp qt/resources/fonts/* qt/build/fonts/
+      - name: 界面测试
+        run: |
+          cd qt/build
+          ./input-tests.exe -o -,txt
+          ./edu-check.exe shot "" windows.png "$SHOT_STEPS"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: 截图-windows, path: qt/build/windows.png, retention-days: 14 }
