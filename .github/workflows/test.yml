@@ -32,8 +32,11 @@ jobs:
       - name: 装 Qt
         run: brew install --quiet qtbase qtsvg
         env: { HOMEBREW_NO_AUTO_UPDATE: 1, HOMEBREW_NO_INSTALL_CLEANUP: 1 }
+      - name: 编核心测试
+        run: swift build --build-tests
+        working-directory: core
       - name: 核心测试
-        run: swift test
+        run: bash tests.sh
         working-directory: core
       - name: 绘图转换测试
         run: swift test
@@ -71,7 +74,7 @@ jobs:
           ln -s / swift
           docker run --rm -v "$PWD:/tools" -v "$GITHUB_WORKSPACE:/work" -w /work -e EDU_WASM_TOOLCHAIN=/tools "swift:$SWIFT-noble" bash -c '
             set -e
-            command -v python3 shasum || { apt-get update -qq && apt-get install -y -qq python3 perl > /dev/null; }
+            command -v python3 || { apt-get update -qq && apt-get install -y -qq python3 > /dev/null; }
             [ -e /usr/bin/lld-link ] || ln -s lld /usr/bin/lld-link
             bash core/windows/build.sh'
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

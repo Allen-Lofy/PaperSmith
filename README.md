@@ -38,7 +38,7 @@ open qt/build/PaperSmith.app
 测试：
 
 ```bash
-cd core && swift test
+cd core && swift build --build-tests && bash tests.sh
 ```
 
 ```bash
