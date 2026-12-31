@@ -13,7 +13,8 @@ public final class MacHost: HostServices, @unchecked Sendable {
     private var fonts: [TextFont: CTFont] = [:], lines: [TextLine: CTLine] = [:]
 
     private func base(_ name: String, _ size: CGFloat, bold: Bool, italic: Bool) -> CTFont {
-        var font = CTFontCreateWithName(name as CFString, size, nil)
+        // 没装的字体不让系统去下载：它会弹窗等人点，自动编译的机器上没人点就一直卡着
+        var font = CTFontCreateWithNameAndOptions(name as CFString, size, nil, .preventAutoDownload)
         if bold, let heavy = CTFontCreateCopyWithSymbolicTraits(font, size, nil, .traitBold, .traitBold) { font = heavy }
         if italic, let slanted = CTFontCreateCopyWithSymbolicTraits(font, size, nil, .traitItalic, .traitItalic), CTFontGetSymbolicTraits(slanted).contains(.traitItalic) { font = slanted }
         return font

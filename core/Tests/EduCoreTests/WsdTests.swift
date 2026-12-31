@@ -1443,7 +1443,8 @@ extension WsdTests {
         let baseURL = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let folder = baseURL.appendingPathComponent("mac-swift/samples/wsd")
         let name = try? FileManager.default.contentsOfDirectory(atPath: folder.path).first { $0.hasSuffix("模板25.6.9修改.wsd") }
-        let sample = folder.appendingPathComponent(try XCTUnwrap(name ?? { throw XCTSkip("样本不随代码公开") }()))
+        try XCTSkipIf(name == nil, "样本不随代码公开")
+        let sample = folder.appendingPathComponent(name!)
         let data = try Data(contentsOf: sample)
         let wsd = try WsdFile(data)
         // 模板里 bullet=11 指向 edge=9（flags=0x2370，bit 0x4 为 0）：

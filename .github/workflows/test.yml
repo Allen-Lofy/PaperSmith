@@ -39,12 +39,14 @@ jobs:
         run: bash tests.sh
         working-directory: core
       - name: 绘图转换测试
+        timeout-minutes: 5
         run: swift test
         working-directory: core/Sketch
       - name: 编界面
         run: cmake -S . -B build -DCORE_DEBUG=ON && cmake --build build -j4
         working-directory: qt
       - name: 界面测试
+        timeout-minutes: 5
         run: build/input-tests && build/edu-check shot "" mac.png "$SHOT_STEPS"
         working-directory: qt
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -61,7 +63,7 @@ jobs:
           path: |
             core/.build/windows/CoreAPI.dll
             core/.build/windows/CoreAPI.lib
-          key: core-dll-${{ env.SWIFT }}-${{ hashFiles('core/Package.swift', 'core/Sources/**', 'core/windows/**') }}
+          key: core-dll-${{ env.SWIFT }}-${{ hashFiles('core/Package.swift', 'core/Sources/**', 'core/windows/**', '!core/Sources/HostMac/**', '!**.md') }}
       - name: 编 CoreAPI.dll
         if: steps.dll.outputs.cache-hit != 'true'
         run: |
@@ -104,6 +106,7 @@ jobs:
           cp core/.build/windows/CoreAPI.dll qt/build/
           mkdir -p qt/build/fonts && cp qt/resources/fonts/* qt/build/fonts/
       - name: 界面测试
+        timeout-minutes: 5
         run: |
           cd qt/build
           ./input-tests.exe -o -,txt

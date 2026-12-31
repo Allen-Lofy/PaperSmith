@@ -131,8 +131,11 @@ final class AlignmentTests: CoreTestCase {
         XCTAssertEqual(width("甲”,乙"), 35, accuracy: 0.05)
     }
 
-    func testCompressedTitleMarks() {
-        for (family, open, close) in [("STFangsong",0.525,0.533), ("Kaiti SC",0.599,0.596)] {
+    func testCompressedTitleMarks() throws {
+        let fonts = [("STFangsong",0.525,0.533), ("Kaiti SC",0.599,0.596)].filter { MacHost.shared.face($0.0, bold: false, italic: false).isExact }
+        // 这两种字体要在“字体册”里另外下载，不是每台 Mac 都有
+        try XCTSkipIf(fonts.isEmpty, "没装华文仿宋、楷体")
+        for (family, open, close) in fonts {
             var style = ParagraphStyle()
             style.cjkFont = family
             var setter = MathTypesetter(style: style, hex: "#000000")
