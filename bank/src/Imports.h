@@ -45,7 +45,7 @@ public:
     QJsonObject job(qint64 id) const;
     void setPaused(qint64 id, bool isOn);
     /// 存进题目时一起写上的：subject、grade、source_exam、source_year、source_region、topics [id]、tags。只改给出的几项
-    /// 另有 reading：{isMarked, hidesName, isCareful, solves, redraws, masks: {"页码": [[左, 上, 右, 下]]}}，是怎么识别，不写进题目
+    /// 另有 reading：{isMarked, hidesName, isCareful, solves, redraws, sorts, masks: {"页码": [[左, 上, 右, 下]]}}，是怎么识别，不写进题目
     void setDefaults(qint64 id, const QJsonObject &fields);
     QJsonObject defaults(qint64 id) const;
     /// 从入库里拿掉：草稿删掉，已经存进题库的题和资料里的文件都不动
@@ -78,6 +78,7 @@ public:
     /// 一份里的全部草稿，按页和次序：[{id, page, status: waiting | saved | skipped, question, layout, saved 存成了哪道题, like 题库里已有的那道, level}]。
     /// help 按 solve、redraw 给进度和出错原因，question 带已合入的结果。
     /// question 和 Bank::save 收的一样，没有 id。layout：{regions: [{page, rect}], figures: [{path, page, rect}], unsure, goesOn, section}，rect 是 [左, 上, 右, 下]，按页面宽高的比例
+    /// help 里是 AI 帮着做的：solve、redraw、sort。question 里的 knowledge_points 可能夹着要新建的章节，写成从上到下的名字
     QJsonArray drafts(qint64 id) const;
     QJsonObject draft(qint64 id) const;
     /// 校对时改过的题目和题框，随改随存
@@ -112,10 +113,35 @@ public:
     /// 帮手用识别原稿和手改内容，始终从原图开始。
     QJsonObject helpDraft(const Help &help) const;
 
+    // ---- 归章节 ----
+    // reading.sorts：known 只归到已有的章节，new 没有合适的就新建，别的不归。结果先记在草稿上，入库时才新建章节
+
+    /// 一批要归的题，同一份卷子的。adds 是可以新建
+    struct Sorting { qint64 job = 0; QString subject; bool adds = false; Ids drafts; qint64 ticket = 0; };
+    /// 领几批，每批最多 size 道；一份卷子同时只领一批。等校对的时候已经入库、还没有章节的也算
+    QList<Sorting> takeSortings(int count, int size);
+    bool isSorting(const Sorting &) const;
+    /// 和 drafts 一一对应的题目
+    QJsonArray sortingQuestions(const Sorting &) const;
+    /// 这份卷子前面的题打算新建的章节
+    QList<QStringList> plannedTopics(qint64 job) const;
+    /// answers 和 drafts 一一对应，每项是章节编号，或者从上到下的名字。返回有没有改到已经入库的题
+    bool sorted(const Sorting &, const QList<QJsonArray> &answers);
+    void sortingFailed(const Sorting &, const QString &why);
+    void releaseSorting(const Sorting &);
+    void wantTopics(const Ids &drafts);
+    void dropTopics(qint64 draft);
+    /// 设成只归到已有的，可是这个学科一个章节也没有
+    bool wantsTopics(qint64 job) const;
+
 private:
     void rebuild(qint64 job);
     Ids gather(const Ids &drafts, qint64 wholeJob);
     void mark(const Ids &drafts, const QString &status);
+    QJsonArray tidiedTopics(const QJsonArray &given, const QString &subject, bool adds, const QList<QStringList> &planned) const;
+    Ids madeTopics(const QJsonArray &topics, const QString &subject);
+    /// {status, error, topics}，没有这回事时是空的
+    QJsonObject topicsOf(qint64 draft) const;
     mutable quint64 checkedRevision = 0;
     mutable qint64 checkedVersion = -1;
     mutable QHash<qint64, QJsonObject> matches;

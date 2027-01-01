@@ -43,7 +43,7 @@ jobs:
         working-directory: qt
       - name: 界面测试
         timeout-minutes: 5
-        run: build/bank/bank-tests && build/bank/files-tests && build/bank/imports-tests && build/library-tests && build/systemfile-tests && build/layout-tests && build/web-tests && build/ai-tests && build/reader-tests && build/queue-tests && build/helper-tests && build/input-tests && build/window-tests && build/edu-check sketchlink && build/edu-check shot "" mac.png "$SHOT_STEPS"
+        run: build/bank/bank-tests && build/bank/files-tests && build/bank/imports-tests && build/library-tests && build/systemfile-tests && build/layout-tests && build/web-tests && build/ai-tests && build/reader-tests && build/queue-tests && build/helper-tests && build/sorter-tests && build/input-tests && build/window-tests && build/edu-check sketchlink && build/edu-check shot "" mac.png "$SHOT_STEPS"
         working-directory: qt
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: 截图-mac, path: qt/mac.png, retention-days: 14 }
@@ -105,18 +105,13 @@ jobs:
         timeout-minutes: 5
         run: |
           cd qt/build
-          ./bank-tests.exe -o -,txt
-          ./files-tests.exe -o -,txt
-          ./imports-tests.exe -o -,txt
-          ./layout-tests.exe -o -,txt
-          ./ai-tests.exe -o -,txt
-          ./reader-tests.exe -o -,txt
-          ./queue-tests.exe -o -,txt
-          ./helper-tests.exe -o -,txt
-          ./systemfile-tests.exe -o -,txt
-          ./library-tests.exe -o -,txt
-          ./input-tests.exe -o -,txt
-          ./window-tests.exe -o -,txt
+          # 直接打到屏幕上的字在这里看不见，先写进文件；一组没过也把后面的跑完
+          bad=
+          for t in bank files imports layout ai reader queue helper sorter systemfile library input window; do
+            ./$t-tests.exe -o $t.txt,txt || bad="$bad $t"
+            echo "== $t"; grep -E -A3 '^FAIL|^Totals|^SKIP|^QFATAL|^A crash' $t.txt || echo "没有写出结果"
+          done
+          [ -z "$bad" ] || { echo "没过：$bad"; exit 1; }
           ./edu-check.exe shot "" windows.png "$SHOT_STEPS"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: 截图-windows, path: qt/build/windows.png, retention-days: 14 }

@@ -56,6 +56,10 @@
 
 后台复制另开一个数据库连接，所以要写的步骤一开始就占住写锁（`Transaction` 的第二个参数），免得两边读完再写时撞上。
 
+## 归章节
+
+[Sorting.cpp](src/Sorting.cpp)，第 11 版的 `draft_topics` 记每道草稿的进度和结果。`takeSortings` 领几批（一份卷子同时一批），`sorted` 收结果并收拾，`sortingFailed`、`releaseSorting` 放回去。结果里是章节编号，或者要新建的从上到下的名字；`accept` 时才由 `topicAt` 建出来。已经入库、还没有章节的题也会领到。
+
 ## 测试
 
 在仓库根目录编译和测试题库、资料、识别入库。资料测试使用临时目录和模拟废纸篓。

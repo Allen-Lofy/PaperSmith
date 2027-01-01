@@ -272,6 +272,8 @@ void releaseJobHelps(sqlite3 *db, qint64 job) {
 void resetHelps(sqlite3 *db, qint64 draft) {
     Query(db, "UPDATE draft_help SET status = CASE WHEN requested = -1 THEN '' ELSE 'waiting' END, "
               "error = '', result = '{}' WHERE draft_id = ?").bind(draft).run();
+    Query(db, "UPDATE draft_topics SET status = CASE WHEN requested = -1 THEN '' ELSE 'waiting' END, "
+              "error = '', result = '[]' WHERE draft_id = ?").bind(draft).run();
 }
 QJsonObject textBody(QJsonObject body) {
     body.remove("figures");
@@ -990,8 +992,12 @@ QJsonArray Imports::drafts(qint64 id) const {
             if (!isSolved(d)) pending("solve");
             if (options["redraws"].toBool() && !redrawOriginals(d, helpResults(db, d.id)["redraw"].toObject()).isEmpty()) pending("redraw");
         }
+        const auto sort = topicsOf(d.id);
+        if (!sort.isEmpty()) help["sort"] = sort;
         if (!help.isEmpty()) item["help"] = help;
-        item["question"] = combined(d, results);
+        auto shown = combined(d, results);
+        if (blank(shown["knowledge_points"]) && !blank(sort["topics"])) shown["knowledge_points"] = sort["topics"];
+        item["question"] = shown;
         const auto &same = std::as_const(twins)[exact[i]];
         if (same.size() > 1) {
             item["level"] = "twin";
@@ -1029,6 +1035,11 @@ void Imports::change(qint64 id, const QJsonObject &question, const QJsonObject &
     d.question.remove("id");
     d.layout = layout;
     const auto edited = reconcileHelp(db, old, d);
+    // AI 归的章节没动过，就还当它是 AI 的；清空了，就不再归
+    if (const QJsonValue given = topicsOf(id).value("topics"); blank(old.question["knowledge_points"]) && !blank(given)) {
+        if (d.question["knowledge_points"] == given) d.question.remove("knowledge_points");
+        else if (blank(d.question["knowledge_points"])) dropTopics(id);
+    }
     const auto changed = writeDraft(db, d, true);
     if (changed || edited) Query(db, "UPDATE draft_help SET status = 'waiting' WHERE draft_id = ? AND status = 'working'").bind(id).run();
     step.commit();
@@ -1046,7 +1057,12 @@ Imports::Ids Imports::accept(const Ids &ids, bool asPaper) {
         reviewable(d);
         if (!fields.contains(d.job)) fields.insert(d.job, defaults(d.job));
         bool hasAi = false;
-        auto question = withDefaults(combined(d, helpResults(db, id), &hasAi), fields.value(d.job));
+        auto question = combined(d, helpResults(db, id), &hasAi);
+        if (blank(question["knowledge_points"])) question["knowledge_points"] = topicsOf(id).value("topics").toArray();
+        question = withDefaults(question, fields.value(d.job));
+        QJsonArray topics;
+        for (auto topic : madeTopics(question["knowledge_points"].toArray(), question["subject"].toString())) topics << topic;
+        question["knowledge_points"] = topics;
         auto tags = question["tags"].toArray();
         if (hasAi && !tags.contains("AI 解析")) {
             tags << "AI 解析";

@@ -7,6 +7,8 @@
 #include "Reader.h"
 #include "ReadingQueue.h"
 #include "ScanView.h"
+#include "BankSide.h"
+#include "TopicSorter.h"
 #include <QApplication>
 #include <QBuffer>
 #include <QCheckBox>
@@ -230,6 +232,7 @@ ReadingPage::ReadingPage(QWidget *parent) : QWidget(parent) {
                     }
                     queue->stop(id);
                     helper->stop(id);
+                    sorter->stop(id);
                     imports->remove(id);
                     queue->wake();
                     refresh();
@@ -351,6 +354,15 @@ ReadingPage::ReadingPage(QWidget *parent) : QWidget(parent) {
             a->setChecked(how[key].toBool());
             connect(a, &QAction::triggered, this, [this, k = QString(key)](bool isOn) { tried([&] { imports->setDefaults(current, {{"reading", QJsonObject{{k, isOn}}}}); helper->wake(); }); refresh(); });
         }
+        auto sorts = m->addMenu("认完后归知识点");
+        for (auto [key, text] : {std::pair{"", "不归"}, {"known", "只归到已有的章节"}, {"new", "没有合适的就新建章节"}}) {
+            auto a = sorts->addAction(text);
+            a->setCheckable(true);
+            a->setChecked(how["sorts"].toString() == key);
+            connect(a, &QAction::triggered, this, [this, k = QString(key)] { tried([&] { imports->setDefaults(current, {{"reading", QJsonObject{{"sorts", k}}}}); sorter->stop(current); sorter->wake(); }); refresh(); });
+        }
+        m->addSeparator();
+        m->addAction("给这一页的题归知识点", this, [this] { act("page.sort"); });
         m->addAction("给这一页的题写解析", this, [this] { act("page.solve"); });
         m->addAction("重绘这一页的配图", this, [this] { act("page.redraw"); });
         m->addSeparator();
@@ -375,7 +387,7 @@ ReadingPage::ReadingPage(QWidget *parent) : QWidget(parent) {
     across->addWidget(work, 1);
 
     connect(pause, &QToolButton::clicked, this, [this] {
-        tried([&] { const bool isOn = !imports->job(current)["isPaused"].toBool(); imports->setPaused(current, isOn); if (isOn) { queue->stop(current); helper->stop(current); } queue->wake(); helper->wake(); });
+        tried([&] { const bool isOn = !imports->job(current)["isPaused"].toBool(); imports->setPaused(current, isOn); if (isOn) { queue->stop(current); helper->stop(current); sorter->stop(current); } queue->wake(); helper->wake(); sorter->wake(); });
         refresh();
     });
 
@@ -425,7 +437,7 @@ ReadingPage::ReadingPage(QWidget *parent) : QWidget(parent) {
     batchReport->setEnabled(false);
     saveAll->setEnabled(false);
 }
-ReadingPage::~ReadingPage() { finishCopying(); helper.reset(); queue.reset(); }
+ReadingPage::~ReadingPage() { finishCopying(); sorter.reset(); helper.reset(); queue.reset(); }
 
 bool ReadingPage::tried(const std::function<void()> &f) { try { f(); return true; } catch (const BankError &e) { emit said(e.text, true); return false; } }
 
@@ -436,7 +448,7 @@ bool ReadingPage::isReady(const QJsonObject &d) {
 }
 void ReadingPage::setBank(Bank *b, const QString &s, const QString &settings) {
     subject = s;
-    if (b == bank) return refresh();
+    if (b == bank) { if (sorter) sorter->wake(); return refresh(); }
     finishCopying();
     saving.stop();
     toSave.clear();
@@ -444,6 +456,7 @@ void ReadingPage::setBank(Bank *b, const QString &s, const QString &settings) {
     stopSave->hide();
     readingNow->hide();
     announced.clear();
+    sorter.reset();
     helper.reset();
     queue.reset();
     imports.reset();
@@ -459,8 +472,10 @@ void ReadingPage::setBank(Bank *b, const QString &s, const QString &settings) {
         imports = std::make_unique<Imports>(*bank, *files);
         queue = std::make_unique<ReadingQueue>(*bank, *files, *imports);
         helper = std::make_unique<DraftHelper>(*bank, *files, *imports);
-        // 一份认完了接着写解析、重绘配图
-        connect(queue.get(), &ReadingQueue::changed, this, [this](qint64, int) { helper->wake(); refreshSoon(); });
+        sorter = std::make_unique<TopicSorter>(*bank, *imports);
+        // 一份认完了接着归章节、写解析、重绘配图
+        connect(queue.get(), &ReadingQueue::changed, this, [this](qint64, int) { helper->wake(); sorter->wake(); refreshSoon(); });
+        connect(sorter.get(), &TopicSorter::changed, this, [this](qint64, bool savedToo) { refreshSoon(); if (savedToo) emit bankChanged(); });
         connect(helper.get(), &DraftHelper::changed, this, [this](qint64, qint64) { refreshSoon(); });
         connect(helper.get(), &DraftHelper::stateChanged, this, [this] { refreshSoon(); });
         connect(queue.get(), &ReadingQueue::stateChanged, this, [this] { refreshSoon(); });
@@ -470,6 +485,7 @@ void ReadingPage::setBank(Bank *b, const QString &s, const QString &settings) {
         });
         queue->setSettings(Ai::Settings::load(file));
         helper->setSettings(Ai::Settings::load(file));
+        sorter->setSettings(Ai::Settings::load(file));
         if (const auto all = imports->list(); !all.isEmpty()) current = all[0]["id"].toInteger();
         queue->wake();
         copyPending();
@@ -616,6 +632,8 @@ void ReadingPage::state() {
     aiText->setText(s.isReady() ? name + " · " + s.model : "还没填 AI 服务");
     QString text = queue->problem();
     if (text.isEmpty()) text = helper->problem();
+    if (text.isEmpty()) text = sorter->problem();
+    if (text.isEmpty() && current && imports->wantsTopics(current)) text = "题库里还没有章节，知识点归不了。在“设置”里装上章节目录，或者在“怎么认”里改成没有就新建";
     if (text.isEmpty() && current && !s.isReady() && !DocIntake::handles(place()) && imports->job(current)["waiting"].toInt()) text = "识别要用 AI 服务，先填一下密钥";
     problem->setText(text);
     notice->setVisible(!text.isEmpty());
@@ -765,6 +783,23 @@ void ReadingPage::helpLines(QVBoxLayout *into, const QJsonObject &d) {
         if (!link.isEmpty()) { auto b = Parts::link(link); connect(b, &QToolButton::clicked, this, [this, id, what] { select(id); act(what); }); row->addWidget(b, 0, Qt::AlignTop); }
         into->addLayout(row);
     };
+    const auto sort = help["sort"].toObject();
+    const auto sorting = sort["status"].toString();
+    if (const auto topics = d["question"]["knowledge_points"].toArray(); !topics.isEmpty()) {
+        const auto paths = topicPaths(*bank, {});
+        QStringList names;
+        for (const QJsonValue t : topics) {
+            if (!t.isArray()) { if (const auto path = paths.value(t.toInteger()); !path.isEmpty()) names << path; continue; }
+            QStringList path;
+            for (const QJsonValue n : t.toArray()) path << n.toString();
+            names << path.join(" › ") + "（新建）";
+        }
+        const bool isAi = topics == sort["topics"].toArray();
+        if (!names.isEmpty()) line((isAi ? "AI 归的知识点：" : "知识点：") + names.join("；"), false, isAi ? "去掉" : "", "undo.sort");
+    } else if (sorting == "done") line("没有合适的章节", false, "再归一次", "sort");
+    if (sorting == "waiting") line("等着归知识点", false, {}, {});
+    if (sorting == "working") line("正在归知识点…", false, {}, {});
+    if (sorting == "failed") line("知识点没归成：" + sort["error"].toString(), true, "再归一次", "sort");
     if (const auto s = help["solve"].toObject(); !s.isEmpty()) {
         const auto status = s["status"].toString();
         if (status == "waiting") line("等着写解析", false, {}, {});
@@ -830,6 +865,13 @@ void ReadingPage::act(const QString &what) {
         if (!left) next();
         return;
     }
+    if (what == "page.sort") {
+        Bank::Ids ids;
+        for (const auto &d : std::as_const(drafts)) if (d["status"] == "waiting") ids << d["id"].toInteger();
+        if (ids.isEmpty()) return emit said("这一页没有要归知识点的题", false);
+        tried([&] { imports->wantTopics(ids); sorter->wake(); });
+        return refresh();
+    }
     if (what == "page.solve" || what == "page.redraw") {
         Bank::Ids ids;
         for (const auto &d : std::as_const(drafts)) if (d["status"] == "waiting" && (what == "page.solve" || !d["layout"]["figures"].toArray().isEmpty())) ids << d["id"].toInteger();
@@ -849,9 +891,11 @@ void ReadingPage::act(const QString &what) {
         if (what == "skip") imports->skip({on});
         if (what == "join") imports->joinPrevious(on);
         if (what == "solve" || what == "redraw") { imports->want({on}, what); helper->wake(); }
-        if (what.startsWith("undo.")) imports->undoHelp(on, what.mid(5));
+        if (what == "sort") { imports->wantTopics({on}); sorter->wake(); }
+        if (what == "undo.sort") imports->dropTopics(on);
+        else if (what.startsWith("undo.")) imports->undoHelp(on, what.mid(5));
     })) return;
-    if (what == "solve" || what == "redraw" || what.startsWith("undo.")) return refresh();
+    if (what == "sort" || what == "solve" || what == "redraw" || what.startsWith("undo.")) return refresh();
     if (what != "join") next(); else on = 0;
     refresh();
 }
@@ -907,6 +951,7 @@ void ReadingPage::more(qint64 id, QPoint where) {
         const auto figures = d["layout"]["figures"].toArray();
         m->addSeparator();
         m->addAction(d["help"]["solve"]["status"] == "done" ? "重新写解析" : "写解析", this, [this] { act("solve"); });
+        m->addAction(d["help"]["sort"]["status"] == "done" ? "重新归知识点" : "归知识点", this, [this] { act("sort"); });
         if (!figures.isEmpty()) m->addAction("把配图重绘成能编辑的", this, [this] { act("redraw"); });
         m->addSeparator();
         for (int i = 0; i < figures.size(); ++i) m->addAction(figures.size() == 1 ? "去掉配图" : QString("去掉第 %1 张图").arg(i + 1), this, [this, id, i] { recrop(id, i, {}); });
@@ -994,6 +1039,6 @@ void ReadingPage::service() {
     AiSheet sheet(this, file);
     open(sheet);
     if (sheet.result() != QDialog::Accepted) return;
-    if (queue) { queue->setSettings(Ai::Settings::load(file)); helper->setSettings(Ai::Settings::load(file)); }
+    if (queue) { queue->setSettings(Ai::Settings::load(file)); helper->setSettings(Ai::Settings::load(file)); sorter->setSettings(Ai::Settings::load(file)); }
     refresh();
 }

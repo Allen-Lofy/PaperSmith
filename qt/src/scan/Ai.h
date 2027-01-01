@@ -16,6 +16,8 @@ struct Settings {
     QString service, url, model, effort, key;
     /// 新放进来的卷子要不要自动写解析、自动重绘配图。不分服务商
     bool solves = false, redraws = false;
+    /// 认完后归章节：known 只归到已有的，new 没有合适的就新建，空的不归
+    QString sorts;
     /// 界面上只显示末四位
     QString tail() const;
     bool isReady() const { return !key.trimmed().isEmpty() && !url.trimmed().isEmpty() && !model.trimmed().isEmpty(); }

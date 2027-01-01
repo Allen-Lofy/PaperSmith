@@ -323,6 +323,18 @@ CREATE INDEX reading_batch_items_batch ON reading_batch_items(batch, id);
 CREATE INDEX reading_batch_items_job ON reading_batch_items(job);
 CREATE INDEX reading_batch_photo_set ON reading_batch_items(photos) WHERE photos IS NOT NULL;
 )sql",
+        // 第 11 版：给草稿归章节的进度和结果。result 里是章节编号，或者要新建的从上到下的名字
+        R"sql(
+CREATE TABLE draft_topics (
+    draft_id INTEGER PRIMARY KEY REFERENCES reading_drafts(id) ON DELETE CASCADE,
+    status TEXT NOT NULL CHECK (status IN ('', 'waiting', 'working', 'done', 'failed')),
+    requested INTEGER NOT NULL DEFAULT 0,
+    ticket INTEGER NOT NULL DEFAULT 0,
+    error TEXT NOT NULL DEFAULT '',
+    result TEXT NOT NULL DEFAULT '[]'
+);
+CREATE INDEX draft_topics_ticket ON draft_topics(ticket);
+)sql",
     };
     return all;
 }

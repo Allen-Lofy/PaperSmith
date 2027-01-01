@@ -26,7 +26,7 @@ private:
     QString file;
     Ai::Settings editing, geoSketch;
     QHash<QString, Ai::Settings> drafts;
-    QComboBox *service, *model, *effort;
+    QComboBox *service, *model, *effort, *sorts;
     QLineEdit *address, *key;
     QFormLayout *form;
     QLabel *message;

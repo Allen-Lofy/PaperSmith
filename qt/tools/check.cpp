@@ -9,6 +9,7 @@
 //   edu-check demo 文件夹              用 bank/tests/示例题库.json 造一个题库
 //   edu-check bankshot 题库 输出.png [步骤…]   把题库窗口画成图片：page 0–4 换页（题库、资料、入库、组卷、设置），mode 0–1 换看法，go 种类 编号，select 第几道，search 字，answers，act 动作，tab 0–1，hit 第几条，output 第几种搭配，edit 或 variant 打开改题窗口，export 文件 出一份，collect 文件 收进来，paper 卷名 组这份；资料页：folder 路径，file 第几个，look 字，bring 文件 打开加文件的窗口；入库页：intake 卷子 结果文件夹（edu-check read 存的），recognize 卷子 结果.json（真的联网认，密钥从 EDU_AI_KEY 拿），help solve 或 redraw 存问答的文件夹（真的联网写解析、重绘），leaf 第几页，draft 第几道，do 动作
 //   edu-check read 卷子 输出文件夹 从第几页 到第几页 [low|high|max] [once 只认一遍]   真的发给 DeepSeek 识别，每页存一份草稿和裁出的配图；密钥从环境变量 EDU_AI_KEY 拿，不落盘
+//   edu-check sort 题目.json [known|new] [空]   真的发给 DeepSeek 归章节，和题目里写的 want 比；[空] 是题库里一个章节也没有，再后面是学科。密钥同上
 //   edu-check aisheet 图.png  AI 服务窗口的样子
 //   edu-check script 脚本 输出.json [输出.png]     构造脚本变成题库里的图形，出错时写的是原因
 //   edu-check sketchlink                和 GeoSketch 互相粘贴、互相打开。Windows 上会真的写剪贴板和当前用户的注册表，只在 Wine 的临时环境里跑
@@ -25,6 +26,8 @@
 #include "QuestionSheet.h"
 #include "ReadingPage.h"
 #include "ReadingQueue.h"
+#include "BankSide.h"
+#include "TopicSorter.h"
 #include "ScanView.h"
 #include <QAbstractButton>
 #include "Drawing.h"
@@ -363,6 +366,15 @@ static int shot(const QString &input, const QString &output, QStringList steps) 
         else if (step.startsWith("@paper ")) { for (const QJsonValue p : window.bank()->data()->papers()) if (p["title"] == step.mid(7)) window.bank()->openPaper(p["id"].toInteger()); }
         else if (step.startsWith("@left ")) { for (auto b : window.findChildren<QAbstractButton *>()) if (b->text() == step.mid(6)) { b->click(); break; } window.flush(); window.paper()->check(); }
         else if (step.startsWith("@intake ")) { auto r = window.bank()->reading(); r->sheetHook = [&](QDialog &d) { d.grab().save(output + ".确认.png"); d.accept(); }; r->add({step.mid(8)}); settle(2500); }
+        else if (step.startsWith("@sort ")) {
+            // 真的联网归章节，密钥从 EDU_AI_KEY 拿
+            auto r = window.bank()->reading();
+            auto real = Ai::Settings::load(BankWindow::aiFile);
+            real.key = qEnvironmentVariable("EDU_AI_KEY");
+            r->data()->setDefaults(r->job(), {{"reading", QJsonObject{{"sorts", step.mid(6)}}}});
+            r->sortingTopics()->setSettings(real);
+            for (int i = 0; i < 300 && (i < 5 || r->sortingTopics()->running()); ++i) settle(200);
+        }
         else if (step == "@wait") settle(900);
         else if (step == "@window") { settle(200); for (auto d : window.findChildren<QDialog *>()) if (d->isVisible()) d->grab().save(output + ".窗口.png"); }
         else if (step.startsWith("@compare ")) { window.paper()->compare(step.mid(9).toInt()); settle(200); for (auto d : window.findChildren<QDialog *>()) if (d->isVisible()) d->grab().save(output + ".比.png"); }
@@ -565,6 +577,47 @@ static int readPaper(const QStringList &args) {
     return 0;
 }
 
+/// 归章节真跑一遍：题目 [{stem, want: [章节名]}]，逐题列出归到哪、和想要的一样不一样。mode 是 known、new；目录为 空 时题库里一个章节也没有
+static int sortTopics(const QString &file, const QString &mode, bool isEmpty, const QString &subject) {
+    QTemporaryDir dir;
+    Bank bank(dir.path());
+    Files files(bank);
+    Imports imports(bank, files);
+    if (!isEmpty) for (const auto &name : QDir(":/bank/outlines").entryList()) bank.addOutline(QJsonDocument::fromJson(read(":/bank/outlines/" + name)).object());
+    const auto list = QJsonDocument::fromJson(read(file)).array();
+    { QFile f(files.place("卷.png")); if (!f.open(QFile::WriteOnly)) return 1; f.write("卷"); }
+    const auto job = imports.start(files.scan()["added"].toArray().first().toInteger(), 1);
+    imports.setDefaults(job, {{"subject", subject}, {"reading", QJsonObject{{"sorts", mode}}}});
+    QJsonArray drafts;
+    for (const QJsonValue q : list) drafts << QJsonObject{{"question", QJsonObject{{"subject", subject}, {"type_id", "solution"}, {"body", QJsonObject{{"kind", "solution"}, {"stem", q["stem"]}}}}}, {"layout", QJsonObject()}};
+    imports.store({job, 1}, drafts);
+    TopicSorter sorter(bank, imports);
+    int asked = 0;
+    QElapsedTimer clock;
+    clock.start();
+    TopicSorter::watch = [&](const QString &prompt, const QString &answer) { ++asked; out << "问 " << prompt.size() << " 字，答 " << answer.size() << " 字，" << clock.elapsed() / 1000.0 << " 秒\n"; };
+    { auto real = Ai::Settings::load(QDir(dir.path()).filePath("AI.json")); real.key = qEnvironmentVariable("EDU_AI_KEY"); sorter.setSettings(real); }
+    while (clock.elapsed() < 240000 && sorter.problem().isEmpty()) {
+        settle(200);
+        const auto now = imports.drafts(job);
+        if (std::all_of(now.begin(), now.end(), [](const QJsonValue &d) { const auto s = d["help"]["sort"]["status"].toString(); return s == "done" || s == "failed"; })) break;
+    }
+    if (!sorter.problem().isEmpty()) out << sorter.problem() << "\n";
+    const auto paths = topicPaths(bank, {});
+    int good = 0, i = 0;
+    for (const QJsonValue d : imports.drafts(job)) {
+        QStringList got;
+        for (const QJsonValue t : d["question"]["knowledge_points"].toArray()) { QStringList p; for (const QJsonValue n : t.toArray()) p << n.toString(); got << (t.isArray() ? "新：" + p.join(" › ") : paths.value(t.toInteger())); }
+        const auto want = list.at(i)["want"].toArray();
+        const bool isGood = !got.isEmpty() && std::any_of(want.begin(), want.end(), [&](const QJsonValue &w) { return got.first().endsWith(w.toString()); });
+        good += isGood;
+        if (!isGood || got.size() > 1 || isEmpty) out << (isGood ? "对　" : "不同　") << list.at(i)["stem"].toString().left(36) << "　想要 " << (want.isEmpty() ? "" : want.at(0).toString()) << "　得到 " << got.join("；") << "\n";
+        ++i;
+    }
+    out << QString("第一个对上的 %1/%2，问了 %3 次，%4 秒\n").arg(good).arg(i).arg(asked).arg(clock.elapsed() / 1000.0);
+    return 0;
+}
+
 int main(int argc, char **argv) {
 #ifdef Q_OS_WIN
     // 冒充 GeoSketch：收到画板文件就在旁边留个记号，见 sketchLink
@@ -591,6 +644,7 @@ int main(int argc, char **argv) {
     else if (what == "read") code = readPaper(a.mid(2));
     else if (what == "aisheet") { QTemporaryDir own; AiSheet sheet(nullptr, own.filePath("AI.json")); sheet.show(); QCoreApplication::processEvents(); code = sheet.grab().save(a.value(2)) ? 0 : 1; }
     else if (what == "script") { const auto got = Core::script(QString::fromUtf8(read(a.value(2)))); QFile f(a.value(3)); code = f.open(QFile::WriteOnly) && f.write(QJsonDocument(got).toJson()) > 0 && !got.contains("errors") ? 0 : 1; if (!code && a.size() > 4) DraftHelper::picture(QJsonDocument(got["figure"].toObject()).toJson()).save(a[4]); }
+    else if (what == "sort") code = sortTopics(a.value(2), a.value(3, "known"), a.value(4) == "空", a.value(5, "数学"));
     else if (what == "sketchlink") code = sketchLink();
     else if (what == "speed") code = speed(a.value(2));
     else out << "用法见 tools/check.cpp 开头\n";

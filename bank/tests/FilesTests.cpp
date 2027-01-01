@@ -87,7 +87,7 @@ private slots:
             write(materials.place("学案.wsd"));
             QCOMPARE(materials.scan()["added"].toArray().size(), 1);
         }
-        QCOMPARE(Bank::version(old), 10);
+        QCOMPARE(Bank::version(old), int(migrations().size()));
         sql(old + "/library.sqlite", [](auto db) {
             Query q(db, "SELECT file, hash FROM documents");
             QVERIFY(q.next());

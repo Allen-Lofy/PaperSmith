@@ -637,6 +637,7 @@ Settings Settings::load(const QString &file, const QString &service) {
     auto out = settingsFromEntry(id, entries.value(id).toObject());
     out.solves = root.value("solves").toBool();
     out.redraws = root.value("redraws").toBool();
+    out.sorts = root.value("sorts").toString();
     return out;
 }
 
@@ -650,6 +651,7 @@ bool Settings::save(const QString &file) const {
     root.insert(QStringLiteral("provider"), svcId);
     root.insert("solves", solves);
     root.insert("redraws", redraws);
+    root.insert("sorts", sorts);
 
     QJsonObject entries = root.value(QStringLiteral("entries")).toObject();
     QJsonObject entry = entries.value(svcId).toObject();

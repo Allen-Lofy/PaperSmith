@@ -17,6 +17,7 @@
 #include "ScanView.h"
 #include "SheetWindow.h"
 #include "Text.h"
+#include "TopicSorter.h"
 #include <QApplication>
 #include <QBuffer>
 #include <QDialog>
@@ -701,6 +702,50 @@ private slots:
         Files files(bank());
         QCOMPARE(files.list().size(), 1);
     }
+    void sorting() {
+        QTemporaryDir incoming;
+        QVERIFY(put(incoming.filePath("甲.docx"), word({"自造的卷", "一、解答题", "1．给台阶上的纸盒编排顺序。", "2．说明小鸟为什么飞到树上。", "3．说明灯笼为什么摆动。"})));
+        w->turn(BankWindow::Import);
+        auto page = w->reading();
+        page->add({incoming.filePath("甲.docx")});
+        QTRY_VERIFY(page->job() && page->data()->list().at(0)["drafts"].toInt() == 3);
+        QString asked;
+        page->sortingTopics()->askHook = [&](const QString &prompt, TopicSorter::Done done) {
+            asked = prompt;
+            Ai::Answer answer;
+            answer.text = R"({"questions": [{"n": 1, "topics": [["自造的章", "排队"]]}, {"n": 2, "topics": [["自造的章", "小鸟"]]}, {"n": 3, "topics": []}]})";
+            auto task = std::make_unique<QObject>();
+            QTimer::singleShot(0, task.get(), [done, answer] { done(answer); });
+            return task;
+        };
+        auto texts = [&] { QStringList out; for (auto l : page->findChildren<QLabel *>()) out << l->text(); return out.join('\n'); };
+        page->act("page.sort");
+        QTRY_VERIFY(texts().contains("没有合适的章节"));
+        // 没说可以新建，写来的名字不收
+        QVERIFY(asked.contains("给台阶上的纸盒") && !texts().contains("排队（新建）"));
+        page->data()->setDefaults(page->job(), {{"reading", QJsonObject{{"sorts", "new"}}}});
+        page->act("page.sort");
+        QTRY_VERIFY2(texts().contains("AI 归的知识点：自造的章 › 排队（新建）；") || texts().contains("AI 归的知识点：自造的章 › 排队（新建）"), qPrintable(texts()));
+        const auto topics = bank().topics().size();
+        // 改题窗口里看得到要新建的，改成自己的
+        const auto drafts = page->data()->drafts(page->job());
+        page->select(drafts[1]["id"].toInteger());
+        QString shown;
+        page->sheetHook = [&](QDialog &d) {
+            auto &s = static_cast<QuestionSheet &>(d);
+            for (auto e : s.findChildren<QLineEdit *>()) if (e->text().contains("小鸟")) { shown = e->text(); e->setText("自造的章 › 树上"); }
+            QVERIFY(s.save());
+            s.accept();
+        };
+        page->act("edit");
+        QCOMPARE(shown, "自造的章 › 小鸟");
+        QTRY_VERIFY(texts().contains("知识点：自造的章 › 树上"));
+        QCOMPARE(bank().topics().size(), topics + 2);
+        page->act("page.accept");
+        QCOMPARE(bank().topics().size(), topics + 3);
+        QVERIFY(topic("排队") && topic("树上"));
+    }
+
     void folderIntake() {
         if (isWine()) QSKIP("Wine 打不开 PDF");
         QTemporaryDir incoming;

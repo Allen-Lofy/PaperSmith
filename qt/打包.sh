@@ -48,7 +48,7 @@ if [ "$to" = win ]; then
     done
     find $app -name '*.dll' ! -name CoreAPI.dll -o -name '*.exe' | while read -r f; do x86_64-w64-mingw32-strip "$f"; done
     # 检查用的另放一份，不混进要给人的文件夹
-    rm -rf dist/win-check && cp -R $app dist/win-check && cp build-win/{edu-check,input-tests,window-tests,play-tests,media-tests,library-tests,bank-tests,files-tests,imports-tests,systemfile-tests,layout-tests,web-tests,ai-tests,reader-tests,queue-tests,helper-tests}.exe "$Q/bin/Qt6Test.dll" dist/win-check/
+    rm -rf dist/win-check && cp -R $app dist/win-check && cp build-win/{edu-check,input-tests,window-tests,play-tests,media-tests,library-tests,bank-tests,files-tests,imports-tests,systemfile-tests,layout-tests,web-tests,ai-tests,reader-tests,queue-tests,helper-tests,sorter-tests}.exe "$Q/bin/Qt6Test.dll" dist/win-check/
     echo "$(du -sk $app | cut -f1) KB"
     pack Windows $app
     exit 0

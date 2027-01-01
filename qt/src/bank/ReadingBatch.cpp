@@ -188,7 +188,7 @@ void ReadingPage::paste() {
 
 QJsonObject ReadingPage::intakeDefaults() const {
     const auto &s = queue->current();
-    return {{"subject", subject}, {"reading", QJsonObject{{"solves", s.solves}, {"redraws", s.redraws}}}};
+    return {{"subject", subject}, {"reading", QJsonObject{{"solves", s.solves}, {"redraws", s.redraws}, {"sorts", s.sorts}}}};
 }
 void ReadingPage::begin(qint64 id) {
     tried([&] {

@@ -17,7 +17,7 @@ endif()
 
 qt_add_library(bank STATIC src/Bank.cpp src/Bank.h src/Db.cpp src/Db.h src/Questions.cpp src/Topics.cpp src/Papers.cpp src/Pictures.cpp src/Layout.cpp src/Edit.cpp src/Types.cpp src/Text.cpp src/Text.h src/Schema.cpp src/Schema.h)
 target_sources(bank PRIVATE src/Files.cpp src/Files.h src/FileDisk.cpp src/FileWatch.cpp)
-target_sources(bank PRIVATE src/Imports.cpp src/Imports.h)
+target_sources(bank PRIVATE src/Imports.cpp src/Imports.h src/Sorting.cpp)
 target_include_directories(bank PUBLIC src)
 target_link_libraries(bank PUBLIC Qt6::Core PRIVATE ${SQLITE})
 file(GLOB OUTLINES RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} CONFIGURE_DEPENDS outlines/*.json)

@@ -19,6 +19,7 @@ class QScrollArea;
 class QToolButton;
 class QVBoxLayout;
 class DraftHelper;
+class TopicSorter;
 class ReadingQueue;
 class ScanView;
 
@@ -43,6 +44,7 @@ public:
     Imports *data() const { return imports.get(); }
     ReadingQueue *reading() const { return queue.get(); }
     DraftHelper *helping() const { return helper.get(); }
+    TopicSorter *sortingTopics() const { return sorter.get(); }
     ScanView *original() const { return view; }
     qint64 job() const { return current; }
     int page() const { return at; }
@@ -97,6 +99,7 @@ private:
     std::unique_ptr<Imports> imports;
     std::unique_ptr<ReadingQueue> queue;
     std::unique_ptr<DraftHelper> helper;
+    std::unique_ptr<TopicSorter> sorter;
     qint64 current = 0, on = 0;
     int at = 1;
     /// 这一页的草稿

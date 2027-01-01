@@ -101,7 +101,7 @@ private slots:
                 QCOMPARE(upgraded.similar(question("旧题", "judge")).at(0)["id"].toInteger(), 12);
                 if (version == 7) QCOMPARE(reading.job(reading.start(9, 1))["file"].toInteger(), 9);
             }
-            QCOMPARE(Bank::version(old), 10);
+            QCOMPARE(Bank::version(old), int(migrations().size()));
             sql(old + "/library.sqlite", [](auto db) {
                 Query q(db, "SELECT f.hash, p.status, d.question FROM documents f JOIN import_pages p ON p.document_id = f.id "
                             "JOIN import_drafts d ON d.document_id = f.id");
@@ -137,7 +137,7 @@ private slots:
             QCOMPARE(reading.defaults(1).value("reading")["redraws"], QJsonValue(false));
             QVERIFY(reading.helps(4).isEmpty());
         }
-        QCOMPARE(Bank::version(old), 10);
+        QCOMPARE(Bank::version(old), int(migrations().size()));
     }
 
     void abruptHelpExit() {

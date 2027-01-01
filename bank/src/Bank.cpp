@@ -75,8 +75,9 @@ Bank::Bank(const QString &folder) : root(folder) {
             Transaction step(db);
             const auto recovered = Query(db, "UPDATE reading_pages SET status = 'waiting' WHERE status = 'reading'").run();
             const auto helpers = Query(db, "UPDATE draft_help SET status = 'waiting' WHERE status = 'working'").run();
+            const auto sortings = Query(db, "UPDATE draft_topics SET status = 'waiting' WHERE status = 'working'").run();
             step.commit();
-            if (recovered || helpers) touch();
+            if (recovered || helpers || sortings) touch();
         }
     } catch (...) { sqlite3_close(db); throw; }
 }

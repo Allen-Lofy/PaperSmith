@@ -73,7 +73,12 @@ QuestionSheet::QuestionSheet(Bank &b, QJsonObject q, How h, QWidget *parent) : Q
     topic = field("知识点（用分号隔开）", new QLineEdit);
     const auto paths = topicPaths(bank, question["subject"].toString());
     QStringList mine;
-    for (const QJsonValue t : question["knowledge_points"].toArray()) mine << paths.value(t.toInteger());
+    for (const QJsonValue t : question["knowledge_points"].toArray()) {
+        if (!t.isArray()) { mine << paths.value(t.toInteger()); continue; }
+        QStringList path;
+        for (const QJsonValue n : t.toArray()) path << n.toString();
+        mine << path.join(" › ");
+    }
     topic->setText(mine.join("；"));
     topic->setCursorPosition(0);
     topic->setPlaceholderText("打几个字就能找");

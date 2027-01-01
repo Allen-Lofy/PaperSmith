@@ -44,7 +44,7 @@ set_source_files_properties(resources/judging.txt PROPERTIES QT_RESOURCE_ALIAS j
 set_source_files_properties(resources/closeup.txt PROPERTIES QT_RESOURCE_ALIAS closeup.txt)
 set_source_files_properties(resources/small.txt PROPERTIES QT_RESOURCE_ALIAS small.txt)
 set_source_files_properties(resources/reading.txt PROPERTIES QT_RESOURCE_ALIAS reading.txt)
-foreach(name solving answering agreeing redrawing comparing)
+foreach(name solving answering agreeing redrawing comparing sorting)
   set_source_files_properties(resources/${name}.txt PROPERTIES QT_RESOURCE_ALIAS ${name}.txt)
   list(APPEND HELPER_PROMPTS resources/${name}.txt)
 endforeach()
@@ -72,7 +72,7 @@ qt_add_library(ui STATIC
   src/bank/FilesPage.cpp src/bank/FilesPage.h src/bank/SystemFile.cpp src/bank/SystemFile.h src/bank/SystemFileParts.h
   src/bank/CollectSheet.cpp src/bank/CollectSheet.h src/bank/PaperPane.cpp src/bank/PaperPane.h src/bank/BankSettings.cpp src/bank/BankSettings.h src/bank/BankWindow.cpp src/bank/BankWindow.h
   src/bank/ReadingQueue.cpp src/bank/ReadingQueue.h src/bank/DocIntake.cpp src/bank/DocIntake.h
-  src/bank/DraftHelper.cpp src/bank/DraftHelper.h src/bank/DraftAnswers.cpp src/bank/DraftAnswers.h src/bank/Solving.cpp src/bank/Solving.h src/bank/QuestionSolver.cpp src/bank/QuestionSolver.h src/bank/QueueRetry.h src/bank/AiSheet.cpp src/bank/AiSheet.h src/bank/ReadingPage.cpp src/bank/ReadingPage.h src/bank/ReadingBatch.cpp src/bank/ScanView.cpp src/bank/ScanView.h)
+  src/bank/DraftHelper.cpp src/bank/DraftHelper.h src/bank/TopicSorter.cpp src/bank/TopicSorter.h src/bank/DraftAnswers.cpp src/bank/DraftAnswers.h src/bank/Solving.cpp src/bank/Solving.h src/bank/QuestionSolver.cpp src/bank/QuestionSolver.h src/bank/QueueRetry.h src/bank/AiSheet.cpp src/bank/AiSheet.h src/bank/ReadingPage.cpp src/bank/ReadingPage.h src/bank/ReadingBatch.cpp src/bank/ScanView.cpp src/bank/ScanView.h)
 target_include_directories(ui PUBLIC src src/bank src/play)
 target_link_libraries(ui PUBLIC core bank scan Qt6::Widgets Qt6::Svg Qt6::PrintSupport)
 if(APPLE)
@@ -138,7 +138,7 @@ set_target_properties(edu-check PROPERTIES BUILD_RPATH "${CORE_BUILD}/${CORE_CON
 # input-tests 是按键、输入法、鼠标，window-tests 是面板、窗口和几份文档，library-tests 是题库的窗口
 # layout-tests 是在卷子的图里分行、找图，web-tests 是联网和 PDF 转图片，都只用 scan
 # play-tests 是播放的步骤和效果，media-tests 是音视频，systemfile-tests 是靠系统看资料的样子和文字
-foreach(test Input Window Library Play Media SystemFile Layout Web Ai Reader Queue Helper)
+foreach(test Input Window Library Play Media SystemFile Layout Web Ai Reader Queue Helper Sorter)
   string(TOLOWER ${test}-tests name)
   add_executable(${name} tests/${test}Tests.cpp)
   target_link_libraries(${name} PRIVATE ui Qt6::Test)

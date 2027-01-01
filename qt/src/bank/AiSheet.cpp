@@ -77,7 +77,18 @@ AiSheet::AiSheet(QWidget *parent, const QString &file)
     redraws->setChecked(settings.redraws);
     all->addWidget(solves);
     all->addWidget(redraws);
-    all->addWidget(Parts::label("管以后放进来的卷子，每份卷子还能在“怎么认”里单独改。都要另外花钱；解析是 AI 写的，入库前要核对", "caption"));
+    sorts = new QComboBox;
+    sorts->setObjectName("sorts");
+    sorts->addItem("不归", "");
+    sorts->addItem("只归到已有的章节", "known");
+    sorts->addItem("没有合适的就新建章节", "new");
+    sorts->setCurrentIndex(qMax(0, sorts->findData(settings.sorts)));
+    sorts->setToolTip("新建的章节照课本的名字起，题目入库时才真的建，跳过的题不会留下空章节");
+    auto sortLine = Parts::row();
+    sortLine->addWidget(Parts::label("认完后自动归知识点"));
+    sortLine->addWidget(sorts, 1);
+    all->addLayout(sortLine);
+    all->addWidget(Parts::label("管以后放进来的卷子，每份卷子还能在“怎么认”里单独改。都要另外花钱，题目会发给 AI 服务，Word 也一样；AI 写的、归的，入库前要核对", "caption"));
 
     fromGeoSketch = Parts::button("用 GeoSketch 里填过的");
     all->addWidget(fromGeoSketch, 0, Qt::AlignLeft);
@@ -188,6 +199,7 @@ void AiSheet::save() {
     auto value = fields();
     value.solves = solves->isChecked();
     value.redraws = redraws->isChecked();
+    value.sorts = sorts->currentData().toString();
     if (!value.save(file)) { message->setText("AI 服务设置存不下来"); return; }
     settings = value;
     const QSignalBlocker blocker(key);
