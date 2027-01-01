@@ -24,6 +24,8 @@ off=(sql concurrent xml androiddeployqt zstd brotli system-proxies cups gssapi s
      sessionmanager vulkan freetype)
 flags=(-release -shared -optimize-size -nomake tests -nomake examples -no-icu -no-glib -no-openssl -no-dbus -no-opengl -no-freetype -no-fontconfig
        -qt-pcre -qt-harfbuzz -qt-libpng -qt-libjpeg -qt-zlib -qt-doubleconversion -no-libmd4c)
+# 程序里不留本机的路径
+export CXXFLAGS="-ffile-prefix-map=$B=qt" CFLAGS="-ffile-prefix-map=$B=qt"
 for x in "${off[@]}"; do flags+=(-no-feature-$x); done
 # 只编译，不去机器上装的 Homebrew、conda 里找库，免得又带上一堆依赖
 export PATH="$(dirname "$(command -v cmake)"):/usr/bin:/bin:/usr/sbin:/sbin"

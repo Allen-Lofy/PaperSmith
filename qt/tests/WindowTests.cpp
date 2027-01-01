@@ -10,6 +10,7 @@
 #include "Playing.h"
 #include <QDataStream>
 #include "Finder.h"
+#include "Fonts.h"
 #include "FormView.h"
 #include "MainWindow.h"
 #include "BankWindow.h"
@@ -1240,6 +1241,16 @@ private slots:
         window->run("file.print");
         const auto pdf = makePdf(*core(), "拼版", EDU_SHEET, window->sheetWindow()->pageCount(), window->sheetWindow()->pageSize());
         QVERIFY(pdf.startsWith("%PDF") && pdf.contains("1190.5"));
+    }
+
+    /// 一段字由几种字体拼出来时，后面几种字体的字不能误报；哪种字体都没有的要报出来
+    void missingGlyphs() {
+        const QString name = "PaperSmithMath", text = QStringLiteral("+\u2701\u2703\u0378");
+        EduFont font{};
+        font.name = name.utf16(); font.nameCount = int(name.size()); font.size = 12; font.squeeze = 1;
+        QString got;
+        makeHost().missing(&font, text.utf16(), int(text.size()), &got, [](void *sink, const void *bytes, int64_t count) { *static_cast<QString *>(sink) = QString(static_cast<const QChar *>(bytes), count / 2); });
+        QCOMPARE(got, QStringLiteral("\u0378"));
     }
 
     void exportCheck() {

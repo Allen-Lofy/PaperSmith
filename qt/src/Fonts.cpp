@@ -252,29 +252,24 @@ EduHost makeHost() {
         auto line = layout.createLine();
         line.setLineWidth(1e7);
         layout.endLayout();
-        QSet<qsizetype> covered;
-        const auto runs = line.glyphRuns(-1, -1, QTextLayout::RetrieveGlyphIndexes | QTextLayout::RetrieveStringIndexes);
-        for (const auto &run : runs) {
-            const auto indexes = run.glyphIndexes();
-            const auto at = run.stringIndexes();
+        // 排这一段用到的字体里只要有一种有这个字，就印得出来。不按字的位置找：一段由几种字体拼成时，Qt 6.12 给后面几种字体的位置是错的，会全记成第一个字
+        const auto asked = Fonts::shared().face(keyOf(f)).family;
+        QList<QRawFont> used;
+        for (const auto &run : line.glyphRuns()) {
             const auto raw = run.rawFont();
-            const bool isLastResort = raw.familyName().contains("LastResort", Qt::CaseInsensitive);
-            if (isLastResort) continue;
-            for (qsizetype i = 0; i < indexes.size() && i < at.size(); ++i) {
-                if (indexes[i] == 0) continue;
-                const qsizetype pos = at[i];
-                if (pos < 0 || pos >= s.size()) continue;
-                const qsizetype len = (s[pos].isHighSurrogate() && pos + 1 < s.size() && s[pos + 1].isLowSurrogate()) ? 2 : 1;
-                const uint ucs4 = (len == 2) ? QChar::surrogateToUcs4(s[pos], s[pos + 1]) : s[pos].unicode();
-                if (raw.supportsCharacter(ucs4)) covered.insert(pos);
-            }
+            if (raw.familyName().contains("LastResort", Qt::CaseInsensitive)) continue;
+            // Windows 的老点阵字体没有字表，问它什么字都说有。文档自己指定用它时才信
+            if (raw.familyName() != asked && raw.fontTable("cmap").isEmpty()) continue;
+            if (!used.contains(raw)) used << raw;
         }
         QString out;
         QSet<QString> seen;
         for (qsizetype pos = 0; pos < s.size();) {
             const qsizetype len = (s[pos].isHighSurrogate() && pos + 1 < s.size() && s[pos + 1].isLowSurrogate()) ? 2 : 1;
             const QString ch = s.mid(pos, len);
-            if (!ch.trimmed().isEmpty() && !covered.contains(pos) && !seen.contains(ch)) {
+            const uint code = len == 2 ? QChar::surrogateToUcs4(s[pos], s[pos + 1]) : s[pos].unicode();
+            const bool has = std::any_of(used.begin(), used.end(), [&](const QRawFont &x) { return x.supportsCharacter(code); });
+            if (!ch.trimmed().isEmpty() && !has && !seen.contains(ch)) {
                 seen.insert(ch);
                 out += ch;
             }
