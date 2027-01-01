@@ -258,6 +258,7 @@ struct MathType {
             switch mark {
             case 2: inner = [.accent(.dot, inner)]
             case 3: inner = [.accent(.doubleDot, inner)]
+            case 4: inner = [.accent(.tripleDot, inner)]
             case 5, 6, 18: after.append(.text(String(repeating: "′", count: mark == 5 ? 1 : mark == 6 ? 2 : 3), .math))
             case 8: inner = [.accent(.tilde, inner)]
             case 9: inner = [.accent(.hat, inner)]

@@ -1,0 +1,18 @@
+{
+  "standard": { "family": "LaTeX" },
+  "families": [
+    { "title": "LaTeX", "name": "LaTeX", "variable": "PaperSmithMath-Italic", "upright": "PaperSmithMath", "symbol": "PaperSmithMath-Symbol", "hugsComma": true,
+      "corrections": "b14 c25 d24 f90 g25 j13 k15 o12 p15 q34 r13 v11 w3 y28 z30 B25 C73 D4 E54 F134 H78 I85 J106 K68 M102 N106 O5 P140 R24 S60 T148 U105 V214 W132 X51 Y209 Z68 β36 γ53 δ36 ζ64 η27 θ14 ν58 ξ36 ο12 π25 ρ13 ς74 σ24 τ102 υ12 ψ12 ω10" }
+  ],
+  "samples": {
+    "size": "$\\int_{0}^{1}{x^{2}}+\\oint_{a}^{b}{y}+\\sum_{i=1}^{n}{x_{i}^{2}}+\\sqrt[3]{x+1}+e^{x^{2}}$　$A\\xrightarrow{x}B\\xrightarrow{f(x)}C$\n$\\begin{pmatrix}1&2\\\\3&4\\end{pmatrix}\\begin{vmatrix}a&b\\\\c&d\\end{vmatrix}+\\cases{x+y=1;x-y=2}$",
+    "shape": "$\\int_{0}^{1}{x}+\\oint_{a}^{b}{y}+\\sqrt[n]{\\frac{1}{2}}+\\vec{a}\\cdot\\vec{b}+\\cases{\\frac{1}{2}x;\\frac{1}{3}y}+\\sqrt{\\frac{1}{2}}$\n$\\interval{[}{]}{\\frac{\\frac{a}{b}}{c}}+\\paren{\\frac{\\frac{a}{b}}{c}}+\\interval{\\{}{\\}}{\\frac{c}{\\frac{a}{b}}}+\\abs{\\frac{\\frac{a}{b}}{c}}$",
+    "font": "$y=2x+b$，$\\sin2\\alpha=2\\sin\\alpha\\cos\\alpha$，$\\Delta=b^{2}-4ac$，$\\vec{a}\\cdot\\vec{AB}=0$"
+  },
+  "presets": [
+    { "title": "出厂", "look": {} },
+    { "title": "EE 原始设置", "look": { "integral": [200, 180], "sum": [130, 120], "root": [60, 65], "script": [60, 65], "limit": [60, 65], "shrinks": ["fraction", "rows", "blank"], "compactFraction": false } },
+    { "title": "小字大一点", "look": { "root": [70, 80], "script": [70, 80], "limit": [70, 80], "small": [90, 90] } },
+    { "title": "矩阵紧一点", "look": { "matrixColumn": 60, "matrixRow": 25 } }
+  ]
+}

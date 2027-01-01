@@ -12,8 +12,8 @@ public struct RecognizeRules: Codable, Sendable {
     public var answer: String, reply: String, analysis: String
     /// 单独成段、把前后题目分开的小标题
     public var boundary: String
-    /// 卷末答案：标题、“1.A 2.B”、“1-5 ABCDA”、表格里“题号”“答案”两行的第一格
-    public var answerArea: String, answerNumber: String, answerPair: String, answerRun: String, answerRow: [String]
+    /// 卷末答案：标题、单独一行的“2.6”、一行里接连几题的题号（“4．6　5．4；2”）、“1.A 2.B”、“1-5 ABCDA”、表格里“题号”“答案”两行的第一格
+    public var answerArea: String, answerNumber: String, answerMark: String, answerPair: String, answerRun: String, answerRow: [String]
     public var choice: String, blank: String
     /// 答案段里只有选项字母
     public var answerText: String
@@ -117,12 +117,12 @@ public struct QuestionScan {
     }
 
     private struct Rules {
-        let section, needs, question, labeled, sub, option, answer, reply, analysis, boundary, area, bare, pair, run, choice, blank, letters: Pattern
+        let section, needs, question, labeled, sub, option, answer, reply, analysis, boundary, area, bare, mark, pair, run, choice, blank, letters: Pattern
         let rows: [Pattern], categories: [(Pattern, QuestionClass)], titleLimit: Int
         init(_ r: RecognizeRules) {
             (section, needs, question, labeled, sub, option) = (Pattern(r.section), Pattern(r.sectionNeeds), Pattern(r.question), Pattern(r.labeledQuestion), Pattern(r.subquestion), Pattern(r.option))
             (answer, reply, analysis, boundary, area, bare) = (Pattern(r.answer), Pattern(r.reply), Pattern(r.analysis), Pattern(r.boundary), Pattern(r.answerArea), Pattern(r.answerNumber))
-            (pair, run, choice, blank, letters) = (Pattern(r.answerPair), Pattern(r.answerRun), Pattern(r.choice), Pattern(r.blank), Pattern(r.answerText))
+            (mark, pair, run, choice, blank, letters) = (Pattern(r.answerMark), Pattern(r.answerPair), Pattern(r.answerRun), Pattern(r.choice), Pattern(r.blank), Pattern(r.answerText))
             rows = r.answerRow.map(Pattern.init)
             categories = r.categories.map { (Pattern($0.pattern), $0.category) }
             titleLimit = r.titleLimit
@@ -301,6 +301,21 @@ public struct QuestionScan {
             nextID += 1
             latest = number
         }
+        func add(_ number: Int, _ content: [Inline], _ source: Int?) {
+            let rest = Plain(content)
+            defer { latest = number }
+            if rest.string.allSatisfy(\.isWhitespace) { return }
+            let letters = rest.string.filter { ("A"..."H").contains($0) }
+            if source == nil, !letters.isEmpty, rest.string.allSatisfy({ $0.isWhitespace || ".．。;；".contains($0) || ("A"..."H").contains($0) }) { return short(number, letters) }
+            found[number, default: []].append(Line(id: nextID, source: source, content: content, role: rules.isAnalysis(rest) ? .analysis : rules.isAnswer(rest) || rest.string.count <= rules.titleLimit ? .answer : .analysis))
+            nextID += 1
+        }
+        /// 一行里从头接连着的几道题
+        func marks(_ text: Plain) -> [(number: Int, range: Range<Int>)] {
+            var out: [(number: Int, range: Range<Int>)] = []
+            for m in rules.mark.all(text) { if let n = Int(m.groups[0]), places[n] != nil, out.last.map({ last in n == places.keys.filter { $0 > last.number }.min() }) ?? (m.range.lowerBound == 0) { out.append((n, m.range)) } }
+            return out
+        }
         /// “3.6”可能是小数，也可能是第 3 题答案为 6：正好接上前一题时才当题号
         func next(_ text: Plain) -> (range: Range<Int>, groups: [String])? { rules.bare.first(text).flatMap { Int($0.groups[0]) == latest + 1 && places[latest + 1] != nil ? $0 : nil } }
         for i in (start + 1)..<max(lines.count, start + 1) {
@@ -310,7 +325,7 @@ public struct QuestionScan {
                 let pairs = answers(in: table)
                 if !pairs.isEmpty { pairs.forEach { short($0.0, $0.1) }; used.insert(i); continue }
             }
-            let runs = rules.run.all(text), pairs = rules.pair.all(text)
+            let runs = rules.run.all(text), pairs = rules.pair.all(text), marks = marks(text)
             if !runs.isEmpty {
                 for run in runs {
                     guard let a = Int(run.groups[0]), let b = Int(run.groups[1]) else { return false }
@@ -321,6 +336,14 @@ public struct QuestionScan {
                 }
                 used.insert(i)
                 current = nil
+            } else if marks.count > 1, marks.count >= pairs.count {
+                for (k, mark) in marks.enumerated() {
+                    let end = k + 1 < marks.count ? marks[k + 1].range.lowerBound : text.string.count
+                    add(mark.number, lines[i].content.slice((text.lead + mark.range.upperBound)..<(text.lead + end)), nil)
+                }
+                used.insert(i)
+                // 全是字母时和下面一样，后面的段落不跟着它
+                current = marks.count > pairs.count ? marks.last?.number : nil
             } else if pairs.count > 1 {
                 for pair in pairs { if let n = Int(pair.groups[0]) { short(n, pair.groups[1]) } }
                 used.insert(i)
@@ -328,12 +351,7 @@ public struct QuestionScan {
             } else if let match = rules.question.first(text) ?? next(text), let n = Int(match.groups[0]), current == nil || n == current! + 1 || places[n] != nil && n > current! {
                 (current, latest) = (n, n)
                 used.insert(i)
-                var line = Line(id: nextID, source: i, content: lines[i].content.slice((text.lead + match.range.upperBound)..<lines[i].content.length), role: .analysis)
-                nextID += 1
-                let rest = Plain(line.content)
-                if rest.isEmpty { continue }
-                line.role = rules.isAnalysis(rest) ? .analysis : rules.isAnswer(rest) || rest.string.count <= rules.titleLimit ? .answer : .analysis
-                found[n, default: []].append(line)
+                add(n, lines[i].content.slice((text.lead + match.range.upperBound)..<lines[i].content.length), i)
             } else if rules.isSection(text) {
                 used.insert(i)
                 current = nil

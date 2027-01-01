@@ -119,6 +119,11 @@ struct WsdImport {
         document.pictures = pictures
         document.figures = result.figures
         document.styles = templates(document.paragraphs)
+        document.playback = styles.play.playback
+        document.mathLook = styles.mathLook
+        // 每一页的换页效果都一样时算整份文档的，否则写在各节里
+        let turns = result.pageStarts.map { file.pages[$0.page].turn }
+        if let first = turns.first, let turn = first, turns.allSatisfy({ $0 == turn }) { document.playback!.turn = PageTurn(wsd: turn) }
         document.edition = Edition(exam: styles.examFlags, space: styles.spaceFlags, table: styles.hidden)
         if file.version < WsdWriter.oldestVersion {
             note("文件来自较早的版本，只能打开，不能写回 .wsd")
@@ -146,8 +151,10 @@ struct WsdImport {
     private mutating func add(_ body: WsdTable, page: Int, to document: inout Document) {
         if body.columns <= 1 {
             for cell in body.cells {
-                for line in cell.box.lines {
-                    let p = paragraph(line)
+                for whole in cell.box.lines {
+                    let (line, play) = stripped(whole, PlayRule.self, PlayRule.keyword)
+                    var p = paragraph(line)
+                    p.play = play
                     lines[p.id] = (line, result.cells.count, scheme)
                     document.paragraphs.append(p)
                 }
@@ -349,10 +356,13 @@ struct WsdImport {
             (p.style.padding, p.style.paddingY) = (Double(block.padding) / unit, Double(block.paddingY) / unit)
             p.style.fill = styles.color(block.fillColor, scheme: scheme)
             p.style.rowLine = block.rowLineColor.flatMap { styles.color($0, scheme: scheme) }.map { RowLine(color: $0, dash: WsdStyles.Block.rowLineDashes[block.parts[0x800]?.first ?? 0] ?? []) }
-            if block.kind & 0xf != 0, let color = styles.color(block.lineColor, scheme: scheme) {
+            if block.kind & 3 != 0, let color = styles.color(block.lineColor, scheme: scheme) {
                 var frame = Frame()
                 (frame.color, frame.width) = (color, Double(block.lineWidth) / unit)
                 if block.kind & 0x20 != 0 { frame.radius = WsdStyles.Block.roundedRadius }
+                frame.startsInLine = block.kind & 4 != 0 ? true : nil
+                frame.endsInLine = block.kind & 8 != 0 ? true : nil
+                frame.hasShadow = block.kind & 0x10 != 0 ? true : nil
                 p.style.frame = frame
             }
         }
@@ -491,6 +501,9 @@ struct WsdImport {
         return rows.allSatisfy(\.isEmpty) ? [.slot] : Array(rows.joined(separator: [.softBreak]))
     }
 
+    /// 注释对象的标志里，表示尾注的一位。EE 没有用到，自己定的
+    static let endNote: UInt16 = 1
+
     private mutating func rows(_ box: WsdBox, style: ParagraphStyle) -> [[Inline]] {
         box.lines.map { line in
             let row = content(line.atoms, style: style)
@@ -509,6 +522,13 @@ struct WsdImport {
             let key = keep(o)
             result.figures[key] = figure(canvas, name: key, isAnchored: o.kind == WsdKind.canvas)
             return .figure(key)
+        case WsdKind.bookmark:
+            guard let name = styles.strings[o.value] else { break }
+            return .bookmark(name)
+        case WsdKind.note:
+            guard let box = o.boxes.first else { break }
+            // 注文每段的样子按注释的样式走，段里个别改过的字照样留着
+            return .note(Note(isEnd: o.flags & Self.endNote != 0, rows: box.lines.map { content($0.atoms, style: paragraph($0).style) }))
         default: break
         }
         if o.kind == WsdKind.autoText, isBackdrop, let token = Self.autoTokens[o.flags] { return .text(token, .normal) }
@@ -601,15 +621,15 @@ struct WsdImport {
 
     // MARK: 表格
 
-    /// 取下本软件记公式的小标记
-    private func stripped(_ line: WsdLine) -> (line: WsdLine, formula: Table.Formula?) {
-        var line = line, formula: Table.Formula?
+    /// 取下本软件记公式、动画的小标记
+    private func stripped<T: Decodable>(_ line: WsdLine, _ type: T.Type, _ keyword: String) -> (line: WsdLine, mark: T?) {
+        var line = line, found: T?
         line.atoms.removeAll { atom in
-            guard case .object(let o) = atom, let shapes = o.canvas?.shapes, shapes.count == 1, let own = Self.mark(Table.Formula.self, Table.Formula.keyword, in: shapes[0], styles) else { return false }
-            formula = own
+            guard case .object(let o) = atom, let shapes = o.canvas?.shapes, shapes.count == 1, let own = Self.mark(type, keyword, in: shapes[0], styles) else { return false }
+            found = own
             return true
         }
-        return (line, formula)
+        return (line, found)
     }
 
     mutating func table(_ t: WsdTable, origin: String?) -> Table {
@@ -617,9 +637,9 @@ struct WsdImport {
         var table = Table(widths: t.widths.map { $0 / unit }, heights: t.heights.map { $0 / unit }, cells: t.cells.map { cell in
             var new = Table.Cell(column: cell.column, row: cell.row, columnEnd: cell.columnEnd, rowEnd: cell.rowEnd, paragraphs: [])
             for line in cell.box.lines {
-                let own = stripped(line)
+                let own = stripped(line, Table.Formula.self, Table.Formula.keyword)
                 new.paragraphs.append(paragraph(own.line))
-                if let formula = own.formula { (new.formula, self.lines[new.paragraphs.last!.id]) = (formula, nil) }
+                if let formula = own.mark { (new.formula, self.lines[new.paragraphs.last!.id]) = (formula, nil) }
             }
             let look = styles.cells[cell.style] ?? .init()
             let used = look.lines[5] != nil ? 6 : look.lines[4] != nil ? 5 : 4
@@ -659,6 +679,8 @@ struct WsdImport {
         }
         // 页眉页脚、起始页码是每一页自己的
         if page.header.mode != .inherits || page.footer.mode != .inherits || page.startNumber > 0 || page.type != 0 { name += "-\(result.sections)"; result.sections += 1 }
+        let turn = file.pages.contains { $0.turn != page.turn } ? page.turn.map { PageTurn(wsd: $0) } : nil
+        if let turn { name += "-turn-\(turn.wsd.prefix(4).map(String.init).joined(separator: "."))" }
         guard document.sections[name] == nil else { return name }
         func names(_ canvases: [WsdCanvas], _ part: String) -> [String] {
             isBackdrop = true
@@ -667,8 +689,16 @@ struct WsdImport {
                 // 本软件画的密封线取下来，仍当作页面设置
                 var rest = canvas
                 rest.shapes.removeAll { shape in
-                    guard let seal = Self.seal(in: shape, styles) else { return false }
-                    document.page.seal = seal
+                    if let seal = Self.stamp(PageSeal.self, in: shape, styles) { document.page.seal = seal; return true }
+                    guard var backdrop = Self.stamp(PageBackdrop.self, in: shape, styles) else { return false }
+                    if backdrop.photo != nil {
+                        // 图片在这个组里，除了小标记就是它
+                        var one = canvas
+                        one.shapes = [shape]
+                        let photo = figure(one, name: PageBackdrop.name, isAnchored: false).pictures?.max { $0.frame[2] < $1.frame[2] }
+                        if let photo { backdrop.photo!.name = photo.name } else { backdrop.photo = nil }
+                    }
+                    document.page.backdrop = backdrop
                     return true
                 }
                 return (n, rest)
@@ -713,13 +743,14 @@ struct WsdImport {
         if let number = format.pageNumber ?? master.pageNumber { section.number = pageNumber(number) }
         if page.startNumber > 0 { section.startNumber = Int(page.startNumber) }
         section.startsOn = page.type == 1 ? .odd : page.type == 2 ? .even : nil
+        section.turn = turn
         if isFirst, section == PageSection() { return nil }
         document.sections[name] = section
         return name
     }
 
-    /// 这个图形是不是本软件画的密封线，小标记夹在组里。
-    static func seal(in shape: WsdShape, _ styles: WsdStyles) -> PageSeal? { mark(PageSeal.self, PageSeal.keyword, in: shape, styles) }
+    /// 这个图形是不是本软件画的密封线、页面背景，小标记夹在组里。
+    static func stamp<T: PageStamp>(_ type: T.Type, in shape: WsdShape, _ styles: WsdStyles) -> T? { mark(type, T.keyword, in: shape, styles) }
 
     /// 图形里藏着的小标记
     private static func mark<T: Decodable>(_ type: T.Type, _ keyword: String, in shape: WsdShape, _ styles: WsdStyles) -> T? {

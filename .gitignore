@@ -8,9 +8,14 @@
 !/.github/
 !/core/
 !/qt/
+!/bank/
 !/docs/
 /docs/*
 !/docs/图标/
+# 软件里的说明页
+!/docs/组卷教程.md
+!/docs/从EE过来.md
+!/docs/AI密钥.md
 # 规则和默认值，到重构阶段 4 搬进 qt/resources
 !/mac-swift/
 /mac-swift/*

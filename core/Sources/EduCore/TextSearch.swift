@@ -126,6 +126,7 @@ public struct TextSearch: Hashable, Codable, Sendable {
             case .option, .table: true
             case .figure(let name): document.figures[name]?.offset != nil
             case .foreign(_, let title): title.isEmpty
+            case .note, .bookmark: true
             default: false
             }
         }

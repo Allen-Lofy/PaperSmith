@@ -2,3 +2,4 @@ GeoSketch 提交 ee16981（2026-12-28，v0.5.4 之后）的 Sources/GeoKernel，
 v0.5.4 本身还没有空心点、图片旋转，绘图转换编不过；出了新发布版就换成发布版。
 
 升级：在 GeoSketch 目录运行 git archive 版本 Sources/GeoKernel，整个换掉这里的 Sources/GeoKernel，改上面的版本，再跑 core/Sketch 的测试。
+有 13 个文件不编（名单在 core/Package.swift）；二维构造脚本及诊断已编入，三维脚本 SpaceScript.parseSpace 与 SolidBuilder.isConvex 在 Sources/Stubs/ScriptStubs.swift 里放了替身，升级后对一下。

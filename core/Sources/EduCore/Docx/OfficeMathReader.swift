@@ -124,7 +124,7 @@ struct OfficeMathReader {
         case "m:acc":
             let body = part(node, "m:e")
             let kinds: [String: Inline.Accent] = ["\u{20D7}": .arrow, "\u{20D1}": .arrow, "→": .arrow, "\u{20D6}": .leftArrow, "\u{20D0}": .leftArrow, "\u{20E1}": .doubleArrow, "\u{0302}": .hat, "^": .hat, "\u{0303}": .tilde, "~": .tilde,
-                                                    "\u{0307}": .dot, "\u{0308}": .doubleDot, "\u{0305}": .bar, "\u{0304}": .bar, "¯": .bar, "\u{033F}": .doubleBar, "⏜": .arc, "⌢": .arc, "\u{0311}": .arc]
+                                                    "\u{0307}": .dot, "\u{0308}": .doubleDot, "\u{20DB}": .tripleDot, "\u{0301}": .acute, "\u{0300}": .grave, "\u{0306}": .breve, "\u{030C}": .check, "\u{030A}": .ring, "\u{0305}": .bar, "\u{0304}": .bar, "¯": .bar, "\u{033F}": .doubleBar, "⏜": .arc, "⌢": .arc, "\u{0311}": .arc]
             let mark = property("m:chr")?.value ?? "\u{0302}"
             if let kind = kinds[mark] { out.add([.accent(kind, body)]) } else { problems.insert("字母上的少见符号"); out.add(body) }
         case "m:bar":

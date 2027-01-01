@@ -44,7 +44,7 @@ extension Document {
         // 写出和读回校验共用同一份具体缩进，不改变编辑器里的自动对齐选项。
         document.resolveNumberIndents(numberWidth)
         var stamped = document
-        stamped.stampFormulas()
+        stamped.stamp()
         var work = WsdExport(document: stamped, source: source)
         let data = try work.run()
         guard let again = try? Document.wsd(data, name: name, map: source.map) else { throw WsdWriteError.unwritable(["写出的文件读不回来"]) }
@@ -106,7 +106,7 @@ extension Document {
     }
 
     private func isUnchanged(from source: WsdSource) -> Bool {
-        paragraphs == source.paragraphs && page == source.page && edition == source.edition && sections == source.sections && (styles == source.styles || !source.keepsStyles) && source.figures.allSatisfy { figures[$0.key] == $0.value }
+        paragraphs == source.paragraphs && page == source.page && edition == source.edition && playback == source.playback && mathLook == source.mathLook && sections == source.sections && (styles == source.styles || !source.keepsStyles) && source.figures.allSatisfy { figures[$0.key] == $0.value }
     }
 }
 
@@ -122,9 +122,11 @@ struct WsdExport {
     private var place = ""
 
     private var newNames: [UInt16] = [], newFonts: [UInt16] = [], newIndents: [UInt16] = [], newTabs: [UInt16] = [], newBlocks: [UInt16] = [], newBullets: [UInt16] = [], newEdges: [UInt16] = [], newStyles: [UInt16] = []
-    var newCells: [UInt16] = [], newImages: [UInt16] = []
+    var newCells: [UInt16] = [], newImages: [UInt16] = [], newStrings: [UInt16] = []
     /// 记着 GeoSketch 数据的小图
     var stamps: [String: Data] = [:]
+    /// 新用上首页背景的页面记录
+    var firstPages: Set<Int> = []
     /// 正文或单元格的宽度，磅。比它宽的表和图按比例缩小
     var room: Double
     private struct FontKey: Hashable { var look: WsdLook, base: UInt16, kind: Int }
@@ -170,6 +172,7 @@ struct WsdExport {
         if fixed.map(\.id) != source.paragraphs.filter({ source.fixed[$0.id] != nil }).map(\.id) { issue("整页图形或整页表格被删除、移动过") }
 
         let plans = sectionPlans()
+        let backing = backingPatches(plans)
         if let plans {
             patches += sectionPatches(plans, flow)
         } else if source.cells.isEmpty {
@@ -186,10 +189,10 @@ struct WsdExport {
             }
         }
         place = ""
-        patches += pagePatches(columns: plans == nil)
+        patches += pagePatches(columns: plans == nil) + backing + (plans == nil ? turnPatches() : [])
         patches += editionPatches()
         if plans != nil { patches = masterPatches(after: patches) }
-        patches += templatePatches()
+        patches += templatePatches() + playPatches() + mathPatches()
         guard issues.isEmpty else { throw WsdWriteError.unwritable(issues) }
         patches += try stylePatches()
 
@@ -253,11 +256,11 @@ struct WsdExport {
         guard let id = source.master, let master = source.file.styles.masters[id] else { issue("页面设置"); return [] }
         var rest = new
         (rest.width, rest.height, rest.left, rest.top, rest.right, rest.bottom, rest.columns, rest.columnGap) = (old.width, old.height, old.left, old.top, old.right, old.bottom, old.columns, old.columnGap)
-        (rest.gutter, rest.seal) = (old.gutter, old.seal)
+        (rest.gutter, rest.seal, rest.backdrop) = (old.gutter, old.seal, old.backdrop)
         if rest != old { issue("文字页眉页脚") }
         let columns = !hasColumns || (old.columns, old.columnGap) == (new.columns, new.columnGap) ? [] : columnPatches(old, new)
         // 用同样纸张和边距的母版一起改
-        return columns + sealPatches(master, moved: from != to || old.gutter != new.gutter) + source.file.styles.masters.filter { $0.value.numbers.prefix(6) == master.numbers.prefix(6) }.flatMap { key, own -> [Patch] in
+        return columns + source.file.styles.masters.filter { $0.value.numbers.prefix(6) == master.numbers.prefix(6) }.flatMap { key, own -> [Patch] in
             guard let at = source.file.styles.masterOffsets[key] else { return [] }
             let numbers = own.numbers
             var w = WsdWriter(version: source.file.version)
@@ -290,39 +293,83 @@ struct WsdExport {
         return out
     }
 
-    /// 密封线是母版背景里的一个组。只在第一页时放进首页背景，首页背景会代替平常的，所以先抄一份平常的。
-    private mutating func sealPatches(_ master: WsdStyles.Master, moved: Bool) -> [Patch] {
-        let seal = document.page.seal, page = source.file.pages.first { $0.body != nil }
-        guard seal != source.page.seal || seal != nil && moved else { return [] }
-        guard master.gutterAt != nil, let page, !master.background.isEmpty else { issue("密封线"); return [] }
-        var added: Canvas?
-        if let seal {
-            var figure = seal.figure(on: document.page), canvas = Canvas(version: source.file.version, scale: WsdStyles.unitsPerPoint)
-            guard let png = WsdLink.png(seal, PageSeal.keyword) else { return [] }
-            stamps[PageSeal.name] = png
-            figure.pictures = [.init(name: PageSeal.name, frame: [-6, 0, 0.3, 0.3], group: 1)]
-            write(figure, into: &canvas)
-            added = canvas
+    /// 母版的背景：用设置生成的密封线、页面背景各是一个组，读进来时取下，存盘时重画；别的图形是一张张画布，可以去掉或加上。
+    /// 首页和其余各页不一样时用首页背景，它会代替平常的，所以先抄一份平常的。页面上“首页不同”的标志记在 firstPages，和页面记录的别的标志一起写。
+    private mutating func backingPatches(_ plans: [SectionPlan]?) -> [Patch] {
+        let new = document.page, old = source.page, page = source.file.pages.first { $0.body != nil }
+        let masters = source.file.styles.masters, formats = source.file.styles.formats
+        func edges(_ p: PageSetup) -> [Double] { [p.width, p.height, p.textLeft, p.top, p.right, p.bottom, p.gutter] }
+        let isStamped = (new.seal, new.backdrop) != (old.seal, old.backdrop) || edges(new) != edges(old) && (new.seal != nil || new.backdrop != nil)
+        // 用同一个母版的几节，背景要改成一样的
+        var edits: [UInt16: SectionPlan] = [:]
+        for plan in plans ?? [] where [plan.new.every, plan.new.first ?? [], plan.new.even ?? []] != [plan.old.every, plan.old.first ?? [], plan.old.even ?? []] {
+            guard !(plan.isNew && plan.new.every == plan.old.every && plan.new.first == nil), let id = formats[source.file.pages[plan.page].format]?.master else { continue }
+            edits[id] = edits[id] ?? plan
         }
-        /// 换掉一串画布里的密封线，adds 为真时加上新的
-        func change(_ list: [WsdCanvas], adds: Bool) -> [Patch] {
-            list.enumerated().flatMap { n, canvas -> [Patch] in
-                let old = canvas.shapes.filter { WsdImport.seal(in: $0, source.file.styles) != nil }, new = adds && n == 0 ? added : nil
-                guard !old.isEmpty || new != nil else { return [] }
-                var count = WsdWriter(version: source.file.version)
-                count.i32(canvas.shapes.count - old.count + (new?.count ?? 0))
-                let at = canvas.shapesRange
-                return [Patch(range: at.lowerBound..<at.lowerBound + 4, bytes: count.bytes)] + old.map { Patch(range: $0.range, bytes: []) } + (new.map { [Patch(range: at.upperBound..<at.upperBound, bytes: $0.shapes.bytes)] } ?? [])
+        for plan in plans ?? [] {
+            guard let id = formats[source.file.pages[plan.page].format]?.master, let edit = edits[id] else { continue }
+            func shown(_ list: [String]?) -> [Figure?] { (list ?? []).map { document.figures[$0] } }
+            if shown(plan.new.every) != shown(edit.new.every) { issue("用同一个母版的几节，背景要一样") }
+        }
+        guard isStamped || !edits.isEmpty else { return [] }
+        guard let page, let main = formats[page.format]?.master, let master = masters[main], master.gutterAt != nil, !master.background.isEmpty else { issue("改过的页面背景"); return [] }
+
+        /// 每个母版按自己的页边距画一份
+        func made(_ stamp: (some PageStamp)?, _ id: UInt16) -> Canvas? {
+            guard let stamp, let own = masters[id], let png = WsdLink.png(stamp, type(of: stamp).keyword) else { return nil }
+            let isMain = own.numbers.prefix(6) == master.numbers.prefix(6), n = own.numbers.map { Double($0) / 400 }
+            let edges = isMain ? [new.textLeft, new.top, new.right, new.bottom] : [n[2] + Double(own.gutter) / 400, n[3], n[4], n[5]]
+            var figure = stamp.figure(on: new, margins: edges), canvas = Canvas(version: source.file.version, scale: WsdStyles.unitsPerPoint)
+            stamps[type(of: stamp).name] = png
+            figure.pictures = (figure.pictures ?? []) + [.init(name: type(of: stamp).name, frame: [-6, 0, 0.3, 0.3], group: 1)]
+            write(figure, into: &canvas)
+            return canvas
+        }
+        /// part 是这一串画布在图形名字里叫什么。names 是改后剩下和新加的图形，nil 为没改
+        func change(_ list: [WsdCanvas], _ part: String, _ names: [String]?, under: Canvas?, over: Canvas?) -> [Patch] {
+            // 名字以“-每页0”这样结尾的是原来的第 0 张画布
+            let kept = names.map { names in list.indices.filter { n in names.contains { $0.hasSuffix("-\(part)\(n)") } } }
+            var top = Canvas(version: source.file.version, scale: WsdStyles.unitsPerPoint)
+            for name in names ?? [] where !list.indices.contains(where: { name.hasSuffix("-\(part)\($0)") }) && !name.contains("-版面") {
+                if let figure = document.figures[name] { write(figure, into: &top) }
+            }
+            return list.enumerated().flatMap { n, canvas -> [Patch] in
+                let isKept = kept?.contains(n) ?? true
+                let old = canvas.shapes.filter { !isKept || WsdImport.stamp(PageSeal.self, in: $0, source.file.styles) != nil || WsdImport.stamp(PageBackdrop.self, in: $0, source.file.styles) != nil }
+                let (first, last) = n == 0 ? (under, [top, over].compactMap { $0 }) : (nil, [])
+                let count = (first?.count ?? 0) + last.reduce(0) { $0 + $1.count }
+                guard !old.isEmpty || count > 0 else { return [] }
+                var w = WsdWriter(version: source.file.version)
+                w.i32(canvas.shapes.count - old.count + count)
+                let at = canvas.shapesRange, start = at.lowerBound + 4
+                return [Patch(range: at.lowerBound..<start, bytes: w.bytes)] + (first.map { [Patch(range: start..<start, bytes: $0.shapes.bytes)] } ?? [])
+                    + old.map { Patch(range: $0.range, bytes: []) } + [Patch(range: at.upperBound..<at.upperBound, bytes: last.flatMap(\.shapes.bytes))]
             }
         }
-        let every = seal?.everyPage == true, onlyFirst = seal != nil && !every
-        var out = change(master.background, adds: every)
-        if page.hasFirst, let first = master.first { return out + change(first, adds: seal != nil) + (master.even.map { change($0, adds: every) } ?? []) }
-        if let even = master.even { out += change(even, adds: every) }
-        guard onlyFirst else { return out }
-        let own = apply(change(master.background, adds: true), to: source.bytes, in: master.backgroundRange), at = master.partsRange
-        out.append(Patch(range: at, bytes: [source.bytes[at.lowerBound] | 1] + own))
-        out.append(Patch(range: page.bitsAt..<page.bitsAt + 1, bytes: [source.bytes[page.bitsAt] | 8]))
+        let backdrop = new.backdrop?.isEmpty == false ? new.backdrop : nil, seal = new.seal
+        var out: [Patch] = []
+        for id in isStamped ? Set(source.file.pages.compactMap { formats[$0.format]?.master }).union([main]).union(edits.keys).sorted() : edits.keys.sorted() {
+            guard let own = masters[id], !own.background.isEmpty else { issue("改过的页面背景"); continue }
+            let edit = edits[id], home = edit.map { source.file.pages[$0.page] } ?? page
+            if let edit, edit.old.every.contains(where: { $0.contains("-版面") && !edit.new.every.contains($0) }) { issue("版面自带的背景不能去掉") }
+            let under = made(backdrop, id), over = made(seal, id), restOver = seal?.onRest == true ? over : nil
+            out += change(own.background, "每页", edit?.new.every, under: under, over: restOver)
+            if let even = own.even { out += change(even, "偶数页", edit?.new.even, under: under, over: restOver) }
+            // 第一页和其余各页一样
+            let isSame = id != main || backdrop?.hidesFirst != true && restOver?.count == over?.count
+            let (firstUnder, firstOver) = isSame ? (under, restOver) : (backdrop?.onFirst == true ? under : nil, over)
+            if let first = own.first, home.hasFirst { out += change(first, "首页", edit?.new.first, under: firstUnder, over: firstOver); continue }
+            let names = edit.flatMap { $0.new.first }
+            guard !isSame || names != nil else { continue }
+            let copy = apply(change(own.background, "每页", names ?? edit?.new.every, under: firstUnder, over: firstOver), to: source.bytes, in: own.backgroundRange), at = own.partsRange
+            // 原来有一份没在用的首页背景时换掉它，偶数页的留着
+            let rest = own.even == nil ? at.upperBound..<at.upperBound : (own.even!.first!.shapesRange.lowerBound..<at.upperBound)
+            if own.even != nil, own.first == nil { out.append(Patch(range: at.lowerBound..<at.lowerBound + 1, bytes: [source.bytes[at.lowerBound] | 1] + copy)) }
+            else if own.even == nil { out.append(Patch(range: at.lowerBound..<rest.lowerBound, bytes: [source.bytes[at.lowerBound] | 1] + copy)) }
+            else { issue("首页和偶数页背景都不同的页面，改首页背景"); continue }
+            let mine = source.file.pages.indices.filter { source.file.pages[$0].bitsAt == home.bitsAt }
+            firstPages.formUnion(mine)
+        }
         return out
     }
 
@@ -358,6 +405,44 @@ struct WsdExport {
         w.i32((whole - gap * (columns - 1)) / columns)
         w.i32(gap)
         return w.bytes
+    }
+
+    // MARK: 播放
+
+    /// 一页的换页效果，没改过的照原来的字节
+    func turnBytes(_ page: WsdPage, _ section: PageSection?) -> [UInt8]? {
+        let new = section?.turn ?? document.playback?.turn
+        if let old = page.turn, new?.wsd == PageTurn(wsd: old).wsd { return old }
+        return new.flatMap { $0.effect.isEmpty && $0.wait == nil ? nil : $0.wsd }
+    }
+
+    /// 页面记录开头的标志和换页效果。分节有改动时由页面记录一起写，不走这里
+    private func turnPatches() -> [Patch] {
+        var out: [Patch] = []
+        let turns = Dictionary(source.pageStarts.map { start in (start.page, turnBytes(source.file.pages[start.page], document.paragraphs.first { $0.id == start.id }?.section.flatMap { document.sections[$0] })) }) { a, _ in a }
+        for n in firstPages.union(turns.keys).sorted() {
+            let page = source.file.pages[n], at = page.bitsAt, turn = turns[n] ?? page.turn
+            let bits = source.bytes[at] & ~4 | (firstPages.contains(n) ? 8 : 0) | (turn == nil ? 0 : 4)
+            if bits != source.bytes[at] { out.append(Patch(range: at..<at + 1, bytes: [bits])) }
+            if turn != page.turn { out.append(Patch(range: at + 4..<page.formatAt, bytes: turn ?? [])) }
+        }
+        return out
+    }
+
+    /// 公式的大小和样子。各类字符另外指定的字体记在每一段文字上，这里只有本软件认识
+    private mutating func mathPatches() -> [Patch] {
+        let new = document.mathLook, old = source.mathLook
+        guard new.flags != old.flags || new.scales != old.scales else { return [] }
+        guard let at = source.file.styles.mathLookAt else { issue("公式的大小和样子"); return [] }
+        let range = at..<at + MathLook.wsdLength
+        return [Patch(range: range, bytes: new.wsd(over: Array(source.bytes[range]), was: old))]
+    }
+
+    private func playPatches() -> [Patch] {
+        let styles = source.file.styles
+        guard document.playback != source.playback, let at = styles.flagsAt, let bytes = styles.play.bytes(document.playback ?? Playback(), version: source.file.version) else { return [] }
+        // 原来没有列表时两处标志都打开
+        return [Patch(range: styles.playAt, bytes: bytes)] + (styles.play.flags != nil ? [] : [at + 3, at + 7].map { Patch(range: $0..<$0 + 1, bytes: [source.bytes[$0] | 0x40]) })
     }
 
     // MARK: 样式表
@@ -478,6 +563,25 @@ struct WsdExport {
         } else if !newEdges.isEmpty {
             guard styles.flagsAt != nil, let before = slots["边框"] ?? slots["配色"] else { throw WsdWriteError.unwritable(["原文件的版本较早，放不进标题装饰"]) }
             insert(0x8000, at: before.end, newEdges) { w, id in w.edge(styles.edges[id]!) }
+        }
+        if !newStrings.isEmpty {
+            // 书签的名字表：个数、最大编号，每条是长度、编号、文字
+            var w = WsdWriter(version: version)
+            for id in newStrings { let name = styles.strings[id]!; w.i32(name.utf16.count); w.u16(id); w.characters(name) }
+            var head = WsdWriter(version: version)
+            head.i32(styles.strings.count)
+            head.i32(Int(styles.strings.keys.max()!))
+            if let own = source.file.styles.stringsAt, own.count >= 8 {
+                out.append(Patch(range: own.lowerBound..<own.lowerBound + 8, bytes: head.bytes))
+                out.append(Patch(range: own.upperBound..<own.upperBound, bytes: w.bytes))
+            } else if let own = source.file.styles.stringsAt {
+                out.append(Patch(range: own, bytes: head.bytes + w.bytes))
+            } else {
+                // 没有书签的文件连表都没有，补在字体表前面
+                guard styles.flagsAt != nil, let slot = slots["字体"] else { throw WsdWriteError.unwritable(["原文件的版本较早，放不进书签"]) }
+                added |= 2
+                out.append(Patch(range: slot.count..<slot.count, bytes: head.bytes + w.bytes))
+            }
         }
         // 标志前后写了两遍
         if added != 0, let at = styles.flagsAt { for i in [at, at + 4] { out.append(Patch(range: i..<i + 2, bytes: words(word(i) | added))) } }
@@ -716,7 +820,8 @@ struct WsdExport {
                 if want.fill != have.fill { b.fillColor = want.fill.map { WsdStyles.value($0) } ?? 0 }
                 if want.frame != have.frame {
                     let round: UInt8 = (want.frame?.radius ?? 0) > 0 ? 0x20 : 0
-                    b.parts[0x10] = [b.kind & 0xd0 | round | (want.frame == nil ? 0 : 1)]
+                    let look = want.frame.map { 1 | ($0.startsInLine == true ? 4 : 0) | ($0.endsInLine == true ? 8 : 0) | ($0.hasShadow == true ? 0x10 : 0) } ?? 0
+                    b.parts[0x10] = [b.kind & 0xc0 | round | UInt8(look)]
                     if let frame = want.frame { (b.lineColor, b.lineWidth) = (WsdStyles.value(frame.color), UInt16((frame.width * unit).rounded())) }
                 }
                 if want.rowLine != have.rowLine {
@@ -767,7 +872,7 @@ struct WsdExport {
             b.mark = 0x7f
             b.suffix = ""
         case .bullet:
-            let units = Array(format.prefix.utf16)
+            let units = Array((format.prefix.isEmpty ? NumberFormat.bullet : format.prefix).utf16)
             if units.count != 1 || units[0] <= 0x20 { issue("项目符号“\(format.prefix)”") }
             // 原来就是这个符号时保留原字符码，它可能是符号字体里的专用字符
             let known = old.flatMap { o in o.mark > 0x20 && source.map.character(o.mark, font: styles.fontName(styles.fonts[o.font]?.family ?? 0)) == format.prefix ? o.mark : nil }
@@ -872,7 +977,26 @@ struct WsdExport {
                 if let o = object(inline, style, old: known.map { ($0.0, old!.style, $0.1) }, near: near) { out.append(lettered(.object(o), style, was: nil, near: near)) }
             }
         }
+        if style.endTab != old?.style.endTab || style.endTab != nil && !match.allSatisfy({ $0?.isExact == true }) { markEndTab(&out, style.endTab, near: lineFont) }
         return out
+    }
+
+    /// 跳到行末的制表符，记在它自己的字体上：0xC000 加线的种类。只有最后一个跳到行末（在 EE 里看过它自己插的目录）
+    private mutating func markEndTab(_ atoms: inout [WsdAtom], _ leader: TabStop.Leader?, near: UInt16) {
+        let tabs = atoms.indices.filter { if case .char(9, _) = atoms[$0] { true } else { false } }
+        for i in tabs {
+            guard case .char(let c, let id) = atoms[i] else { continue }
+            let wanted = i == tabs.last ? leader.flatMap { TabStop.Leader.allCases.firstIndex(of: $0) }.map { 0xc000 | UInt16($0) } : nil
+            // 2.0.6 及以前没有字体，编号的位置直接写种类
+            if source.file.version < 0x2000634 { atoms[i] = .char(c, font: wanted ?? (id >= 0x8000 ? near : id)); continue }
+            var f = styles.fonts[id] ?? .init()
+            let mode = f.parts.word(0x40) ?? 0, isEnd = mode & 0x8000 != 0
+            guard isEnd != (wanted != nil) || isEnd && mode & 0xff != wanted! & 0xff else { continue }
+            f.parts.set(0x40, word: wanted)
+            let effect = f.parts.long(2) ?? 0
+            f.parts.set(2, long: wanted == nil ? effect & ~0x400000 : effect | 0x400000)
+            atoms[i] = .char(c, font: Self.id(f, &reader.file.styles.fonts, &newFonts))
+        }
     }
 
     /// 选项字母和选择括号跟段落的外观，它们在对象里另有字体编号。was 是原来的段落样式，外观没变就不动。
@@ -941,6 +1065,18 @@ struct WsdExport {
             }
             guard let o = source.objects[key] else { issue("从别的文档带来的“\(title)”"); return nil }
             return o
+        case .bookmark(let name):
+            let id = Self.id(name, &reader.file.styles.strings, &newStrings)
+            return WsdObject(kind: WsdKind.bookmark, marker: 8, value: id, tail: [UInt8(id & 0xff), UInt8(id >> 8)])
+        case .note(let note):
+            if let old, old.inline == inline { return old.object }
+            let look = document.noteStyle, rows = note.rows.map { Paragraph(kind: .body, content: $0, style: look) }
+            var w = WsdWriter(version: source.file.version)
+            w.u16(0)
+            w.raw(paragraphs(rows.enumerated().map { ($0.offset, $0.element) }))
+            w.u16(0)
+            if w.version >= 0x2000331 { w.u8(0) }
+            return WsdObject(kind: WsdKind.note, marker: 8, font: base(.normal, near: near), flags: note.isEnd ? WsdImport.endNote : 0, tail: w.bytes)
         default: break
         }
 
@@ -1217,7 +1353,15 @@ struct WsdExport {
         if zip([p.width, p.height, p.left, p.top, p.right, p.bottom], [q.width, q.height, q.left, q.top, q.right, q.bottom]).contains(where: { abs($0 - $1) > 0.01 }) { out.append("页面设置") }
         if abs(p.gutter - q.gutter) > 0.01 { out.append("装订线") }
         if p.seal != q.seal { out.append("密封线") }
+        func unnamed(_ b: PageBackdrop?) -> PageBackdrop? { var b = b?.isEmpty == false ? b : nil; b?.photo?.name = ""; return b }
+        if unnamed(p.backdrop) != unnamed(q.backdrop) { out.append("页面背景") }
         if a.edition != b.edition { out.append("答案的显示和隐藏") }
+        if left.map(\.play) != right.map(\.play) { out.append("本段动画") }
+        // 一条动画都没有时不写列表，也就不用比
+        let play = WsdPlay.summary(a.playback ?? Playback())
+        if a.playback != b.playback, play.count > 1, play != WsdPlay.summary(b.playback ?? Playback()) { out.append("默认动画") }
+        if a.mathLook.flags != b.mathLook.flags || a.mathLook.scales != b.mathLook.scales { out.append("公式的大小和样子") }
+        if a.mathLook.faces != b.mathLook.faces { out.append("各类公式字符的字体") }
         if max(p.columns, 1) != max(q.columns, 1) || p.columns > 1 && abs(p.columnGap - q.columnGap) > 0.06 { out.append("分栏") }
         return out
     }
@@ -1236,7 +1380,7 @@ struct WsdExport {
         if s.align != t.align || !close(s.leftIndent, t.leftIndent) || !close(s.rightIndent, t.rightIndent) || !close(s.firstLineIndent, t.firstLineIndent) || s.hangsNumber != t.hangsNumber { report("对齐或缩进") }
         if !close(s.pitch, t.pitch) || s.isCompact != t.isCompact || !close(s.minimumHeight, t.minimumHeight) || abs(s.before - t.before) > 0.3 || abs(s.after - t.after) > 0.3 { report("行距或段距") }
         if a.item != b.item || numbers.0[a.id] != numbers.1[b.id] || a.item != .none && s.numberColor ?? s.color != t.numberColor ?? t.color { report("编号") }
-        if s.fill != t.fill || s.rowLine != t.rowLine || s.frame?.color != t.frame?.color || !close(s.frame?.width ?? 0, t.frame?.width ?? 0) || s.frame?.dashed ?? false || !close(s.frame?.radius ?? 0, t.frame?.radius ?? 0) || (s.fill != nil || s.frame != nil) && (!close(s.padding, t.padding) || !close(s.paddingY ?? s.padding, t.paddingY ?? t.padding)) { report("底色或边框") }
+        if s.fill != t.fill || s.rowLine != t.rowLine || s.frame?.color != t.frame?.color || !close(s.frame?.width ?? 0, t.frame?.width ?? 0) || s.frame?.dashed ?? false || s.frame?.startsInLine != t.frame?.startsInLine || s.frame?.endsInLine != t.frame?.endsInLine || s.frame?.hasShadow != t.frame?.hasShadow || !close(s.frame?.radius ?? 0, t.frame?.radius ?? 0) || (s.fill != nil || s.frame != nil) && (!close(s.padding, t.padding) || !close(s.paddingY ?? s.padding, t.paddingY ?? t.padding)) { report("底色或边框") }
         if a.optionColumns != b.optionColumns || s.optionGap != t.optionGap { report("选项列数或间距") }
         if s.tabs.count != t.tabs.count || zip(s.tabs, t.tabs).contains(where: { $0.kind != $1.kind || $0.leader != $1.leader || abs($0.position - $1.position) > 0.01 }) { report("制表位") }
         if s.mathFont != t.mathFont { report("数学字体") }
@@ -1299,6 +1443,7 @@ struct WsdExport {
             case .table: return [.table(Table(widths: [], heights: [], cells: []))]
             case .figure: return [.figure("")]
             case .foreign(_, let title): return title.isEmpty ? [] : [.foreign("", title)]
+            case .note(let note): return [.note(Note(isEnd: note.isEnd, rows: note.rows.map { [.text($0.map(\.plainText).joined(), .normal)] }))]
             // 括号里只有一个矩阵，和直接带格子的括号是一回事
             case .fence(let l, let r, let rows) where rows.count == 1 && rows[0].count == 1 && WsdFormula.rows(rows[0][0]).map { if case .matrix = $0 { true } else { false } } ?? false:
                 guard case .fence(_, _, let cells) = rows[0][0] else { return [inline] }

@@ -81,6 +81,11 @@ extension WsdExport {
             figure.pictures = (figure.pictures ?? []) + [picture]
             stamps[picture.name] = png
         }
+        if let media = figure.media, let png = WsdLink.png(media, Figure.Media.keyword) {
+            let name = "\(Figure.Media.keyword)-\(UUID().uuidString)"
+            figure.pictures = (figure.pictures ?? []) + [.init(name: name, frame: [figure.width / 2, figure.height / 2, 0.3, 0.3])]
+            stamps[name] = png
+        }
         let unit = WsdStyles.unitsPerPoint, scale = figure.width > room ? room / figure.width : 1
         var canvas = Canvas(version: source.file.version, scale: unit * scale)
         write(figure, into: &canvas)

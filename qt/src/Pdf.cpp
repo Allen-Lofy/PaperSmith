@@ -1,8 +1,11 @@
 #include "Pdf.h"
 #include "Drawing.h"
 #include <QBuffer>
+#include <QJsonArray>
+#include <QJsonDocument>
 #include <QPainter>
 #include <QPdfWriter>
+#include <QPrinter>
 #include <QRegularExpression>
 #include <map>
 
@@ -85,11 +88,93 @@ QByteArray corrected(const QByteArray &pdf, QSizeF size, const QHash<ushort, ush
     }
     return edited(pdf, edits);
 }
+
+/// 加书签。Qt 没有这个功能，按 PDF 的增量更新接在文件后面：书签各是一个对象，目录对象换成带书签的
+QByteArray marked(const QByteArray &pdf, const QJsonArray &marks) {
+    static const QRegularExpression root("/Root (\\d+) 0 R"), size("/Size (\\d+)"), info("/Info (\\d+) 0 R"), kid("(\\d+) 0 R");
+    const auto old = pdf.lastIndexOf("startxref\n");
+    const auto trailer = QString::fromLatin1(pdf.mid(pdf.lastIndexOf("trailer")));
+    const auto number = [&](const QRegularExpression &r) { return r.match(trailer).captured(1).toInt(); };
+    const int catalog = number(root), first = number(size);
+    const auto at = pdf.indexOf("\n" + QByteArray::number(catalog) + " 0 obj") + 1, end = pdf.indexOf("endobj", at), kids = pdf.indexOf("/Kids");
+    const auto box = pdf.indexOf("/MediaBox [");
+    if (marks.isEmpty() || !catalog || !first || at < 1 || end < 0 || kids < 0 || box < 0) return pdf;
+    QList<int> pages;
+    for (const auto &m : kid.globalMatch(QString::fromLatin1(pdf.mid(kids, pdf.indexOf(']', kids) - kids)))) pages.append(m.captured(1).toInt());
+    const double top = pdf.mid(box + 11, pdf.indexOf(']', box) - box - 11).split(' ').value(3).toDouble();
+
+    // 每条的上一层、前后、下一层
+    struct Node { int parent = -1, previous = -1, next = -1, first = -1, last = -1, count = 0; };
+    QList<Node> nodes(marks.size() + 1);
+    const int all = int(marks.size());
+    QList<int> path{all};
+    for (int i = 0; i < all; ++i) {
+        path.resize(std::clamp(marks[i]["depth"].toInt() + 1, 1, int(path.size())));
+        const int up = path.last();
+        nodes[i].parent = up;
+        nodes[i].previous = nodes[up].last;
+        if (nodes[up].last >= 0) nodes[nodes[up].last].next = i; else nodes[up].first = i;
+        nodes[up].last = i;
+        for (const int p : path) ++nodes[p].count;
+        path.append(i);
+    }
+    const auto name = [&](int i) { return QByteArray::number(first + i) + " 0 R"; };
+    QByteArray out = pdf;
+    if (!out.endsWith('\n')) out += '\n';
+    QList<qsizetype> places;
+    for (int i = 0; i <= all; ++i) {
+        const auto &n = nodes[i];
+        places.append(out.size());
+        out += QByteArray::number(first + i) + " 0 obj\n<<\n";
+        if (i == all) out += "/Type /Outlines\n";
+        else {
+            QByteArray title = "FEFF";
+            for (const QChar c : marks[i]["title"].toString()) title += QByteArray::number(c.unicode(), 16).rightJustified(4, '0');
+            out += "/Title <" + title + ">\n/Parent " + name(n.parent) + "\n/Dest [" + QByteArray::number(pages.value(marks[i]["page"].toInt(), pages.value(0))) + " 0 R /XYZ 0 "
+                + QByteArray::number(top - std::max(0.0, marks[i]["y"].toDouble() - 4), 'f', 2) + " null]\n";
+        }
+        if (n.previous >= 0) out += "/Prev " + name(n.previous) + "\n";
+        if (n.next >= 0) out += "/Next " + name(n.next) + "\n";
+        if (n.first >= 0) out += "/First " + name(n.first) + "\n/Last " + name(n.last) + "\n/Count " + QByteArray::number(n.count) + "\n";
+        out += ">>\nendobj\n";
+    }
+    const auto place = out.size();
+    auto body = pdf.mid(at, end - at);
+    body.insert(body.lastIndexOf(">>"), "/Outlines " + name(all) + "\n");
+    out += body + "endobj\n";
+    const auto line = [](qsizetype p) { return QByteArray::number(p).rightJustified(10, '0') + " 00000 n \n"; };
+    const auto table = out.size();
+    out += "xref\n" + QByteArray::number(catalog) + " 1\n" + line(place) + QByteArray::number(first) + " " + QByteArray::number(all + 1) + "\n";
+    for (const auto p : places) out += line(p);
+    out += "trailer\n<<\n/Size " + QByteArray::number(first + all + 1) + "\n/Info " + QByteArray::number(number(info)) + " 0 R\n/Root " + QByteArray::number(catalog) + " 0 R\n/Prev "
+        + pdf.mid(old + 10, 20).split('\n')[0].trimmed() + "\n>>\nstartxref\n" + QByteArray::number(table) + "\n%%EOF\n";
+    return out;
+}
 }
 
 QByteArray makePdf(const Core &core, const QString &title) {
     const auto state = core.state();
-    const QSizeF size(state.pageWidth, state.pageHeight);
+    return marked(makePdf(core, title, EDU_OUTPUT, core.outputPages(), {state.pageWidth, state.pageHeight}), QJsonDocument::fromJson(core.query("bookmarks")).array());
+}
+bool print(const Core &core, QPrinter &printer, int options, int pages, QSizeF size) {
+    printer.setFullPage(true);
+    printer.setPageMargins(QMarginsF());
+    printer.setPageSize(QPageSize(size, QPageSize::Point, {}, QPageSize::FuzzyMatch));
+    QPainter painter;
+    if (!painter.begin(&printer)) return false;
+    const double k = printer.resolution() / 72.0;
+    // 只印选中的几面
+    const int from = printer.fromPage() ? printer.fromPage() : 1, to = printer.toPage() ? std::min(printer.toPage(), pages) : pages;
+    for (int i = from; i <= to; ++i) {
+        if (i > from && !printer.newPage()) return false;
+        painter.save();
+        painter.scale(k, k);
+        play(core.page(i - 1, options), painter);
+        painter.restore();
+    }
+    return painter.end();
+}
+QByteArray makePdf(const Core &core, const QString &title, int options, int pages, QSizeF size) {
     QByteArray bytes;
     QBuffer buffer(&bytes);
     buffer.open(QBuffer::WriteOnly);
@@ -102,12 +187,11 @@ QByteArray makePdf(const Core &core, const QString &title) {
     QPainter painter;
     if (!painter.begin(&pdf)) return {};
     UsedText used;
-    const int pages = core.outputPages();
     for (int i = 0; i < pages; ++i) {
         if (i > 0 && !pdf.newPage()) return {};
         painter.save();
         painter.scale(fine, fine);
-        play(core.page(i, EDU_OUTPUT), painter, &used);
+        play(core.page(i, options), painter, &used);
         painter.restore();
     }
     if (!painter.end()) return {};

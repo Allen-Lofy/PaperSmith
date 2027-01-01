@@ -84,7 +84,7 @@ struct WsdStyles: Sendable {
         /// 每行下面的横线：颜色和线型。线型的样子在 EE 导出的 PDF 里量过，其余编号没试
         var rowLineColor: UInt32? { get { parts.long(2) } set { parts.set(2, long: newValue) } }
         static let rowLineDashes: [UInt8: [Double]] = [1: [2, 2], 2: [6, 3], 3: [8, 2, 2, 2], 4: [8, 2, 2, 2, 2, 2]]
-        /// 低 4 位：0 只有底色，1 画边框，2 用花纹字符围一圈
+        /// 低 2 位：0 只有底色，1 画边框，2 用花纹字符围一圈；4、8 是上、下边线对齐到首行、末行的中间，0x10 阴影，0x20 圆角
         var kind: UInt8 { parts[0x10]?.first ?? 0 }
         var lineColor: UInt32 { get { parts.long(0x100) ?? 0xff01 } set { parts.set(0x100, long: newValue == 0xff01 ? nil : newValue) } }
         var lineWidth: UInt16 { get { parts.word(0x80) ?? 20 } set { parts.set(0x80, word: newValue) } }
@@ -136,15 +136,8 @@ struct WsdStyles: Sendable {
     /// 标点压缩：逗号、括号等只占半格
     var halvesPunctuation = false
     var numberSeparator = "."
-    /// 公式字号缩放表：一级上下标、二级上下标、一级小号分式、二级小号分式
-    var scriptScale = 0.6
-    /// 积分号、求和求积等大符号的字号，前两项用在最外层，后两项用在上下标这类缩小的地方（缩放表第 0、1、10、11 项）
-    var integralScale = 2.3, sumScale = 1.5, nestedIntegralScale = 2.0, nestedSumScale = 1.5
-    var subScriptScale = 0.75
-    var smallFractionScale = 0.8
-    var nestedSmallFractionScale = 0.9
-    /// 公式排版选项位（0x0800 嵌套分式自动缩小，0x2000 根号内，0x4000 填空内，0x8000 分式下间距加宽）
-    var fontSheetFlags: UInt32 = 0x0565
+    /// 公式的大小、间距和样子，以及它在文件里的位置
+    var mathLook = MathLook(), mathLookAt: Int?
     var questionGap: UInt8 = 0
     /// 选项：整行右边预留（0.1 倍基准字高）、列间最小空（0.1 倍基准字高）、选项段上下空（0.1 毫米）
     var optionReserve: UInt8 = 10, optionGap: UInt8 = 10, optionMargin: UInt8 = 10
@@ -184,8 +177,12 @@ struct WsdStyles: Sendable {
     var slots: [String: Slot] = [:]
     /// 字体名列表的结束处。字体表开头依次是字体个数、字体名个数、字体名编号上限
     var fontNamesEnd = 0
+    /// 书签名字表在文件里的位置
+    var stringsAt: Range<Int>?
     /// 样式表开头两个相同标志的位置
     var flagsAt: Int?
+    /// 动画列表和它的位置；没有列表时是该加在哪里
+    var play = WsdPlay(), playAt = 0..<0
     /// 整张样式表在文件里的位置，以及其中和段落样式无关的几部分和各自的标志
     var range = 0..<0, extras: [(bit: UInt32, range: Range<Int>)] = []
     /// 字体名编号的上限，每个编号都要比它小，否则 EE 打不开
@@ -218,7 +215,11 @@ extension WsdReader {
 
         if version >= 0x2000230, has(0x800) { s.images = try list("图片") { try $0.image() } }
         if has(1) { s.exams = try exams() }
-        if has(2) { s.strings = try stringTable() }
+        if has(2) {
+            let start = position
+            s.strings = try stringTable()
+            s.stringsAt = start..<position
+        }
         if has(4) { try within("字体") { try $0.fontTable(&s) } }
         if has(8) { s.schemes = try list("配色") { r in try r.skip(4); return try (0..<12).map { _ in try r.u32() } } }
         if has(0x4000) { s.borders = try list("边框") { try $0.border() } }
@@ -272,18 +273,22 @@ extension WsdReader {
             try within("段落模板") { s.templates = try $0.templates() }
             lists["段落模板"] = (start, position)
         }
+        s.playAt = position..<position
         if has(0x40000000) {
             let start = position
             try within("动画列表") { r in
-                try r.skip(4)
+                s.play.flags = try r.u32()
                 for _ in 0..<(try r.count16()) {
                     try r.skip(2)
+                    let begin = r.position
                     try r.role()
                     try r.skip(4)
                     _ = try r.string()
+                    s.play.items.append(WsdPlay.item(Array(r.bytes[begin..<r.position])))
                 }
             }
             extra(0x40000000, from: start)
+            s.playAt = start..<position
         }
         if has(0x80000000) {
             while true {
@@ -336,19 +341,11 @@ extension WsdReader {
 
     private mutating func fontSettings(_ s: inout WsdStyles) throws {
         for _ in 0..<11 { try skip(Int(try u8()) * 2 + 2) }
-        let scales = try (0..<18).map { _ in try u16() }
-        // 前 10 项用在最外层，后 8 项用在缩小的地方，单位为百分比
-        func big(_ n: Int, _ old: Double) -> Double { (50...400).contains(scales[n]) ? Double(scales[n]) / 100 : old }
-        (s.integralScale, s.sumScale) = (big(0, s.integralScale), big(1, s.sumScale))
-        (s.nestedIntegralScale, s.nestedSumScale) = (big(10, s.nestedIntegralScale), big(11, s.nestedSumScale))
-        if (30...100).contains(scales[2]) { s.scriptScale = Double(scales[2]) / 100 }
-        if (30...100).contains(scales[5]) { s.smallFractionScale = Double(scales[5]) / 100 }
-        if (30...100).contains(scales[12]) { s.subScriptScale = Double(scales[12]) / 100 }
-        if (30...100).contains(scales[15]) { s.nestedSmallFractionScale = Double(scales[15]) / 100 }
-        if version < 0x1090528 { try skip(version >= 0x106070b ? 8 : 4) }
-        // 公式排版选项位
-        s.fontSheetFlags = try u32()
-        try skip(2 + 8 + (version >= 0x2000735 ? 4 : 0) + 4)
+        let at = position, scales = try (0..<18).map { _ in try u16() }
+        // 旧版本的选项位前面多几个字节，不能整段写回
+        if version < 0x1090528 { try skip(version >= 0x106070b ? 8 : 4) } else { s.mathLookAt = at }
+        s.mathLook = MathLook(scales: scales, flags: try u32(), tolerance: try u16())
+        try skip(8 + (version >= 0x2000735 ? 4 : 0) + 4)
         // 0x02 为标点压缩，0x800 为多级编号用横线隔开，其余位的含义未解
         let options = try u16()
         s.halvesPunctuation = options & 2 != 0

@@ -199,19 +199,22 @@ public extension Document {
 }
 
 extension Document {
-    /// 写 .wsd 前，给有公式的格放上小标记。
-    mutating func stampFormulas() {
+    /// 写 .wsd 前，给有公式的格、有自己动画的段放上小标记。
+    mutating func stamp() {
+        func mark(_ png: Data, _ name: String) -> Inline {
+            var figure = Figure(width: 0.3, height: 0.3)
+            figure.pictures = [.init(name: name, frame: [0, 0, 0.3, 0.3])]
+            figure.offset = [0, 0]
+            (figures[name], pictures[name]) = (figure, png)
+            return .figure(name)
+        }
         for i in paragraphs.indices {
+            if let play = paragraphs[i].play, let png = WsdLink.png(play, PlayRule.keyword) { paragraphs[i].content.append(mark(png, "\(PlayRule.keyword)-\(i)")) }
             for (n, item) in paragraphs[i].content.enumerated() {
                 guard case .table(var table) = item, table.cells.contains(where: { $0.formula != nil }) else { continue }
                 for c in table.cells.indices {
                     guard let formula = table.cells[c].formula, let png = WsdLink.png(formula, Table.Formula.keyword) else { continue }
-                    let name = "\(Table.Formula.keyword)-\(i)-\(n)-\(c)"
-                    var figure = Figure(width: 0.3, height: 0.3)
-                    figure.pictures = [.init(name: name, frame: [0, 0, 0.3, 0.3])]
-                    figure.offset = [0, 0]
-                    (figures[name], pictures[name]) = (figure, png)
-                    table.cells[c].paragraphs[0].content.append(.figure(name))
+                    table.cells[c].paragraphs[0].content.append(mark(png, "\(Table.Formula.keyword)-\(i)-\(n)-\(c)"))
                 }
                 paragraphs[i].content[n] = .table(table)
             }

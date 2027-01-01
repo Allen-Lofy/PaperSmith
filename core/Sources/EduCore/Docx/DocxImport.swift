@@ -689,6 +689,24 @@ final class DocxImport {
         }
     }
 
+    /// 脚注、尾注的内容在另一个文件里，按编号找
+    private var noteFiles: [String: XmlNode] = [:]
+    private func footnote(_ node: XmlNode) {
+        let isEnd = node.name == "w:endnoteReference", tag = isEnd ? "endnote" : "footnote", file = "word/\(tag)s.xml"
+        guard !isInMargin, let id = node.attributes["w:id"] else { return }
+        if noteFiles[file] == nil { noteFiles[file] = (try? xml(file)) ?? XmlNode("w:\(tag)s") }
+        guard let body = noteFiles[file]!.all("w:" + tag).first(where: { $0.attributes["w:id"] == id }) else { return }
+        let outer = scope, own = relations, open = fields
+        relations = (try? targets("word/_rels/\(tag)s.xml.rels")) ?? [:]
+        (scope, fields) = (Scope(), [])
+        var rows = blocks(body).map(\.content)
+        (scope, relations, fields) = (outer, own, open)
+        // 编号后面的空格是 Word 自己加的
+        if case .text(let s, let mode)? = rows.first?.first { rows[0][0] = .text(String(s.drop { $0.isWhitespace }), mode) }
+        if rows.first?.first?.run?.text.isEmpty == true || rows.first?.first == .tab { rows[0].removeFirst() }
+        emit([.note(Note(isEnd: isEnd, rows: rows.isEmpty ? [[]] : rows))])
+    }
+
     private func startResult() {
         guard let n = fields.indices.last else { return }
         let code = fields[n].code.map(\.plainText).joined().trimmedSpaces(), name = code.prefix { $0.isLetter }.uppercased()
@@ -742,7 +760,7 @@ final class DocxImport {
             case "w:drawing": drawing(child)
             case "mc:AlternateContent": alternate(child)
             case "w:ruby": child["w:rubyBase"].map(inlines)
-            case "w:footnoteReference", "w:endnoteReference": note("脚注和尾注没有读入")
+            case "w:footnoteReference", "w:endnoteReference": footnote(child)
             case "w:rPr":
                 if child["w:em"].map({ $0.value != "none" }) == true { note("着重号没有读入") }
                 if child.isOn("w:strike") == true { note("删除线没有读入") }

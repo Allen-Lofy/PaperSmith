@@ -113,7 +113,7 @@ extension Document {
             if p.style.ornament?.options.contains(.hidesAffixes) == true, p.item == .number || p.item == .multiNumber { (format.prefix, format.suffix) = ("", "") }
             switch p.item {
             case .none: return
-            case .bullet: result[p.id] = Number(text: format.prefix.isEmpty ? "●" : format.prefix)
+            case .bullet: result[p.id] = Number(text: format.prefix.isEmpty ? NumberFormat.bullet : format.prefix)
             case .label: result[p.id] = Number(text: format.prefix)
             case .number, .multiNumber:
                 guard let count else { return }

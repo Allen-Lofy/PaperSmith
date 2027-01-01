@@ -25,9 +25,10 @@ enum WsdFormula {
     static let accents: [UInt16: Inline.Accent] = [
         0x4011: .arrow, 0x4110: .leftArrow, 0x4111: .doubleArrow, 0x1001: .tilde, 0x1002: .hat, 0x1003: .arc,
         0x3001: .bar, 0x3002: .doubleBar, 0xb001: .underBar, 0xb002: .underDoubleBar, 0x2001: .overBrace, 0xa001: .underBrace,
+        0x1005: .breve, 0xc011: .underArrow, 0xc110: .underLeftArrow, 0xc111: .underDoubleArrow,
     ]
     /// 字母上方符号在 PM Extra 字体里的字符码
-    static let letters: [UInt16: Inline.Accent] = [0xf023: .dot, 0xf024: .doubleDot, 0xf026: .bar, 0xf027: .hat, 0xf028: .tilde, 0xf029: .arrow, 0xf02a: .leftArrow, 0xf02b: .doubleArrow, 0xf02f: .arc]
+    static let letters: [UInt16: Inline.Accent] = [0xf020: .acute, 0xf021: .check, 0xf022: .grave, 0xf025: .tripleDot, 0xf030: .breve, 0xf031: .ring, 0xf023: .dot, 0xf024: .doubleDot, 0xf026: .bar, 0xf027: .hat, 0xf028: .tilde, 0xf029: .arrow, 0xf02a: .leftArrow, 0xf02b: .doubleArrow, 0xf02f: .arc]
     /// 上下可以带字的箭头。读的时候只看 arrowBits 里的位，写的时候另加上字或下字
     static let arrows: [(mark: String, flags: UInt16)] = [("→", 0x0001), ("←", 0x1400), ("↔", 0x1001), ("⇒", 0x003a), ("⇐", 0xa030), ("⇔", 0xa03a)]
     static let arrowBits: UInt16 = 0xb03f

@@ -74,6 +74,8 @@ static void render(const EduDrawing *d, int32_t w, int32_t h, void *sink, EduGiv
     add(&s, b, n); edu_drawing_picture(d, 1, &s, add);
     give(sink, &s, sizeof s);
 }
+/* 样本里没有要求交的图形，原样交回第一块 */
+static void combine(const double *a, int32_t n, const double *b, int32_t m, int32_t subtracts, void *sink, EduGive give) { give(sink, a, (int64_t)n * 8); }
 static void decode(const void *b, int64_t n, int32_t page, void *sink, EduGive give) {
     uint16_t out[256]; int k = 0;
     for (int64_t i = 0; i < n && k < 255; ++i) out[k++] = ((const uint8_t *)b)[i] + (page == 936 ? 0x4e00 : 0);
@@ -102,18 +104,41 @@ static void check(EduEditor *e) {
         EduState s; memset(&s, 0, sizeof s); edu_state(e, &s); s.revision = 0;
         add(&rest, &s, sizeof s); edu_rects(e, EDU_SELECTION, 0, &rest, add); edu_copy(e, &rest, add);
         int32_t place[2] = {0, 0}; edu_surrounding(e, place, &rest, add); add(&rest, place, 8);
+        edu_command(e, "edit.selectAll", 0); edu_command(e, "text.bold", 0);
+        static const uint16_t size[] = {'1', '4'}, table[] = {'2', ' ', '3'}, math[] = {'$', 'x', '^', '2', '$'};
+        edu_set(e, "text.size", size, 2); edu_query(e, "look", &rest, add);
+        int32_t on = edu_command_state(e, "text.bold"); add(&rest, &on, 4);
+        edu_command(e, "move.documentEnd", 0); edu_set(e, "table.insert", table, 3); edu_query(e, "look", &rest, add);
+        double box[2] = {0, 0}; EduDrawing *d = edu_snippet(math, 5, 13, "#1A1A1A", box);
+        int64_t n; const void *b = edu_drawing_bytes(d, &n); add(&rest, b, n); add(&rest, box, sizeof box); edu_drawing_free(d);
         show(" 编辑 ", rest);
+        // 面板、窗口和里面的小图，查找，导航
+        static const char *const forms[] = {"form.paragraph", "form.document", "form.template", "form.sheet", "search", "outline", "status", "ruler", "spot 0 200 300 3", "copy.fragment", "copy.latex"};
+        static const char *const sheets[] = {"style.manager", "question.boxes", "insert.answers", "file.print", "layout.tabs", "question.batch"};
+        static const uint16_t query[] = {'{', '"', 'p', 'a', 't', 't', 'e', 'r', 'n', '"', ':', '"', '1', '"', '}'};
+        memset(&rest, 0, sizeof rest);
+        edu_command(e, "edit.find", 0); edu_set(e, "search.query", query, 15); edu_rects(e, EDU_FOUND, 0, &rest, add);
+        for (int i = 0; i < 6; ++i) {
+            edu_command(e, sheets[i], 0);
+            // 分开写，有不同时看得出是哪一样
+            for (int k = i ? 3 : 0; k < (i ? 4 : 11); ++k) { Sum one = {0, 1}; edu_query(e, forms[k], &one, add); put(" "); show(i ? sheets[i] : forms[k], one); }
+            for (int k = 0; k < 12; ++k) { d = edu_picture(e, "sheet", k, box); if (!d) break; b = edu_drawing_bytes(d, &n); add(&rest, b, n); edu_drawing_free(d); }
+            d = edu_page(e, 0, EDU_SHEET); b = edu_drawing_bytes(d, &n); add(&rest, b, n); edu_drawing_free(d);
+            edu_command(e, "sheet.close", 0);
+        }
+        show(" 窗口 ", rest);
+        for (int i = 0; i < 3; ++i) edu_command(e, "edit.undo", 0);
         edu_command(e, "edit.undo", 0); edu_type(e, word + 3, 1);
     }
 }
 
 static int run(const char *config, const char *list, const char *out) {
-    static const char *const names[] = {"wsd", "symbols", "figures", "fonts", "page", "styles", "theme", "word"};
-    static const EduHost host = {face, metrics, wide, ink, caret, outline, pixels, convert, render, decode};
+    static const char *const names[] = {"wsd", "symbols", "figures", "fonts", "page", "styles", "theme", "word", "repair", "recognize", "calculate", "drawing", "input", "search", "ornaments"};
+    static const EduHost host = {face, metrics, wide, ink, caret, outline, pixels, convert, render, decode, combine};
     char path[2048]; int64_t n;
     openOut(out);
     edu_host(&host);
-    for (int i = 0; i < 8; ++i) {
+    for (int i = 0; i < (int)(sizeof names / sizeof *names); ++i) {
         int k = 0;
         for (const char *p = config; *p; ) path[k++] = *p++;
         path[k++] = '/';

@@ -1,0 +1,17 @@
+{
+  "bondLength": 14,
+  "presets": [
+    { "title": "甲烷", "text": "    H\n    |\nH - C - H\n    |\n    H" },
+    { "title": "乙烷", "text": "    H   H\n    |   |\nH - C - C - H\n    |   |\n    H   H" },
+    { "title": "乙烯", "text": "CH2=CH2" },
+    { "title": "乙炔", "text": "CH#CH" },
+    { "title": "乙醇", "text": "CH3-CH2-OH" },
+    { "title": "乙醛", "text": "    O\n    ||\nCH3-C-H" },
+    { "title": "乙酸", "text": "    O\n    ||\nCH3-C-OH" },
+    { "title": "甲醛", "text": "    O\n    ||\nH - C - H" },
+    { "title": "水", "text": "H-O-H" },
+    { "title": "氨", "text": "    H\n    |\nH - N - H" },
+    { "title": "二氧化碳", "text": "O=C=O" },
+    { "title": "过氧化氢", "text": "H-O-O-H" }
+  ]
+}

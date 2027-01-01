@@ -1,5 +1,5 @@
 # 自动编译和测试。改了代码推到 main 时运行，也可以在网页上手动运行
-#   mac：核心的全部测试，编界面，界面测试
+#   mac：核心的全部测试，编界面，题库和界面的测试
 #   core：把核心编成 Windows 的 CoreAPI.dll。在 Linux 上编，比在 Mac 上省免费分钟数；代码没变就用上次的
 #   windows：在真的 Windows 上编界面，跑同一套界面测试
 # 两边都画一张窗口截图，在运行结果页面下载
@@ -7,9 +7,9 @@ name: 编译和测试
 on:
   push:
     branches: [main]
-    paths: ['core/**', 'qt/**', 'mac-swift/**', '.github/workflows/**', '!**.md']
+    paths: ['core/**', 'qt/**', 'bank/**', 'mac-swift/**', '.github/workflows/**', '!**.md']
   pull_request:
-    paths: ['core/**', 'qt/**', 'mac-swift/**', '.github/workflows/**', '!**.md']
+    paths: ['core/**', 'qt/**', 'bank/**', 'mac-swift/**', '.github/workflows/**', '!**.md']
   workflow_dispatch:
 permissions:
   contents: read
@@ -38,16 +38,12 @@ jobs:
       - name: 核心测试
         run: bash tests.sh
         working-directory: core
-      - name: 绘图转换测试
-        timeout-minutes: 5
-        run: swift test
-        working-directory: core/Sketch
       - name: 编界面
         run: cmake -S . -B build -DCORE_DEBUG=ON && cmake --build build -j4
         working-directory: qt
       - name: 界面测试
         timeout-minutes: 5
-        run: build/input-tests && build/edu-check shot "" mac.png "$SHOT_STEPS"
+        run: build/bank/bank-tests && build/bank/files-tests && build/bank/imports-tests && build/library-tests && build/systemfile-tests && build/layout-tests && build/web-tests && build/ai-tests && build/reader-tests && build/queue-tests && build/helper-tests && build/input-tests && build/window-tests && build/edu-check sketchlink && build/edu-check shot "" mac.png "$SHOT_STEPS"
         working-directory: qt
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: 截图-mac, path: qt/mac.png, retention-days: 14 }
@@ -98,7 +94,7 @@ jobs:
           update: true
           install: >-
             mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-ninja
-            mingw-w64-ucrt-x86_64-qt6-base mingw-w64-ucrt-x86_64-qt6-svg
+            mingw-w64-ucrt-x86_64-qt6-base mingw-w64-ucrt-x86_64-qt6-svg mingw-w64-ucrt-x86_64-sqlite3
       - name: 编界面
         run: |
           cmake -S qt -B qt/build -G Ninja
@@ -109,7 +105,18 @@ jobs:
         timeout-minutes: 5
         run: |
           cd qt/build
+          ./bank-tests.exe -o -,txt
+          ./files-tests.exe -o -,txt
+          ./imports-tests.exe -o -,txt
+          ./layout-tests.exe -o -,txt
+          ./ai-tests.exe -o -,txt
+          ./reader-tests.exe -o -,txt
+          ./queue-tests.exe -o -,txt
+          ./helper-tests.exe -o -,txt
+          ./systemfile-tests.exe -o -,txt
+          ./library-tests.exe -o -,txt
           ./input-tests.exe -o -,txt
+          ./window-tests.exe -o -,txt
           ./edu-check.exe shot "" windows.png "$SHOT_STEPS"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: 截图-windows, path: qt/build/windows.png, retention-days: 14 }

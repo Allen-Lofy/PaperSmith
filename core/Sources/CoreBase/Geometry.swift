@@ -1,5 +1,5 @@
 // 点、矩形、变换。Mac 上用系统的同名类型，别的系统用这里的，算法相同
-#if !canImport(CoreGraphics)
+#if !canImport(CoreGraphics) || EDU_SMALL
 public typealias CGFloat = Double
 
 public struct CGPoint: Hashable, Codable, Sendable {

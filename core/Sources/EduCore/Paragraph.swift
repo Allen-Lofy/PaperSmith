@@ -118,6 +118,8 @@ public struct Paragraph: Identifiable, Hashable, Codable, Sendable {
     public var section: String?
     /// 靠右浮动的配图，先找文档自带的图，再找 figures.json。
     public var figure: String?
+    /// 播放时这一段自己的出现方式，nil 为按默认动画。关着的是不要动画
+    public var play: PlayRule?
 
     public init(kind: ParagraphKind, content: [Inline], style: ParagraphStyle) {
         self.kind = kind

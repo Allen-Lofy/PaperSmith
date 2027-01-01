@@ -90,22 +90,31 @@ public extension Document {
     }
 
     /// 向量的两种写法互换：印刷体用粗体字母，手写用箭头。几个字母共用一个箭头的（如 AB）不动，EE 默认也不动。
-    mutating func convertVectors(toBold: Bool, in range: CaretRange? = nil) -> Int {
+    mutating func convertVectors(_ rule: VectorRule, in range: CaretRange? = nil) -> Int {
         var count = 0
+        let toBold = rule.task != .arrow
         func convert(_ list: [Inline]) -> [Inline] {
             list.reduce(into: []) { out, inline in
-                if toBold, case .accent(.arrow, let body) = inline, body.length == 1, let run = body.first?.run, run.text.first!.isLetter || run.text == "0" {
+                if rule.task == .bold, case .accent(.arrow, let body) = inline, body.length == 1, let run = body.first?.run, rule.takes(run.text.first!, run.format) {
                     var format = run.format
                     format.bold = true
                     if run.text == "0" { format.italic = false }
                     count += 1
                     out = out.joined(with: [.run(run.text, run.mode, format)])
-                } else if !toBold, let run = inline.run, run.mode == .math, run.format.bold == true {
+                } else if rule.task == .fix, let run = inline.run, run.mode == .math, run.format.bold == true {
+                    for (i, c) in run.text.enumerated() {
+                        var format = run.format
+                        if rule.takes(c, run.format), !rule.isInRun(run.text, i) { format.italic = c == "0" ? false : nil }
+                        if format != run.format { count += 1 }
+                        out = out.joined(with: [.run(String(c), .math, format)])
+                    }
+                } else if !toBold, let run = inline.run, run.mode == .math, run.format.bold == true || !rule.onlyBold {
                     var format = run.format
                     format.bold = nil
                     if run.text.allSatisfy({ $0 == "0" }) { format.italic = nil }
-                    for c in run.text {
-                        guard c.isLetter || c == "0" else { out = out.joined(with: [.run(String(c), .math, run.format)]); continue }
+                    for (i, c) in run.text.enumerated() {
+                        // 没加粗的 0 就是数字
+                        guard rule.takes(c, run.format), c != "0" || run.format.bold == true, !rule.isInRun(run.text, i) else { out = out.joined(with: [.run(String(c), .math, run.format)]); continue }
                         count += 1
                         out.append(.accent(.arrow, [.run(String(c), .math, format)]))
                     }
@@ -121,6 +130,39 @@ public extension Document {
             }
         }
         return count
+    }
+}
+
+/// 向量两种写法怎么换（EE-03-15）
+public struct VectorRule: Equatable, Sendable {
+    public enum Task: Sendable { case bold, arrow, fix }
+    public var task = Task.arrow
+    /// nil 为所有字母
+    public var letters: Set<Character>?
+    public var includesZero = true
+    /// 原来要是斜体、直体；nil 都行
+    public var italic: Bool?
+    public var onlyBold = true, skipsRuns = false
+    public init(task: Task = .arrow) { self.task = task }
+
+    /// “a-c,F,G”；写得不对时为 nil
+    public static func letters(_ text: String) -> Set<Character>? {
+        var out: Set<Character> = []
+        for part in text.split(whereSeparator: { ",，、 ".contains($0) }) {
+            let ends = part.split(separator: "-", omittingEmptySubsequences: false)
+            guard (1...2).contains(ends.count), ends.allSatisfy({ $0.count == 1 && $0.first!.isASCII && $0.first!.isLetter }), let a = ends[0].first?.asciiValue, let b = ends.last!.first?.asciiValue, a <= b, (a < 97) == (b < 97) else { return nil }
+            out.formUnion((a...b).map { Character(Unicode.Scalar($0)) })
+        }
+        return out.isEmpty ? nil : out
+    }
+    func takes(_ c: Character, _ format: TextFormat) -> Bool {
+        if c == "0" { return includesZero }
+        return c.isLetter && letters?.contains(c) != false && (italic == nil || italic == (format.italic != false))
+    }
+    func isInRun(_ text: String, _ i: Int) -> Bool {
+        guard skipsRuns else { return false }
+        let all = Array(text)
+        return i > 0 && all[i - 1].isLetter || i + 1 < all.count && all[i + 1].isLetter
     }
 }
 
@@ -145,7 +187,7 @@ private extension Document {
             var own = Array(whole[part])
             for i in own.indices {
                 switch own[i] {
-                case .table, .boxed: own[i] = own[i].groups.enumerated().reduce(own[i]) { $0.replacingGroup($1.offset, with: $1.element.isPlaceholder ? $1.element : visit($1.element, 0..<$1.element.length)) }
+                case .table, .boxed, .note: own[i] = own[i].groups.enumerated().reduce(own[i]) { $0.replacingGroup($1.offset, with: $1.element.isPlaceholder ? $1.element : visit($1.element, 0..<$1.element.length)) }
                 default: break
                 }
             }
@@ -168,7 +210,7 @@ private extension Document {
     private func isParagraphText(_ caret: Caret) -> Bool {
         guard let step = caret.path.last else { return true }
         switch list(at: caret.leaving(after: false)).unit(at: step.offset) {
-        case .table?, .boxed?: return true
+        case .table?, .boxed?, .note?: return true
         default: return false
         }
     }

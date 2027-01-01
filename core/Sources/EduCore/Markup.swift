@@ -19,7 +19,15 @@ public struct Markup {
     public var functions: Set<String> = ["sin", "cos", "tan", "cot", "sec", "csc", "arcsin", "arccos", "arctan", "sinh", "cosh", "tanh",
                                          "log", "ln", "lg", "exp", "lim", "max", "min", "sup", "inf", "det", "gcd", "mod", "dim", "ker", "arg", "arccot"]
     /// 下标写在正下方的函数
-    static let limitNames: Set<String> = ["lim", "max", "min", "sup", "inf", "gcd", "det"]
+    static let limitNames: Set<String> = ["lim", "max", "min", "sup", "inf", "gcd", "det", "Pr"]
+
+    /// 只读不写的名字，来自 latex.json
+    public struct More: Decodable, Sendable {
+        public var symbols: [String: String] = [:], functions: Set<String> = [], colors: [String: String] = [:]
+        public init() {}
+    }
+    public var more = More()
+    private func symbol(_ name: String) -> String? { symbols[name] ?? more.symbols[name] }
 
     public init(symbols: [String: String] = [:]) {
         self.symbols = symbols
@@ -85,7 +93,7 @@ public struct Markup {
                         out += flushed(&buffer, mode)
                         mode = .normal
                         display = nil
-                    } else if let symbol = markup.symbols[name], !(mode == .math && startsOperation(symbol)) {
+                    } else if let symbol = markup.symbol(name), !(mode == .math && startsOperation(symbol)) {
                         buffer += symbol
                     } else if name == "\\", mode == .normal {
                         buffer += "\\"
@@ -198,7 +206,7 @@ public struct Markup {
             if chars[i] == "\\" {
                 i += 1
                 let name = word()
-                return markup.symbols[name].map { [.text($0, mode)] } ?? command(name)
+                return markup.symbol(name).map { [.text($0, mode)] } ?? command(name)
             }
             defer { i += 1 }
             return [.text(String(chars[i]), mode)]
@@ -247,7 +255,7 @@ public struct Markup {
                 i += 1
                 let name = word()
                 // 公式里的尖括号和 .wsd 用同一对字符
-                return ["langle": "〈", "rangle": "〉"][name] ?? markup.symbols[name] ?? Self.delimiters[name] ?? (name.count == 1 ? name : "")
+                return ["langle": "〈", "rangle": "〉"][name] ?? markup.symbol(name) ?? Self.delimiters[name] ?? (name.count == 1 ? name : "")
             }
             defer { i += 1 }
             return [".": "", "<": "〈", ">": "〉", "⟨": "〈", "⟩": "〉"][chars[i]] ?? String(chars[i])
@@ -267,7 +275,8 @@ public struct Markup {
                         k += 2
                         if k < text.count, text[k] == "*" { k += 1 }
                         // \\[4pt] 里的行距不要
-                        if let size = String(text[k...].prefix(12)).firstMatch(of: #/^\s*\[\s*-?[\d.]+\s*(pt|em|ex|mm|cm|in)\s*\]/#) { k += size.output.0.count }
+                        let next = String(text[k...].prefix(12))
+                        if let size = Self.rowGap.matches(in: next, limit: 1).first { k += next.part(size.range).count }
                         continue
                     }
                     if rest.hasPrefix("\\begin") { depth += 1 } else if rest.hasPrefix("\\end") { depth -= 1 }
@@ -286,13 +295,15 @@ public struct Markup {
             }
         }
 
+        private static let rowGap = try! TextPattern("^\\s*\\[\\s*-?[0-9.]+\\s*(pt|em|ex|mm|cm|in)\\s*\\]"), eqnarrayGap = try! TextPattern("&\\s*(=|\\\\[a-z]+)\\s*&")
+
         mutating func environment() -> [Inline] {
             var name = rawGroup()
             if name.hasSuffix("*") { name.removeLast() }
             var body = raw(open: "begin", close: "end")
             _ = rawGroup()
             if ["equation", "displaymath", "math"].contains(name) { return markup.parse(body.trimmed(), mode: .math) }
-            if name == "eqnarray" { body = body.replacing(#/&\s*(=|\\[a-z]+)\s*&/#) { "&" + $0.output.1 + " " } }
+            if name == "eqnarray" { body = Self.eqnarrayGap.replacing(in: body) { "&" + $0[1]! + " " } }
             if ["array", "alignat", "alignedat"].contains(name), body.hasPrefix("{"), let end = body.firstIndex(of: "}") { body = String(body[body.index(after: end)...]) }
             let plain = ["matrix", "smallmatrix", "array", "aligned", "align", "alignat", "alignedat", "gathered", "gather", "split", "eqnarray", "multline"]
             let sides: [String: (String, String)] = ["cases": ("{", ""), "dcases": ("{", ""), "rcases": ("", "}"), "pmatrix": ("(", ")"), "bmatrix": ("[", "]"), "Bmatrix": ("{", "}"), "vmatrix": ("|", "|"), "Vmatrix": ("‖", "‖")]
@@ -335,8 +346,10 @@ public struct Markup {
 
         private mutating func styled(_ change: (inout TextFormat) -> Void) -> [Inline] { group().formatted { format, _ in change(&format) } }
 
+        private static let sets: [Character: String] = ["R": "ℝ", "N": "ℕ", "Z": "ℤ", "Q": "ℚ", "C": "ℂ"]
+
         mutating func command(_ name: String) -> [Inline] {
-            if let symbol = markup.symbols[name], startsOperation(symbol) {
+            if let symbol = markup.symbol(name), startsOperation(symbol) {
                 let (over, under, stacked) = ends(stacked: !Inline.integrals.contains(symbol.first!))
                 while i < chars.count, chars[i] == " " { i += 1 }
                 // 主体加了花括号时范围就是它，否则由 filled 往后找
@@ -365,12 +378,15 @@ public struct Markup {
             case "boldsymbol", "bm", "pmb": return styled { $0.bold = true }
             // 这几种字体没有对应的外观，只取内容
             case "mathit", "mathsf", "mathcal", "mathscr", "mathfrak", "mathnormal", "textcolor", "color", "phantom", "mathop", "mathbin", "mathrel", "mathstrut", "smash":
-                if name == "textcolor" || name == "color" { _ = rawGroup() }
+                if name == "textcolor" {
+                    let color = rawGroup().trimmedSpaces()
+                    if let hex = markup.more.colors[color.lowercased()] { return styled { $0.color = hex } }
+                } else if name == "color" { _ = rawGroup() }
                 if name == "phantom" { _ = rawGroup(); return [.text("\u{2003}", mode)] }
                 return name == "color" || name == "mathstrut" ? [] : name == "mathop" ? limited(group()) : group()
-            case "mathbb":
-                let sets: [Character: String] = ["R": "ℝ", "N": "ℕ", "Z": "ℤ", "Q": "ℚ", "C": "ℂ"]
-                return [.text(rawGroup().map { sets[$0] ?? String($0) }.joined(), mode)]
+            case "mathbb": return [.text(rawGroup().map { Self.sets[$0] ?? String($0) }.joined(), mode)]
+            // 讲义里常自定义的简写
+            case "R", "N", "Z", "Q": return [.text(Self.sets[name.first!]!, .math)]
             case "binom": let a = group(); return [.fence(left: "(", right: ")", rows: [a, group()])]
             // 只影响字号和间距的命令，排版自己决定
             case "big", "Big", "bigg", "Bigg", "bigl", "bigr", "Bigl", "Bigr", "biggl", "biggr", "Biggl", "Biggr", "bigm", "Bigm", "displaystyle", "textstyle", "scriptstyle", "scriptscriptstyle",
@@ -403,6 +419,11 @@ public struct Markup {
                 if name == "fbox" { mode = .normal }
                 defer { mode = saved }
                 return [.boxed([group()])]
+            case "footnote", "endnote":
+                let saved = mode
+                mode = .normal
+                defer { mode = saved }
+                return [.note(Note(isEnd: name == "endnote", rows: group().split(separator: .softBreak, omittingEmptySubsequences: false).map(Array.init)))]
             case "frac", "dfrac", "cfrac": let a = group(); return [.fraction(a, group())]
             case "tfrac": let a = group(); return [.fraction(a, group(), FractionStyle(scale: .small))]
             case "sqrt":
@@ -414,28 +435,81 @@ public struct Markup {
             case "interval":
                 let l = rawGroup(), r = rawGroup()
                 return [.fence(left: l, right: r, rows: [group()])]
-            case "vec", "overrightarrow": return [.accent(.arrow, group())]
-            case "line", "overline", "bar": return [.accent(.bar, group())]
-            case "arc", "overparen", "wideparen", "overarc": return [.accent(.arc, group())]
+            case "vec", "vecbox", "overrightarrow", "vv": return [.accent(.arrow, group())]
+            case "line", "linebox", "overline", "bar": return [.accent(.bar, group())]
+            case "arc", "arcbox", "overparen", "wideparen", "overarc": return [.accent(.arc, group())]
             case "hat", "widehat": return [.accent(.hat, group())]
             case "tilde", "widetilde": return [.accent(.tilde, group())]
             case "dot": return [.accent(.dot, group())]
             case "ddot": return [.accent(.doubleDot, group())]
+            case "dddot": return [.accent(.tripleDot, group())]
+            case "acute": return [.accent(.acute, group())]
+            case "grave": return [.accent(.grave, group())]
+            case "breve": return [.accent(.breve, group())]
+            case "check", "widecheck": return [.accent(.check, group())]
+            case "mathring": return [.accent(.ring, group())]
+            case "underrightarrow": return [.accent(.underArrow, group())]
+            case "underleftarrow": return [.accent(.underLeftArrow, group())]
+            case "underleftrightarrow": return [.accent(.underDoubleArrow, group())]
+            // 微分号，直立
+            case "diff": return [.run("d", .math, { var f = TextFormat(); f.italic = false; return f }())]
             case "overleftarrow": return [.accent(.leftArrow, group())]
             case "overleftrightarrow": return [.accent(.doubleArrow, group())]
             case "underline", "underbar": return mode == .math ? [.accent(.underBar, group())] : styled { $0.underline = true }
             case "overbrace": return limited([.accent(.overBrace, group())])
             case "underbrace": return limited([.accent(.underBrace, group())])
+            case "ce": return markup.chemistry(rawGroup())
             case "slot": return [.slot]
             case "tab": return [.tab]
             case "br": return [.softBreak]
             case "opt": return [.option]
             case "blank": return [.blank(Double(rawGroup()) ?? 6)]
             case "limsup", "liminf": return limited([.function(name)])
-            case _ where markup.functions.contains(name): return Self.isLimit(name) ? limited([.function(name)]) : [.function(name)]
+            case _ where markup.functions.contains(name) || markup.more.functions.contains(name): return Self.isLimit(name) ? limited([.function(name)]) : [.function(name)]
             case _ where Self.delimiters[name] != nil: return [.text(Self.delimiters[name]!, mode)]
             default: return [.text(name.count == 1 ? name : "\\" + name, mode)]
             }
         }
+    }
+}
+
+// MARK: 化学式
+
+extension Markup {
+    /// \ce{} 里的写法：元素直立，元素和右括号后面的数字是下标，^2+ 和末尾的 +、- 是电荷，-> 是箭头，单独的 ^ 和 v 是气体、沉淀。
+    /// 够中学用；键、同位素左上角标这些不认，照原样写出来
+    func chemistry(_ source: String) -> [Inline] {
+        let arrows = [("<=>", "⇌"), ("<->", "↔"), ("->", "→"), ("<-", "←"), ("=", "=")]
+        var out: [Inline] = []
+        func put(_ text: String) { var f = TextFormat(); f.italic = false; out.append(.run(text, .math, f)) }
+        func raised(_ text: String) -> [Inline] { var f = TextFormat(); f.italic = false; return [.run(text.swapping("-", for: "−"), .math, f)] }
+        for word in source.split(separator: " ").map(String.init) {
+            if let arrow = arrows.first(where: { word.hasPrefix($0.0) }) {
+                // 箭头上下的条件写在方括号里
+                let ends = word.dropFirst(arrow.0.count).split(separator: "[").map { chemistry(String($0.filter { $0 != "]" })) }
+                let mark = Inline.text(arrow.1, .math)
+                out.append(ends.isEmpty ? mark : .limits(base: [mark], over: ends[0], under: ends.count > 1 ? ends[1] : nil, stacked: true))
+                continue
+            }
+            if word == "^" || word == "v" { put(word == "^" ? "↑" : "↓"); continue }
+            if word == "+" { put("+"); continue }
+            let s = Array(word)
+            var i = 0, canCount = false
+            while i < s.count {
+                if s[i] == "^" || s[i] == "_" {
+                    let isUp = s[i] == "^"
+                    var text = ""
+                    i += 1
+                    if i < s.count, s[i] == "{" { i += 1; while i < s.count, s[i] != "}" { text.append(s[i]); i += 1 }; i += 1 } else { while i < s.count, s[i].isNumber || "+-".contains(s[i]) { text.append(s[i]); i += 1 } }
+                    out.append(.script(sup: isUp ? raised(text) : nil, sub: isUp ? nil : raised(text)))
+                } else if s[i].isNumber, canCount {
+                    var text = ""
+                    while i < s.count, s[i].isNumber { text.append(s[i]); i += 1 }
+                    out.append(.script(sup: nil, sub: raised(text)))
+                } else if canCount, "+-".contains(s[i]), i == s.count - 1 { out.append(.script(sup: raised(String(s[i])), sub: nil)); i += 1 }
+                else { canCount = s[i].isLetter || ")]".contains(s[i]); put(s[i] == "*" ? "·" : String(s[i])); i += 1 }
+            }
+        }
+        return out.normalized
     }
 }

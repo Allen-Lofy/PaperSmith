@@ -110,10 +110,17 @@ public indirect enum Inline: Hashable, Codable, Sendable {
     case table(Table)
     /// 配图，名称指向文档的 figures
     case figure(String)
+    /// 脚注、尾注
+    case note(Note)
+    /// 书签，只记一个位置，不占宽度
+    case bookmark(String)
     /// 本软件还不能显示的内容，参数为出处和说明。写回 .wsd 时照抄
     case foreign(String, String)
 
-    public enum Accent: String, Codable, Sendable { case arrow, bar, arc, hat, leftArrow, doubleArrow, doubleBar, tilde, underBar, underDoubleBar, dot, doubleDot, overBrace, underBrace }
+    public enum Accent: String, Codable, Sendable { case arrow, bar, arc, hat, leftArrow, doubleArrow, doubleBar, tilde, underBar, underDoubleBar, dot, doubleDot, overBrace, underBrace
+        case tripleDot, acute, grave, breve, check, ring, underArrow, underLeftArrow, underDoubleArrow
+        public var isUnder: Bool { [.underBar, .underDoubleBar, .underBrace, .underArrow, .underLeftArrow, .underDoubleArrow].contains(self) }
+    }
 
     /// 多行公式是不是按等号对齐：每行从第二格起，隔一格以关系符开头，例如 \begin{aligned}（自定规则）。
     /// 只看左边没有界符或是花括号的，免得把矩阵当成对齐。
@@ -172,7 +179,7 @@ public indirect enum Inline: Hashable, Codable, Sendable {
             symbol + Self.small(under, "₀₁₂₃₄₅₆₇₈₉", "_") + Self.small(over, "⁰¹²³⁴⁵⁶⁷⁸⁹", "^") + body.map(\.plainText).joined()
         case .boxed(let rows, _): rows.map { $0.map(\.plainText).joined() }.joined(separator: " ")
         case .table(let table): table.cells.flatMap(\.paragraphs).map(\.plainText).joined(separator: " ")
-        case .figure: ""
+        case .figure, .note, .bookmark: ""
         case .foreign(_, let title): "[" + title + "]"
         }
     }

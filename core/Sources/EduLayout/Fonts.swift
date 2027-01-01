@@ -2,10 +2,14 @@ import CoreBase
 import EduCore
 
 /// 数学字体。换字体只改这里的默认值，或在外部赋值。
-public struct MathFonts: Codable, Hashable {
+public struct MathFonts: Hashable, Sendable {
     public var variable = "STIXTwoText-Italic"
     public var upright = "STIXTwoText"
     public var symbol = "STIXTwoMath-Regular"
+    /// 斜体字母右上角伸出字格多少，千分之一字号。占宽要加上它，下标往回收同样多
+    public var corrections: [Character: CGFloat] = [:]
+    /// 逗号、分号紧跟前面，只在后面留空，LaTeX 是这样；EE 的字体两边各空一半
+    public var hugsComma = false
     public init() {}
 }
 
@@ -50,7 +54,7 @@ final class FontCache {
         if isStandard(font) { return .standard }
         // 微软雅黑的字母、数字用 Helvetica Neue 代替
         let family = font.family
-        return family.hasPrefix("STIX") ? .math : family == "Times New Roman" ? .times : family == "PingFang SC" || family == Self.yahei ? .yahei : .latin
+        return family.hasPrefix("STIX") || family == "PaperSmith Math" ? .math : family == "Times New Roman" ? .times : family == "PingFang SC" || family == Self.yahei ? .yahei : .latin
     }
     private static let yahei = "Helvetica Neue"
     /// 微软雅黑从空格到 ~ 的字宽，千分之一字高（6.30 版）

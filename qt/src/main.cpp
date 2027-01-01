@@ -1,6 +1,9 @@
 #include "MainWindow.h"
+#include "Platform.h"
 #include <QApplication>
+#include "Storage.h"
 #include <QFileOpenEvent>
+#include <QStandardPaths>
 
 /// 在访达里双击文件时，系统发来的是事件而不是参数
 class App : public QApplication {
@@ -25,8 +28,12 @@ int main(int argc, char **argv) {
     app.setApplicationDisplayName("PaperSmith");
     app.setStyle("Fusion");
     Core::start();
+    Platform::shareSketches();
+    Storage::use(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation));
+    Storage::load();
     MainWindow window;
     app.window = &window;
+    window.recover();
     const auto args = app.arguments();
     if (args.size() > 1) window.open(args[1]); else if (!app.waiting.isEmpty()) window.open(app.waiting);
     window.show();

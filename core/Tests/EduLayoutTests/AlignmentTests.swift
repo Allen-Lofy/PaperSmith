@@ -640,14 +640,14 @@ final class AlignmentTests: CoreTestCase {
         XCTAssertEqual(slashRect?.height ?? 0, 12.0, accuracy: 0.05)
 
         // 4. fontSheet 0x8000 位（wideFractionGap）使分母下移 +0.075 * size
-        var wideMetrics = MathMetrics(); wideMetrics.wideFractionGap = true
+        var wideMetrics = MathMetrics(); wideMetrics.look.compactFraction = false
         let wide = MathTypesetter(metrics: wideMetrics, style: style, hex: "#000000").box([.fraction(a, b)], size: 12)
         XCTAssertEqual(wide.descent - normal.descent, 12 * 0.075, accuracy: 0.02)
 
         // 5. fontSheet 0x0800 位（autoShrinkNestedFraction）使嵌套普通分式自动缩小
         let nestedInline: Inline = .fraction([.fraction(a, b)], [.text("c", .math)])
         let nestedPlain = setter.box([nestedInline], size: 12)
-        var autoMetrics = MathMetrics(); autoMetrics.autoShrinkNestedFraction = true
+        var autoMetrics = MathMetrics(); autoMetrics.look.shrinks = [.fraction]
         let nestedAuto = MathTypesetter(metrics: autoMetrics, style: style, hex: "#000000").box([nestedInline], size: 12)
         XCTAssertLessThan(nestedAuto.ascent, nestedPlain.ascent - 1.0)
         XCTAssertLessThan(nestedAuto.width, nestedPlain.width - 1.0)
@@ -723,7 +723,7 @@ final class AlignmentTests: CoreTestCase {
     func testBigOperatorsFollowFileScale() {
         func box(_ sum: Double, _ integral: Double, _ op: Inline) -> Box {
             var metrics = MathMetrics()
-            (metrics.sum, metrics.integral) = (sum, integral)
+            (metrics.look.sum.first, metrics.look.integral.first) = (Int((sum * 100).rounded()), Int((integral * 100).rounded()))
             return MathTypesetter(metrics: metrics, style: ParagraphStyle(), hex: "#000000").box([op], size: 10)
         }
         func sum(_ under: String) -> Inline { .operation("∑", over: nil, under: [.text(under, .math)], body: [], stacked: true) }

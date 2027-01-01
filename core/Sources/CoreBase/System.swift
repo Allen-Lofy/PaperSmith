@@ -1,12 +1,12 @@
 // 系统差别都收在这个模块里，上面的代码只写 import CoreBase。
-// Mac 上用系统自带的 Foundation，不占体积；别的系统只带精简的 FoundationEssentials（Data、UUID、JSON），不带完整的 Foundation。
+// Mac 上用系统自带的 Foundation，不占体积；编 Windows 版时用 windows/Essentials 里自己写的几样（Data、UUID、JSON）。
 // 有没有多用，编译成 wasm 时会报错，见 core/README.md
-#if canImport(FoundationEssentials)
-@_exported import FoundationEssentials
+#if EDU_SMALL
+@_exported import Essentials
 #else
 @_exported import Foundation
 #endif
-#if canImport(CoreGraphics)
+#if canImport(CoreGraphics) && !EDU_SMALL
 @_exported import CoreGraphics
 #endif
 #if canImport(WASILibc)
@@ -15,9 +15,11 @@
 @_exported import ucrt
 #elseif canImport(Glibc)
 @_exported import Glibc
+#elseif EDU_SMALL
+@_exported import Darwin
 #endif
 
-#if canImport(FoundationEssentials)
+#if EDU_SMALL || !canImport(Darwin)
 #if os(Windows)
 import WinSDK
 /// Windows 的轻量锁

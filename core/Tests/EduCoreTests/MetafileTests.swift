@@ -344,7 +344,7 @@ final class MetafileTests: CoreTestCase {
             zip.add("word/media/1.\(ext)",data)
             let (doc,notes) = try Document.docx(zip.data,name: "图",styles: ParagraphStyleTable(),symbols: map)
             XCTAssertEqual(notes,[])
-            let saved = try DocumentFile(doc,markup: Markup()).data()
+            let saved = try DocumentFile(doc,markup: Markup()).data(markup: Markup())
             let back = try DocumentFile.read(saved,markup: Markup(),map: map)
             let name = try XCTUnwrap(back.figures.values.first?.pictures?.first?.name)
             XCTAssertEqual(back.pictures[name],data)

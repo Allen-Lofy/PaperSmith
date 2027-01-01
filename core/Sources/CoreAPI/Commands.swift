@@ -3,42 +3,67 @@ import EduCore
 
 /// 界面能发来的命令，按名字找。按键、菜单、按钮都只写名字，对应关系放在界面的 JSON 里
 enum Commands {
-    typealias Command = (_ editor: Editor, _ extend: Bool) -> Bool
+    typealias Run = (_ editor: Editor, _ extend: Bool) -> Bool
+    struct Command {
+        var run: Run
+        /// 按钮要不要亮着、能不能点。两个分开写：写在一行时，编译器（Swift 6.1）把两个默认值当成同一个
+        var isOn: (Editor) -> Bool = { _ in false }
+        var isEnabled: (Editor) -> Bool = { _ in true }
+    }
+    nonisolated(unsafe) static let all: [String: Command] = {
+        var all = keys.mapValues { Command(run: $0) }.merging(actions) { $1 }
+        all["mode.normal"]!.isOn = { $0.mode == .normal }
+        all["mode.math"]!.isOn = { $0.mode == .math }
+        all["edit.undo"]!.isEnabled = { !$0.undos.isEmpty }
+        all["edit.redo"]!.isEnabled = { !$0.redos.isEmpty }
+        return all
+    }()
 
     static func run(_ name: String, in editor: Editor, extend: Bool) -> Bool {
         guard let command = all[name] else { return false }
         editor.finishComposition()
         if !keepsColumn.contains(name) { editor.forgetColumn() }
-        return command(editor, extend)
+        // 画布打开时，全选、删除是对图形的，打字、移动光标先离开画布
+        if editor.isDrawing, keys[name] != nil {
+            switch name {
+            case "edit.undo", "edit.redo": break
+            case "edit.selectAll": editor.pick(Set((editor.activeFigure?.elements ?? []).indices)); return true
+            case "delete.backward", "delete.forward": return editor.press(key: "delete")
+            default: editor.finishDrawing()
+            }
+        }
+        return command.isEnabled(editor) && command.run(editor, extend)
     }
 
     /// 上下移动时记着原来的横向位置
     private static let keepsColumn: Set = ["move.up", "move.down", "move.pageUp", "move.pageDown"]
 
-    private static func move(_ to: @escaping (Document, Caret) -> Caret?) -> Command { { e, extend in e.move(to(e.document, e.text.head), extend: extend) } }
+    private static func move(_ to: @escaping (Document, Caret) -> Caret?) -> Run { { e, extend in e.move(to(e.document, e.text.head), extend: extend) } }
     /// 有选区时，左右键先收起选区
-    private static func step(forward: Bool) -> Command {
+    private static func step(forward: Bool) -> Run {
         { e, extend in
             if !extend, !e.text.isEmpty { return e.move(forward ? e.text.range.end : e.text.range.start, extend: false) }
             return e.move(e.document.moved(e.text.head, forward: forward), extend: extend)
         }
     }
-    private static func delete(_ body: @escaping (inout Document, Caret) -> CaretSelection) -> Command {
+    private static func delete(_ body: @escaping (inout Document, Caret) -> CaretSelection) -> Run {
         { e, _ in
             guard e.text.isEmpty else { e.edit { d, s in CaretSelection(d.clear(s)) }; return true }
             e.edit(isTyping: true) { body(&$0, $1.head) }
+            e.findWords()
             return true
         }
     }
-    private static func mode(_ new: TextMode) -> Command {
+    private static func mode(_ new: TextMode) -> Run {
         { e, _ in
             // 有选区时转换选中的文字，否则只影响后续输入（A01 07:27）
-            if e.text.isEmpty { e.mode = new } else { e.edit { d, s in d.convert(s.range, to: new); return s } }
+            if e.text.isEmpty { e.mode = new } else if new == .math, e.convertScripts() { return true } else { e.edit { d, s in d.convert(s.range, to: new); return s } }
             return true
         }
     }
 
-    nonisolated(unsafe) static let all: [String: Command] = [
+    /// 打字、移动、删除
+    nonisolated(unsafe) private static let keys: [String: Run] = [
         "edit.undo": { e, _ in e.undo() },
         "edit.redo": { e, _ in e.redo() },
         "edit.selectAll": { e, _ in e.select(CaretSelection(anchor: e.document.start(of: 0), head: e.document.end(of: e.document.paragraphs.count - 1))); return true },
@@ -76,10 +101,13 @@ enum Commands {
             e.replaceSelection(with: [.softBreak])
             return true
         },
-        // 公式里跳槽，题干开头或选项段里加选项，其余插入制表符
+        // 公式里跳槽；几个空的答案之间补分号；题里后面还有空着的选项、答案、解析就跳过去；题干开头或选项段里加选项，其余插入制表符
         "insert.tab": { e, _ in
             let head = e.text.head, p = e.document.paragraphs[head.paragraph]
             if !head.path.isEmpty { return e.move(e.document.nextSlot(from: head), extend: false) }
+            // 有几个空的填空题，写完一个空的答案就补上分号，接着写下一个空的
+            if e.text.isEmpty, let gap = e.document.gapAnswer(at: head), gap.isWritten { e.mode = .normal; e.type(gap.mark); return true }
+            if e.text.isEmpty, let next = e.document.nextBlank(after: head) { return e.move(next, extend: false) }
             if p.kind == .options || (p.kind == .stem && head.offset == 0 && e.text.isEmpty) {
                 e.edit { d, s in let caret = d.clear(s); return CaretSelection(d.insertOption(at: caret) ?? caret) }
             } else { e.replaceSelection(with: [.tab]) }

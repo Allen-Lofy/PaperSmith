@@ -25,6 +25,8 @@ enum Op {
     case hint(TextLine, CGPoint)
     /// 一幅配图占的地方，不画出来，编辑时用
     case figure(String, CGRect)
+    /// 从这里到对应的 pieceEnd 是能单独出现的一块，不画出来，播放时用
+    case piece(PlayRule.Piece, CGRect), pieceEnd
     /// 整体缩放或倾斜后放在某一点
     case placed([Op], CGAffineTransform)
 
@@ -46,6 +48,8 @@ enum Op {
         case .image(let image, let r): return .image(image, r.offsetBy(dx: dx, dy: dy))
         case .hint(let l, let p): return .hint(l, CGPoint(x: p.x + dx, y: p.y + dy))
         case .figure(let name, let r): return .figure(name, r.offsetBy(dx: dx, dy: dy))
+        case .piece(let kind, let r): return .piece(kind, r.offsetBy(dx: dx, dy: dy))
+        case .pieceEnd: return self
         case .placed(let ops, let t): return .placed(ops, t.concatenating(CGAffineTransform(translationX: dx, y: dy)))
         }
     }
@@ -243,6 +247,11 @@ struct Box {
     }
 
     func height(in style: ParagraphStyle) -> CGFloat { placement(in: style).height }
+
+    /// 标成播放时能单独出现的一块
+    mutating func mark(_ kind: PlayRule.Piece, _ frame: CGRect? = nil) {
+        if !ops.isEmpty { ops = [.piece(kind, frame ?? CGRect(x: 0, y: -ascent, width: width, height: height))] + ops + [.pieceEnd] }
+    }
 
     mutating func add(_ other: Box, x: CGFloat, y: CGFloat = 0) {
         ops += other.ops.map { $0.moved(x, y) }

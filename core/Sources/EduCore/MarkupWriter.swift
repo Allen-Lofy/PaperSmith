@@ -151,6 +151,15 @@ extension Markup {
                 case .underBar, .underDoubleBar: "underline"
                 case .dot: "dot"
                 case .doubleDot: "ddot"
+                case .tripleDot: "dddot"
+                case .acute: "acute"
+                case .grave: "grave"
+                case .breve: "breve"
+                case .check: "check"
+                case .ring: "mathring"
+                case .underArrow: "underrightarrow"
+                case .underLeftArrow: "underleftarrow"
+                case .underDoubleArrow: "underleftrightarrow"
                 case .overBrace: "overbrace"
                 case .underBrace: "underbrace"
                 }
@@ -186,7 +195,9 @@ extension Markup {
             case .boxed(let rows, _) where rows.count == 1 && rows[0].allSatisfy(\.isMath): set(true); out += "\\boxed{" + write(rows[0], inMath: true) + "}"
             case .boxed(let rows, _): set(false); out += rows.map { write($0, inMath: false) }.joined(separator: "\\br ")
             case .table(let table): set(false); out += table.cells.flatMap(\.paragraphs).map { write($0.content, inMath: false) }.joined(separator: "\\tab ")
-            case .figure: break
+            // 书签在标记里没有写法，由文件格式另存
+            case .figure, .bookmark: break
+            case .note(let note): set(false); out += (note.isEnd ? "\\endnote{" : "\\footnote{") + note.rows.map { write($0, inMath: false) }.joined(separator: "\\br ") + "}"
             case .foreign(_, let title): set(false); out += "[" + title + "]"
             case .fence(let left, let right, let rows):
                 // LaTeX 没有树状线和分类框，写成大括号
@@ -221,11 +232,13 @@ extension Markup {
         return run.text.allSatisfy { $0.isLetter || $0.isNumber || isIntegral && "+-−()".contains($0) }
     }
 
+    private static let command = try! TextPattern("\\\\[A-Za-z]+")
+
     /// 右方括号只在根指数里转义，别处写成 \] 会被别的软件当作公式结束。
     private func escape(_ s: String, inMath: Bool, inIndex: Bool = false) -> String {
         // 不认识的命令原样留着
-        if inMath, let command = s.firstMatch(of: #/\\[A-Za-z]+/#) {
-            return escape(String(s[..<command.range.lowerBound]), inMath: true, inIndex: inIndex) + command.output + " " + escape(String(s[command.range.upperBound...]), inMath: true, inIndex: inIndex)
+        if inMath, let command = Self.command.matches(in: s, limit: 1).first?.range {
+            return escape(s.part(0..<command.lowerBound), inMath: true, inIndex: inIndex) + s.part(command) + " " + escape(s.part(command.upperBound..<s.utf16.count), inMath: true, inIndex: inIndex)
         }
         return s.map { c in
             switch c {

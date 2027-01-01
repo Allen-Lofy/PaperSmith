@@ -84,6 +84,7 @@ public extension Inline {
         case .limits(let base, let over, let under, _): [base] + [over, under].compactMap { $0 }
         case .operation(_, let over, let under, let body, _): [over, under].compactMap { $0 } + [body]
         case .boxed(let rows, _): rows
+        case .note(let note): note.rows
         // 单元格里的空段用空列表表示，不放方框
         case .table(let table): table.cells.flatMap { $0.paragraphs.map(\.content) }
         default: []
@@ -112,6 +113,7 @@ public extension Inline {
             if i == last { return .operation(symbol, over: over, under: under, body: new, stacked: stacked) }
             return over != nil && i == 0 ? .operation(symbol, over: new, under: under, body: body, stacked: stacked) : .operation(symbol, over: over, under: new, body: body, stacked: stacked)
         case .boxed(var rows, let look): rows[i] = new; return .boxed(rows, look)
+        case .note(var note): note.rows[i] = new; return .note(note)
         case .table(var table):
             guard let place = table.place(of: i) else { return self }
             table.cells[place.cell].paragraphs[place.paragraph].content = new
@@ -121,9 +123,10 @@ public extension Inline {
     }
 
     /// 所有槽都还没填。
-    var isBlank: Bool { if case .table = self { false } else { !groups.isEmpty && groups.allSatisfy { $0.allSatisfy { $0 == .slot || $0 == .tab } } } }
+    var isBlank: Bool { if case .note(let note) = self { note.rows.allSatisfy(\.isEmpty) } else if case .table = self { false } else { !groups.isEmpty && groups.allSatisfy { $0.allSatisfy { $0 == .slot || $0 == .tab } } } }
+    var isNote: Bool { if case .note = self { true } else { false } }
     /// 里面是段落而不是公式
-    var holdsParagraphs: Bool { if case .table = self { true } else { false } }
+    var holdsParagraphs: Bool { switch self { case .table, .note: true; default: false } }
 }
 
 public extension Array where Element == Inline {

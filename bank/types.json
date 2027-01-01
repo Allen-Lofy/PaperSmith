@@ -1,0 +1,18 @@
+{
+  "说明": "内置题型。没写的项用默认值：单选、四个选项、A B C D、可以打乱、全对才给分、满分组卷时再定",
+  "types": [
+    { "id": "single_choice", "name": "单选题", "base": "choice" },
+    { "id": "multi_choice", "name": "多选题", "base": "choice", "multiple": true, "min_answers": 2, "scoring": { "full": 6, "partial": "per_correct" } },
+    { "id": "indefinite_choice", "name": "不定项选择题", "base": "choice", "multiple": true, "scoring": { "partial": "per_correct" } },
+    { "id": "combo_choice", "name": "组合选择题", "base": "choice", "statements": true, "shuffle": false },
+    { "id": "judge", "name": "判断题", "base": "judge", "option_count": 0 },
+    { "id": "fill", "name": "填空题", "base": "fill" },
+    { "id": "solution", "name": "解答题", "base": "solution", "layout": { "answer_lines": 8 } },
+    { "id": "group", "name": "题组", "base": "group" },
+    { "id": "reading", "name": "阅读理解", "base": "group" },
+    { "id": "cloze", "name": "完形填空", "base": "cloze", "layout": { "option_columns": 4 } },
+    { "id": "seven_five", "name": "七选五", "base": "shared_choice", "option_count": 7, "shuffle": false },
+    { "id": "grammar_fill", "name": "语法填空", "base": "fill" },
+    { "id": "essay", "name": "作文", "base": "essay", "layout": { "answer_lines": 15 } }
+  ]
+}

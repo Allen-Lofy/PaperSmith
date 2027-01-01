@@ -105,7 +105,7 @@ public final class WsdSource: Hashable, Sendable {
     /// 刚打开时的全部段落和分节
     let paragraphs: [Paragraph]
     let sections: [String: PageSection]
-    let edition: Edition
+    let edition: Edition, playback: Playback?
     /// 刚打开时的样式表
     public let styles: ParagraphStyleTable
     /// 打开时不能显示、但会保留的内容
@@ -117,7 +117,7 @@ public final class WsdSource: Hashable, Sendable {
         canvasFormulaInfos = result.canvasFormulaInfos
         (origins, objects, tables, figures, cells) = (result.origins, result.objects, result.tables, result.figures, result.cells)
         (page, master, notes, grids) = (result.page, result.master, result.notes, result.grids)
-        edition = document.edition
+        (edition, playback) = (document.edition, document.playback)
         (cellPages, pageStarts) = (result.cellPages, result.pageStarts)
         (paragraphs, sections, fixed, styles) = (document.paragraphs, document.sections, result.fixed, document.styles)
     }
@@ -128,15 +128,7 @@ public final class WsdSource: Hashable, Sendable {
     public var halvesPunctuation: Bool { file.styles.halvesPunctuation }
     /// 多级编号各级之间的字符，1.2 或 1-2
     public var numberSeparator: String { file.styles.numberSeparator }
-    public var scriptScale: Double { file.styles.scriptScale }
-    public var integralScale: Double { file.styles.integralScale }
-    public var sumScale: Double { file.styles.sumScale }
-    public var nestedIntegralScale: Double { file.styles.nestedIntegralScale }
-    public var nestedSumScale: Double { file.styles.nestedSumScale }
-    public var subScriptScale: Double { file.styles.subScriptScale }
-    public var smallFractionScale: Double { file.styles.smallFractionScale }
-    public var nestedSmallFractionScale: Double { file.styles.nestedSmallFractionScale }
-    public var fontSheetFlags: UInt32 { file.styles.fontSheetFlags }
+    public var mathLook: MathLook { file.styles.mathLook }
     /// 选项基准字体的字高（磅），选项的右边预留和列间最小空都按它算
     public var optionChoiceFontSize: Double {
         let hundredths = (file.styles.fonts[file.styles.choiceFont] ?? file.styles.fonts[0])?.size ?? 1050

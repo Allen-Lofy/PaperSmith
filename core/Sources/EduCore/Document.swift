@@ -7,6 +7,7 @@ public struct PageSetup: Codable, Hashable, Sendable {
     /// 装订线：左边另外多留的宽度，毫米
     public var gutter = 0.0
     public var seal: PageSeal?
+    public var backdrop: PageBackdrop?
     /// 文字左边到纸边的距离和版心宽，毫米
     public var textLeft: Double { left + gutter }
     public var textWidth: Double { width - left - gutter - right }
@@ -18,7 +19,7 @@ public struct PageSetup: Codable, Hashable, Sendable {
     public var header = "", footer = ""
     public init() {}
 
-    enum CodingKeys: String, CodingKey { case name, width, height, top, bottom, left, right, columns, columnGap, keepsQuestions, header, footer, gutter, seal }
+    enum CodingKeys: String, CodingKey { case name, width, height, top, bottom, left, right, columns, columnGap, keepsQuestions, header, footer, gutter, seal, backdrop }
 
     /// 只写和默认值不同的字段也能读。
     public init(from decoder: Decoder) throws {
@@ -31,6 +32,7 @@ public struct PageSetup: Codable, Hashable, Sendable {
             try read(key, path)
         }
         seal = try c.decodeIfPresent(PageSeal.self, forKey: .seal)
+        backdrop = try c.decodeIfPresent(PageBackdrop.self, forKey: .backdrop)
         try read(.columns, \.columns)
         try read(.columnGap, \.columnGap)
         try read(.keepsQuestions, \.keepsQuestions)
@@ -63,6 +65,8 @@ public struct PageSection: Codable, Hashable, Sendable {
     /// 这一节的第一页必须是奇数页或偶数页，不是时页码多跳一个
     public enum Parity: String, Codable, Hashable, Sendable { case odd, even }
     public var startsOn: Parity?
+    /// 播放时换到这一节各页的效果，nil 为用整份文档的
+    public var turn: PageTurn?
 
     /// 前面排到 previous 页时，这一节的第一页是第几页
     public func firstNumber(after previous: Int) -> Int {
@@ -125,6 +129,10 @@ public struct Document: Identifiable, Hashable, Sendable {
     public var sections: [String: PageSection] = [:]
     /// 输出时答案、解析、留白显示到什么程度
     public var edition = Edition.all
+    /// 播放设置，nil 为没设过，按出厂的几条
+    public var playback: Playback?
+    /// 公式的大小、间距和样子
+    public var mathLook = MathLook()
     /// 从 .wsd 打开时保留的原文件，保存时没改的部分照抄
     public var source: WsdSource?
 

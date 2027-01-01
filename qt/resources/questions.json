@@ -1,0 +1,19 @@
+{
+  "说明": "点一下就插入的空白题。id 对应命令 question.new.id；body 是题目内容，写法见 bank/README.md，空着的选项、答案、解析会留好位置。lines 是题干下面另起的几行。加一种只在这里加一段，再到 commands.json 的 home、ribbon.json 里放按钮。prompts 是空着的地方显示的灰字，只在屏幕上，不打印",
+  "starts": [
+    { "id": "choice", "title": "单选题", "body": { "kind": "choice", "stem": "（　　）", "options": [{}, {}, {}, {}] } },
+    { "id": "multi", "title": "多选题", "body": { "kind": "choice", "stem": "（多选）（　　）", "options": [{}, {}, {}, {}] } },
+    { "id": "fill", "title": "填空题", "body": { "kind": "fill", "stem": "{{blank:1}}。" } },
+    { "id": "solution", "title": "解答题", "body": { "kind": "solution", "stem": "" }, "lines": ["（1）", "（2）"] }
+  ],
+  "prompts": {
+    "stem": "在这里写题目",
+    "stemChoice": "题目写在括号前面，写完按 Tab",
+    "stemFill": "题目写在横线前面或后面，写完按 Tab。不止一个空就点“加一个空”",
+    "part": "写这一问，不要就删掉这一行",
+    "option": "选项",
+    "answer": "写答案",
+    "answers": "写第 1 个空的答案，写完按 Tab 写下一个空的",
+    "analysis": "写解析"
+  }
+}

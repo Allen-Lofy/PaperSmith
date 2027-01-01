@@ -34,7 +34,8 @@ public extension Document {
         if forward {
             if caret.offset < list.editableLength {
                 let unit = list.unit(at: caret.offset)!
-                return unit.groups.isEmpty ? caret.at(caret.offset + 1) : enter(caret, unit: caret.offset, slot: 0, atEnd: false)
+                // 注文在页底，左右移动时从编号上越过去
+                return unit.groups.isEmpty || unit.isNote ? caret.at(caret.offset + 1) : enter(caret, unit: caret.offset, slot: 0, atEnd: false)
             }
             if let step = caret.path.last {
                 let outer = caret.leaving(after: false)
@@ -45,7 +46,7 @@ public extension Document {
         }
         if caret.offset > (caret.path.isEmpty ? firstOffset(caret.paragraph) : 0) {
             let unit = list.unit(at: caret.offset - 1)!
-            return unit.groups.isEmpty ? caret.at(caret.offset - 1) : enter(caret, unit: caret.offset - 1, slot: unit.groups.count - 1, atEnd: true)
+            return unit.groups.isEmpty || unit.isNote ? caret.at(caret.offset - 1) : enter(caret, unit: caret.offset - 1, slot: unit.groups.count - 1, atEnd: true)
         }
         if let step = caret.path.last {
             let outer = caret.leaving(after: false)
@@ -228,6 +229,13 @@ public extension Document {
     private mutating func insertRow(at caret: Caret) -> Caret? {
         guard let step = caret.path.last else { return nil }
         let outer = caret.leaving(after: false)
+        if case .note(var note)? = list(at: outer).unit(at: step.offset) {
+            let row = note.rows[step.slot], offset = min(caret.offset, row.length)
+            note.rows[step.slot] = row.slice(0..<offset)
+            note.rows.insert(row.slice(offset..<row.length), at: step.slot + 1)
+            paragraphs[caret.paragraph].content.updateList(at: outer.path) { $0 = $0.replacing(step.offset..<(step.offset + 1), with: [.note(note)]) }
+            return Caret(paragraph: caret.paragraph, path: outer.path + [CaretStep(offset: step.offset, slot: step.slot + 1)])
+        }
         guard case .fence(let l, let r, var rows)? = list(at: outer).unit(at: step.offset) else { return nil }
         let row = rows[step.slot], offset = min(caret.offset, row.length)
         let tail = row.isPlaceholder ? [] : row.slice(offset..<row.length)
@@ -344,6 +352,13 @@ public extension Document {
         if case .table = unit { return joinCellParagraph(at: caret) ?? caret }
         // 整个结构都是空的：连同结构一起删
         if unit.isBlank { return delete(CaretRange(outer, outer.at(step.offset + 1))) }
+        if case .note(var note) = unit {
+            guard step.slot > 0 else { return caret }
+            let above = note.rows[step.slot - 1], row = note.rows.remove(at: step.slot)
+            note.rows[step.slot - 1] = above.joined(with: row)
+            paragraphs[caret.paragraph].content.updateList(at: outer.path) { $0 = $0.replacing(step.offset..<(step.offset + 1), with: [.note(note)]) }
+            return Caret(paragraph: caret.paragraph, path: outer.path + [CaretStep(offset: step.offset, slot: step.slot - 1)], offset: above.length)
+        }
         // 多行结构：与上一行合并
         if case .fence(let l, let r, var rows) = unit, step.slot > 0 {
             let above = rows[step.slot - 1].isPlaceholder ? [] : rows[step.slot - 1]

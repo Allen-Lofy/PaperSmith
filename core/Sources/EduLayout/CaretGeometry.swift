@@ -6,6 +6,11 @@ public struct ColumnLine {
     public var place: TablePlace, index: Int, x: CGFloat, scale: CGFloat
 }
 
+private extension LaidPage {
+    /// 正文的行，接着是注文的行
+    var all: [LaidLine] { notes.isEmpty ? lines : lines + notes }
+}
+
 /// 光标与坐标互换。所有坐标都是页面坐标，y 向下。
 public extension DocumentLayout {
     private struct Place { var page: Int; var line: Int; var spot: Spot }
@@ -13,7 +18,7 @@ public extension DocumentLayout {
     private func place(of caret: Caret) -> Place? {
         var fallback: Place?
         for (p, page) in pages.enumerated() {
-            for (l, line) in page.lines.enumerated() where line.paragraph == caret.paragraph {
+            for (l, line) in page.all.enumerated() where line.paragraph == caret.paragraph {
                 for spot in line.spots where spot.offset == caret.offset && spot.path == caret.path {
                     if spot.isLineEnd == caret.upstream { return Place(page: p, line: l, spot: spot) }
                     fallback = Place(page: p, line: l, spot: spot)
@@ -53,7 +58,7 @@ public extension DocumentLayout {
     /// 上下移动。公式里先在上下槽之间走，走不动再换行。x 是要保持的横向位置。
     func vertical(from caret: Caret, down: Bool, x: CGFloat) -> Caret? {
         guard let here = place(of: caret) else { return nil }
-        let line = pages[here.page].lines[here.line]
+        let line = pages[here.page].all[here.line]
         if !caret.path.isEmpty {
             let middle = (here.spot.top + here.spot.bottom) / 2
             let zone = zone(of: caret, in: line)
@@ -65,15 +70,18 @@ public extension DocumentLayout {
             }
             if let best = candidates.min(by: { score($0, x, middle) < score($1, x, middle) }) { return self.caret(for: best, in: line) }
         }
-        var (page, index) = (here.page, here.line)
+        // 在注文里只在注文之间走，正文里不走进注文
+        let isNote = here.line >= pages[here.page].lines.count
+        func lines(_ page: Int) -> [LaidLine] { isNote ? pages[page].notes : pages[page].lines }
+        var (page, index) = (here.page, isNote ? here.line - pages[here.page].lines.count : here.line)
         while true {
             index += down ? 1 : -1
-            while !pages[page].lines.indices.contains(index) {
+            while !lines(page).indices.contains(index) {
                 page += down ? 1 : -1
                 guard pages.indices.contains(page) else { return nil }
-                index = down ? 0 : pages[page].lines.count - 1
+                index = down ? 0 : lines(page).count - 1
             }
-            let target = pages[page].lines[index]
+            let target = lines(page)[index]
             // 换到另一栏时，按栏内的相对位置对齐
             let x = x - line.origin + target.origin
             guard !target.zones.isEmpty else { return nearest(to: CGPoint(x: x, y: target.baseline - 3), in: target) }
@@ -94,7 +102,7 @@ public extension DocumentLayout {
     /// 所在行的首尾，只取正文层的位置；在表格里是这一格的那一行。
     func lineEdge(of caret: Caret, end: Bool) -> Caret? {
         guard let here = place(of: caret) else { return nil }
-        let line = pages[here.page].lines[here.line], depth = zone(of: caret, in: line).map { $0.path.count + 1 } ?? 0, path = Array(caret.path.prefix(depth))
+        let line = pages[here.page].all[here.line], depth = max(zone(of: caret, in: line).map { $0.path.count + 1 } ?? 0, document.notePlace(at: caret).map { $0.caret.path.count + 1 } ?? 0), path = Array(caret.path.prefix(depth))
         let level = line.spots.filter { $0.path == path }
         // 一格里有几行时取竖向最近的一行
         let near = level.map { abs($0.bottom - here.spot.bottom) }.min() ?? 0
@@ -132,7 +140,7 @@ public extension DocumentLayout {
     func rects(of range: CaretRange, page: Int) -> [CGRect] {
         guard !range.isEmpty, pages.indices.contains(page) else { return [] }
         let depth = range.start.path.count
-        return pages[page].lines.compactMap { line in
+        return pages[page].all.compactMap { line in
             guard range.paragraphs.contains(line.paragraph) else { return nil }
             let lower = line.paragraph == range.start.paragraph ? range.start.offset : 0
             let upper = line.paragraph == range.end.paragraph ? range.end.offset : Int.max

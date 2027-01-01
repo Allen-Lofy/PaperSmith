@@ -1,0 +1,97 @@
+{
+  "services": [
+    {
+      "id": "deepseek",
+      "name": "DeepSeek",
+      "url": "https://api.deepseek.com",
+      "help": "https://platform.deepseek.com/api_keys",
+      "isAnthropic": false,
+      "models": [
+        { "id": "deepseek-flash", "name": "deepseek-flash", "seesPictures": true },
+        { "id": "deepseek-v4-pro", "name": "deepseek-v4-pro", "seesPictures": false }
+      ]
+    },
+    {
+      "id": "qwen",
+      "name": "通义千问",
+      "url": "https://dashscope.aliyuncs.com/compatible-mode/v1",
+      "help": "https://bailian.console.aliyun.com/?tab=model#/api-key",
+      "isAnthropic": false,
+      "models": [
+        { "id": "qwen-vl-max", "name": "qwen-vl-max", "seesPictures": true }
+      ]
+    },
+    {
+      "id": "kimi",
+      "name": "Kimi",
+      "url": "https://api.moonshot.cn/v1",
+      "help": "https://platform.kimi.com/console/api-keys",
+      "isAnthropic": false,
+      "models": []
+    },
+    {
+      "id": "glm",
+      "name": "智谱 GLM",
+      "url": "https://open.bigmodel.cn/api/paas/v4",
+      "help": "https://bigmodel.cn/usercenter/proj-mgmt/apikeys",
+      "isAnthropic": false,
+      "models": []
+    },
+    {
+      "id": "doubao",
+      "name": "豆包",
+      "url": "https://ark.cn-beijing.volces.com/api/v3",
+      "help": "https://console.volcengine.com/ark/region:ark+cn-beijing/apiKey",
+      "isAnthropic": false,
+      "models": []
+    },
+    {
+      "id": "siliconflow",
+      "name": "硅基流动",
+      "url": "https://api.siliconflow.cn/v1",
+      "help": "https://cloud.siliconflow.cn/account/ak",
+      "isAnthropic": false,
+      "models": []
+    },
+    {
+      "id": "openai",
+      "name": "OpenAI",
+      "url": "https://api.openai.com/v1",
+      "help": "https://platform.openai.com/api-keys",
+      "isAnthropic": false,
+      "models": []
+    },
+    {
+      "id": "anthropic",
+      "name": "Claude",
+      "url": "https://api.anthropic.com/v1",
+      "help": "https://platform.claude.com/keys/api-keys",
+      "isAnthropic": true,
+      "models": []
+    },
+    {
+      "id": "gemini",
+      "name": "Gemini",
+      "url": "https://generativelanguage.googleapis.com/v1beta/openai",
+      "help": "https://aistudio.google.com/apikey",
+      "isAnthropic": false,
+      "models": []
+    },
+    {
+      "id": "openrouter",
+      "name": "OpenRouter",
+      "url": "https://openrouter.ai/api/v1",
+      "help": "https://openrouter.ai/settings/keys",
+      "isAnthropic": false,
+      "models": []
+    },
+    {
+      "id": "custom",
+      "name": "自定义",
+      "url": "",
+      "help": "",
+      "isAnthropic": false,
+      "models": []
+    }
+  ]
+}

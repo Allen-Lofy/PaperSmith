@@ -440,7 +440,7 @@ final class WsdTests: CoreTestCase {
         var old = try open(d.wsdData(map: map))
         let key = try XCTUnwrap(old.source?.figures.keys.first)
         old.figures[key]?.offset?[0] += 2.8
-        var back = try DocumentFile.read(DocumentFile(old, markup: Markup()).data(), markup: Markup(), map: map)
+        var back = try DocumentFile.read(DocumentFile(old, markup: Markup()).data(markup: Markup()), markup: Markup(), map: map)
         XCTAssertEqual(back.figures[key], old.source?.figures[key])
         back.paragraphs[0].content.append(.text("改", .normal))
         XCTAssertNoThrow(try back.wsdData(map: map))
@@ -527,10 +527,10 @@ final class WsdTests: CoreTestCase {
     func testCarriesSource() throws {
         let data = sample().data(), markup = Markup()
         var d = try open(data)
-        d = try DocumentFile.read(DocumentFile(d, markup: markup).data(), markup: markup, map: map)
+        d = try DocumentFile.read(DocumentFile(d, markup: markup).data(markup: markup), markup: markup, map: map)
         XCTAssertEqual(try d.wsdData(), data)
         d.insert([.text("改", .normal)], at: Caret(paragraph: 2, offset: 0))
-        d = try DocumentFile.read(DocumentFile(d, markup: markup).data(), markup: markup, map: map)
+        d = try DocumentFile.read(DocumentFile(d, markup: markup).data(markup: markup), markup: markup, map: map)
         XCTAssertEqual(try open(d.wsdData()).paragraphs[2].plainText, "改求值")
     }
 
@@ -1361,9 +1361,9 @@ extension WsdTests {
 
         var doc = try open(raw)
         let src = try XCTUnwrap(doc.source)
-        XCTAssertEqual(src.fontSheetFlags, 0xdd65)
-        XCTAssertEqual(src.smallFractionScale, 0.80, accuracy: 0.001)
-        XCTAssertEqual(src.nestedSmallFractionScale, 0.90, accuracy: 0.001)
+        XCTAssertEqual(src.mathLook.flags, 0xdd65)
+        XCTAssertEqual(src.mathLook.small.first, 80)
+        XCTAssertEqual(src.mathLook.small.second, 90)
 
         // 校验导入的 FractionStyle（0x0100 瞬态位应被屏蔽为 nil；旧 0x0030 子框 0000 仅无线不缩 60%）
         let expectedStyles: [FractionStyle?] = [

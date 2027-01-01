@@ -1,0 +1,6 @@
+[
+  { "name": "灰度", "detail": "去掉颜色，适合黑白打印", "look": { "saturation": -100 } },
+  { "name": "怀旧", "detail": "偏暖的棕褐色调", "look": { "contrast": 10, "tint": "#8C6239" } },
+  { "name": "淡化", "detail": "浅色柔和，适合做底图", "look": { "brightness": 40, "contrast": -30, "transparency": 25 } },
+  { "name": "加深", "detail": "增强黑白反差，线条更清楚", "look": { "brightness": -15, "contrast": 40 } }
+]

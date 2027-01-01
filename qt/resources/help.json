@@ -1,0 +1,574 @@
+{
+  "说明": "给新手看的话。commands 按命令名写：say 是点了会怎样，一句话，鼠标停在按钮上、搜索命令时显示；find 是还能用哪些说法搜到，空格隔开。reasons 是按钮变灰的原因，以点结尾的管一类，写得最具体的算；output 是看输出效果时的，drawing 是正在画图时的。tips 是状态栏里跟着光标变的一句话，{key} 换成空格或 Tab，{next} 换成 nexts 里的一条。gap 里的 {letter} 是第几个空，{alt} 换成左边的 ⌥ 或 Alt。math 是打数学时右下角的小抄",
+  "output": "正在看输出效果，先点“回到编辑”",
+  "drawing": "正在画图，先点一下旁边的正文",
+  "tips": {
+    "drawing": "正在画图，画完点一下旁边的正文",
+    "selected": "按 F6 变成数学字体，按 F9 标成一道试题",
+    "cell": "按 Tab 到下一格",
+    "numerator": "按{key}到分母",
+    "slot": "按{key}到下一格",
+    "slotEnd": "按{key}出来，接着往后写",
+    "math": "正在打数学，按空格回到中文",
+    "blank": "按 Tab 写{next}",
+    "question": "写完了就点“下一题”接着出",
+    "body": "选中几段，按 F9 就标成一道试题",
+    "gap": "写第 {letter} 个空的答案",
+    "formula": "这像公式：按一下{alt}切到数学再打；打好了的，选中后点“数学”"
+  },
+  "nexts": {
+    "stem": "题目",
+    "stemChoice": "题目",
+    "stemFill": "题目",
+    "part": "下一问",
+    "option": "选项 {letter}",
+    "answer": "答案",
+    "analysis": "解析",
+    "gap": "第 {letter} 个空的答案",
+    "answers": "第 1 个空的答案"
+  },
+  "reasons": [
+    {
+      "ids": [
+        "question.solve",
+        "question.forward",
+        "question.cancel",
+        "question.remove",
+        "question.next",
+        "question.pageBreak"
+      ],
+      "why": "先把光标放在一道题里"
+    },
+    {
+      "ids": [
+        "question.answer",
+        "question.analysis"
+      ],
+      "why": "先把光标放在题目下面的一段里"
+    },
+    {
+      "ids": [
+        "columns."
+      ],
+      "why": "先把光标放在选项上"
+    },
+    {
+      "ids": [
+        "table."
+      ],
+      "why": "先把光标放进一张表格里"
+    },
+    {
+      "ids": [
+        "table.merge"
+      ],
+      "why": "先在表格里拖着选中几格"
+    },
+    {
+      "ids": [
+        "draw."
+      ],
+      "why": "先画一个图形，再点中它"
+    },
+    {
+      "ids": [
+        "draw.close",
+        "draw.lock",
+        "draw.place."
+      ],
+      "why": "先点“画图”，在纸上打开一块画布"
+    },
+    {
+      "ids": [
+        "draw.group",
+        "draw.align."
+      ],
+      "why": "先选中两个以上的图形"
+    },
+    {
+      "ids": [
+        "draw.ungroup"
+      ],
+      "why": "先点中一组组合过的图形"
+    },
+    {
+      "ids": [
+        "draw.editAxes"
+      ],
+      "why": "先点中一个坐标轴"
+    },
+    {
+      "ids": [
+        "draw.geosketch",
+        "draw.saveSketch"
+      ],
+      "why": "先把光标放在画了图形的画布上"
+    },
+    {
+      "ids": [
+        "parts.edit"
+      ],
+      "why": "先点中一个部件"
+    },
+    {
+      "ids": [
+        "parts.crop",
+        "parts.adjust"
+      ],
+      "why": "先点中一张图片"
+    },
+    {
+      "ids": [
+        "play.media"
+      ],
+      "why": "先点中一段视频或音频"
+    },
+    {
+      "ids": [
+        "edit.cut",
+        "edit.copy",
+        "edit.copyLatex",
+        "dict.add",
+        "text.underline"
+      ],
+      "why": "先选中一些文字"
+    },
+    {
+      "ids": [
+        "insert.calculate"
+      ],
+      "why": "先选中一个算式"
+    },
+    {
+      "ids": [
+        "level.up"
+      ],
+      "why": "已经是最深的一级"
+    },
+    {
+      "ids": [
+        "level.down"
+      ],
+      "why": "已经是最靠外的一级"
+    },
+    {
+      "ids": [
+        "insert.toc.update"
+      ],
+      "why": "文档里还没有目录"
+    },
+    {
+      "ids": [
+        "show.all"
+      ],
+      "why": "现在没有藏起来的内容"
+    },
+    {
+      "ids": [
+        "edit.undo"
+      ],
+      "why": "没有可以撤销的"
+    },
+    {
+      "ids": [
+        "edit.redo"
+      ],
+      "why": "没有可以重做的"
+    }
+  ],
+  "commands": {
+    "draw.place": { "say": "选图是跟着字走、放在字旁还是盖在字上", "find": "插图位置 文字环绕 图文布局" },
+    "draw.place.right": { "say": "把图放在右边，正文从图的左边绕过去", "find": "图在右边 右图左字 右侧环绕" },
+    "draw.place.left": { "say": "把图放在左边，正文从图的右边绕过去", "find": "图在左边 左图右字 左侧环绕" },
+    "draw.place.center": { "say": "让图自己占一行，两边不排字", "find": "图占一行 插图居中 图片独占" },
+    "draw.place.inline": { "say": "把图当作一个字，改正文时它会一起挪", "find": "嵌入正文 随字移动 插图跟文字" },
+    "draw.place.free": { "say": "把图叠在正文上，摆图时不用给它腾行", "find": "浮动图片 盖住正文 图片悬浮" },
+    "draw.forward": { "say": "把选中的图往前叠一层，让它盖住下一层", "find": "调高图层 前移一层 往前叠" },
+    "draw.backward": { "say": "把选中的图往后叠一层，让前一层盖住它", "find": "调低图层 后移一层 往后叠" },
+    "draw.lock": { "say": "画布大小不再变，点到外面也不会退出画图", "find": "固定画图区域 防止误拖 锁住图框" },
+    "draw.line": { "say": "", "find": "画线段 两点连线 画直边" },
+    "draw.polyline": { "say": "", "find": "多段连线 画锯齿 连续线段" },
+    "draw.rect": { "say": "", "find": "画长方形 画方框 四边框" },
+    "draw.circle": { "say": "", "find": "按半径画 画个整圈 以中心画" },
+    "draw.diameter": { "say": "按一条穿过圆心的线段来画圆", "find": "两端定圆 画两点圆 线段定圆" },
+    "draw.ellipse": { "say": "", "find": "画扁圆 画长圆 画蛋形" },
+    "draw.arc": { "say": "", "find": "画弧线 画半圈 画一段弧" },
+    "draw.polygon": { "say": "", "find": "画多边图 闭合折线 多条直边" },
+    "draw.polygon3": { "say": "", "find": "等边三角形 画等边三角 三边相等" },
+    "draw.polygon4": { "say": "", "find": "画四方框 画等边四边 四边等长" },
+    "draw.polygon5": { "say": "", "find": "画等边五边 五边等长 画五边图" },
+    "draw.polygon6": { "say": "", "find": "画等边六边 六边等长 蜂窝格形" },
+    "draw.polygon8": { "say": "", "find": "画等边八边 八边等长 画八边图" },
+    "draw.curve": { "say": "", "find": "画弯线 贝塞尔线 平滑线" },
+    "draw.axes": { "say": "", "find": "画横纵轴 画直角坐标 画坐标系" },
+    "draw.function": { "say": "按给出的式子画出对应的图像", "find": "画图像 按式作图 画解析式" },
+    "draw.point": { "say": "", "find": "标位置 画记号" },
+    "draw.label": { "say": "给图上的顶点写字母，字母可以摆在旁边", "find": "标顶点 加字母 写点名" },
+    "draw.formula": { "say": "在图上放一个能填写算式的框", "find": "图上写算式 插入数学框 图中加公式" },
+    "draw.geosketch": { "say": "把这幅图送到 GeoSketch 里接着画", "find": "打开几何画板 外部改图 动态几何" },
+    "draw.saveSketch": { "say": "把这幅图另存成 GeoSketch 能打开的文件", "find": "存几何图 导出画板 另存图形" },
+    "draw.transform": { "say": "给选中的图套上拖动框，拖边角就能改大小", "find": "拖拽缩放 改图形大小 拉伸图形" },
+    "draw.rotate": { "say": "填一个角度，让选中的图转过去", "find": "自定转角 转任意角 调图形角度" },
+    "draw.rotateLeft": { "say": "", "find": "逆时针转 向左转直角" },
+    "draw.rotateRight": { "say": "", "find": "顺时针转 向右转直角" },
+    "draw.flipHorizontal": { "say": "把图的左右两边对调，像照镜子一样", "find": "左右镜像 左右反过来 横向镜像" },
+    "draw.flipVertical": { "say": "把图的上下两边对调，像倒影一样", "find": "上下镜像 上下颠倒 竖向镜像" },
+    "draw.align": { "say": "选一种摆法，把几个图的边或中心排齐", "find": "图形排齐 整齐排列 排整齐" },
+    "draw.align.left": { "say": "把选中的图左边缘排成一条线", "find": "对齐左边 左边排齐 图形靠左" },
+    "draw.align.center": { "say": "把选中的图排到同一条竖直中线上", "find": "横向对中 左右对中 竖线对中" },
+    "draw.align.right": { "say": "把选中的图右边缘排成一条线", "find": "对齐右边 右边排齐 图形靠右" },
+    "draw.align.top": { "say": "把选中的图上边缘排成一条线", "find": "对齐顶边 顶边排齐 图形靠上" },
+    "draw.align.middle": { "say": "把选中的图排到同一条水平中线上", "find": "竖向对中 上下对中 横线对中" },
+    "draw.align.bottom": { "say": "把选中的图下边缘排成一条线", "find": "对齐底边 底边排齐 图形靠下" },
+    "draw.snap": { "say": "先点选中图形上的一点，再点要对到的那一点", "find": "对齐端点 节点贴合" },
+    "draw.group": { "say": "把选中的几个图绑在一起，方便一块挪", "find": "图形打包 组合图形 一起移动" },
+    "draw.ungroup": { "say": "把绑在一起的图分开，就能单独挪其中一个", "find": "解除组合 拆开图形 分开编辑" },
+    "draw.explode": { "say": "把选中的图化成可单独编辑的线段或曲线", "find": "拆成线条 转成曲线 分解图形" },
+    "parts.crop": { "say": "打开图片窗口，拖边裁掉不要的部分", "find": "剪掉图片边 切掉白边 截取图片" },
+    "parts.adjust": { "say": "打开图片窗口，调亮度、对比度和颜色", "find": "改图片 调图片 图片变亮 图片变淡" },
+    "parts.curve": { "say": "选一种现成的坐标轴或曲线放进图里", "find": "坐标图部件 曲线部件 数学示意图" },
+    "parts.common": { "say": "选一个现成的简图放进图里", "find": "现成示意图 简图素材 插入示意图" },
+    "parts.connector": { "say": "给图里需要连起来的部位加一条线", "find": "连两个图 图形连线 接线" },
+    "parts.dimension": { "say": "给图标上长度，带两头的尺寸线", "find": "标注长宽 标线段长度 图上标长度" },
+    "parts.ring": { "say": "往化学结构图里加一个环状骨架", "find": "画分子环 环状结构 加化学环" },
+    "parts.bond": { "say": "在结构图上加一笔，连起两个原子", "find": "原子连线 画结构式 加键线" },
+    "parts.element": { "say": "往化学结构图上填元素符号", "find": "标原子 加元素符号 化学符号" },
+    "table.align": { "say": "选整张表放在正文区域的左边、中间还是右边", "find": "表格对齐 摆表格 整表对齐" },
+    "table.align.left": { "say": "把整张表贴着正文区域的左边排", "find": "表放左边 表格左对齐 整表左移" },
+    "table.align.center": { "say": "把整张表排在正文区域的正中间", "find": "表放中间 表格对中 整表对中" },
+    "table.align.right": { "say": "把整张表贴着正文区域的右边排", "find": "表放右边 表格右对齐 整表右移" },
+    "table.merge": { "say": "把选中的几个格子变成一个大格子", "find": "几个格变一 单元格合一 拼成一格" },
+    "table.split": { "say": "把一个格子从中间竖着分成两格", "find": "左右分格 一格变两格 竖着拆格" },
+    "table.splitRows": { "say": "", "find": "横着拆格 上下分格 横切单元格" },
+    "table.borders": { "say": "选要给表格加哪些边框，或者把它们去掉", "find": "调表格边框 格子边框 表格划线" },
+    "table.borders.all": { "say": "给表格加上外框和里面的分隔线", "find": "加全边框 内外框线 画满格线" },
+    "table.borders.outer": { "say": "去掉表格里面的分隔线，保留四周边框", "find": "保留外框 去掉内线 仅外边框" },
+    "table.borders.none": { "say": "去掉表格的外框和里面的分隔线", "find": "清除边框 隐去格线 去掉表框" },
+    "table.diagonal.down": { "say": "从格子左上画到右下，可分开放两个表头", "find": "左上到右下 格子画斜杠 斜杠表头" },
+    "table.diagonal.up": { "say": "在格子里画一道反斜杠，可分开放两个表头", "find": "反斜杠表头 反向斜线 格子反斜杠" },
+    "table.formula.sum": { "say": "", "find": "算总分 表格加总 合计数值" },
+    "table.formula.average": { "say": "", "find": "算均值 算人均 算均分" },
+    "table.formula.max": { "say": "从格子里的数中找出最大值", "find": "算最大值 找最大数 找最大分数" },
+    "table.formula.min": { "say": "从格子里的数中找出最小值", "find": "算最小值 找最小数 找最小分数" },
+    "table.formula.count": { "say": "数一数格子里有多少项数据", "find": "表格计数 数有几项 统计条数" },
+    "table.formula": { "say": "在格子里填算式，按自己定的算法算", "find": "单元格算式 自定义计算 表内运算" },
+    "table.header": { "say": "表格跨页时，让每页开头都带上列标题", "find": "跨页带标题 每页有表头 续页标题" },
+    "table.insertAbove": { "say": "", "find": "往上加行 前面加一行 表格上加行" },
+    "table.insertBelow": { "say": "", "find": "往下加行 后面加一行 表格下加行" },
+    "table.evenRows": { "say": "", "find": "统一行高 一样高 平均分行高" },
+    "table.insertLeft": { "say": "", "find": "往左加列 左边加一列 表格左加列" },
+    "table.insertRight": { "say": "", "find": "往右加列 右边加一列 表格右加列" },
+    "table.evenColumns": { "say": "", "find": "统一列宽 一样宽 平均分列宽" },
+    "table.deleteRow": { "say": "", "find": "去掉一行 整行移除 删掉整行" },
+    "table.deleteColumn": { "say": "", "find": "去掉一列 整列移除 删掉整列" },
+    "table.delete": { "say": "", "find": "去掉整表 移除整张表 删掉整张表" },
+    "play.start": { "say": "从第一页播放，给学生看整份演示", "find": "从第一页播 全部播放 开场放映" },
+    "play.current": { "say": "从正在看的这一页播放，方便接着讲", "find": "从本页播放 接着放映 中途开播" },
+    "anim.default": { "say": "按内容类型设出场方式，比如让正文一段段出现", "find": "统一出场方式 逐段显示 全局动画" },
+    "anim.paragraph": { "say": "单独设这一段文字在播放时怎么出现", "find": "单段出场 这段怎么播 单段播放设置" },
+    "anim.transition": { "say": "选演示翻页时下一页怎么出现", "find": "翻页过渡 页面转场 换页动画" },
+    "view.aid": { "say": "开关公式的提示颜色，编辑时好认出公式", "find": "公式提示色 数学文字颜色 编辑提示色" },
+    "view.guides": { "say": "开关正文左边的标记，一眼看出每题到哪结束", "find": "题目边界 每题的起止 题目边线" },
+    "view.output": { "say": "看打印出来的样子，答案按学生卷、教师卷显示或藏起", "find": "打印预览 看打印样子 看成品 预览" },
+    "grid.next": { "say": "轮换绘图底纹，画图时可用方格或点作参照", "find": "绘图底格 打开方格 辅助网格" },
+    "grid.none": { "say": "把绘图用的方格和点藏起来", "find": "关网格 隐藏方格 去掉底格" },
+    "grid.lines": { "say": "铺上五毫米一格的底纹，画图时可比划距离", "find": "五毫米方格 疏方格 粗方格底纹" },
+    "grid.mesh": { "say": "铺上两毫米一格的底纹，画小图时好定位", "find": "两毫米方格 密方格 细方格底纹" },
+    "grid.dots": { "say": "每隔一毫米打一个参考点，画小图时好定位", "find": "毫米点阵 绘图点阵 点状底纹" },
+    "grid.always": { "say": "退出绘图后仍保留底格，排版时也能参照", "find": "一直显示网格 底格常开 保留方格" },
+    "grid.view": { "say": "选绘图底格从哪个方向看，方便画立体图", "find": "立体网格 改底格方向 选观察方向" },
+    "grid.front": { "say": "把底纹换回普通正方格，方便画平面图", "find": "平面方格 正面网格 恢复方格" },
+    "grid.isoTop": { "say": "换成第一种从上方看的等轴底格，方便画立体图", "find": "第一种俯角 从上方看 等轴俯角一" },
+    "grid.isoTopBack": { "say": "换成第二种从上方看的等轴底格，方便画立体图", "find": "第二种俯角 换个俯角 等轴俯角二" },
+    "grid.isoRight": { "say": "换成从右边看的等轴底格，方便画立体图", "find": "右边看立体 等轴右侧 右侧立体底格" },
+    "grid.isoLeft": { "say": "换成从左边看的等轴底格，方便画立体图", "find": "左边看立体 等轴左侧 左侧立体底格" },
+    "grid.cabinetTop": { "say": "换成从上方看的斜底格，方便画斜二测图", "find": "斜二测上方 斜画立体顶面 从上看斜格" },
+    "grid.cabinetSide": { "say": "换成从侧面看的斜底格，方便画斜二测图", "find": "斜二测侧面 斜画立体侧面 侧看斜格" },
+    "grid.snap": { "say": "让画图的落点贴到最近的底格点上", "find": "贴网格 卡在格点 自动对齐格子" },
+    "view.ruler": { "say": "开关页边的刻度尺，排版时方便看位置", "find": "页面刻度 显示尺子 隐藏尺子" },
+    "view.leftPanel": { "say": "开关左边的导航、页面缩略图和组卷", "find": "页面缩略图 显示导航 左边面板" },
+    "view.rightPanel": { "say": "开关右边调排版的面板", "find": "右边面板 展开排版 收起右栏 调排版" },
+    "view.fitWidth": { "say": "缩放到纸张的左右边都能看见，方便读字", "find": "按纸宽缩放 铺满窗口 看整页宽" },
+    "view.fitPage": { "say": "缩放到一整张纸都能看见，方便查整页布局", "find": "看全页 看整张纸 整页缩放" },
+    "view.zoomIn": { "say": "", "find": "拉近看 页面变大 看大一点" },
+    "view.zoomOut": { "say": "", "find": "拉远看 页面变小 看小一点" },
+    "view.appearance": { "say": "在亮色和暗色界面之间切换", "find": "夜间模式 白天模式 界面配色" },
+    "draw.delete": { "say": "", "find": "移除图形 去掉选中图 删掉这个图" },
+    "draw.editAxes": { "say": "修改图里的横纵轴和已画出的函数图像", "find": "改坐标系 改函数图 改横纵轴" },
+    "draw.ornament": { "say": "把选中的图存成可反复套在标题旁的样式", "find": "图做标题 标题花边 图案做模板" },
+    "draw.front": { "say": "把选中的图叠到最前面，盖住重叠的图", "find": "图形置顶 叠到顶层 提到最前" },
+    "draw.back": { "say": "把选中的图叠到最后面，让别的图盖住它", "find": "图形置底 叠到底层 放在最后" },
+    "letter.bold": { "say": "把光标左边的数学字母变粗，多点几次会往左改", "find": "加粗变量 前一个字加粗 变量粗体" },
+    "letter.upright": { "say": "把光标左边的斜字母改成直立，多点几次会往左改", "find": "改成正体 字母站直 取消字母斜体" },
+    "letter.italic": { "say": "把光标左边的字母改成斜体，多点几次会往左改", "find": "变量斜体 斜写字母 字母改斜体" },
+    "letter.plain": { "say": "把光标左边的粗字母改细，多点几次会往左改", "find": "去掉粗体 变量变细 取消加粗" },
+    "letter.vector": { "say": "让光标左边的字母按文档里的向量样式显示", "find": "变量变向量 改写向量 向量字体" },
+    "file.new": { "say": "", "find": "开空白文档 创建文件 起一份卷" },
+    "file.open": { "say": "", "find": "读取文件 载入试卷 载入旧卷" },
+    "file.save": { "say": "", "find": "存文件 存一下 存盘" },
+    "file.saveAs": { "say": "换个名字或位置存一份，方便留着原稿", "find": "另存副本 换名字保存 存到别处" },
+    "file.close": { "say": "", "find": "退出文档 关掉当前稿 关文件" },
+    "go.edit": { "say": "从题库等页面回到文档，接着写卷子", "find": "回到文档 回去写卷 回到卷面" },
+    "bank.open": { "say": "打开题库，从里面挑题放进卷子", "find": "挑题组卷 从库里选题 找已有题 选题 组卷 出卷子" },
+    "bank.files": { "say": "打开文件页，方便查找备课材料", "find": "找备课材料 看课件 文件列表" },
+    "bank.import": { "say": "把 Word、PDF、照片里的题认出来，收进题库", "find": "识别卷子 扫描试题 导入旧卷 照片识题 识别试卷 扫描卷子 拍照录题" },
+    "bank.settings": { "say": "打开题库的选项页，方便更改题库的用法", "find": "题库选项 题库配置 题库偏好" },
+    "bank.collect": { "say": "把文档里的题存起来，下次组卷还能用", "find": "保存题目 收录试题 加入题库 存到题库" },
+    "file.backups": { "say": "查看软件留下的原始文件副本", "find": "找原文件 找以前的备份 看原稿副本" },
+    "file.wsd": { "say": "存一份 EE 能打开的 .wsd 文件", "find": "存成wsd 给EE用 转EE格式" },
+    "edit.undo": { "say": "", "find": "退回一步 撤回操作 恢复上一步 改错了" },
+    "edit.redo": { "say": "", "find": "恢复撤销 再做一遍 取消撤销" },
+    "edit.copyLatex": { "say": "把选中内容转成公式源码并复制，方便粘到别处", "find": "复制公式代码 拷贝公式源码 复制公式文本" },
+    "edit.findNext": { "say": "跳到下一个搜到的词，接着往下找", "find": "下一个结果 向下查找 下个匹配" },
+    "edit.findPrevious": { "say": "跳回上一个搜到的词，接着往上找", "find": "上一个结果 向上查找 上个匹配" },
+    "app.search": { "say": "输入想做的事，就能搜到可点的按钮", "find": "搜按钮 搜功能 工具搜索" },
+    "para.dialog": { "say": "打开右侧栏，调缩进、行距和边框", "find": "调行距 调段落缩进 改段落边框" },
+    "question.dialog": { "say": "打开右侧栏，调题与题的距离和编号样子", "find": "改题间距 调答题框 试题样式" },
+    "text.style": { "say": "调公式的字体、上下标大小、分数和根号的样子", "find": "公式字体 算式格式 改分数样子 下标大小" },
+    "style.template": { "say": "打开右侧栏，套用存好的纸张、页眉页脚和样式", "find": "套用卷面 试卷模版 选排版样板" },
+    "mode.normal": { "say": "回到打中文、写题目的普通文字", "find": "正文模式 普通打字 输入文字 打中文" },
+    "mode.math": { "say": "接下来打的字按公式排：字母变斜，数字是正体", "find": "公式输入 输入算式 变量排版 打公式 写公式 数学输入" },
+    "mode.toggle": { "say": "在写正文和写算式的两种排法之间来回换", "find": "公式模式切换 正文公式互换 切输入方式" },
+    "view.previousPage": { "say": "", "find": "向前翻 前一页 往前翻页" },
+    "view.nextPage": { "say": "", "find": "向后翻 后一页 往后翻页" },
+    "view.home": { "say": "开关放着出题、选题和出卷按钮的页签", "find": "常用工具 显示常用 隐藏常用" },
+    "view.start": { "say": "开关空白文档里的出题、组卷等入口", "find": "空白页引导 新建提示 起步提示" },
+    "edit.paste": { "say": "把复制的内容放到光标处，格式跟着当前文档走", "find": "贴到这里 贴合格式 用本页格式" },
+    "edit.pasteOriginal": { "say": "贴进来时保留来源的格式，想照原样搬过来时用", "find": "保留原格式 照原样贴 连格式带过" },
+    "edit.pasteText": { "say": "", "find": "纯文本贴 不带格式 去格式贴" },
+    "edit.pasteMarked": { "say": "把复制的公式代码或聊天回复转成排好的内容", "find": "粘公式代码 粘聊天回复 识别公式" },
+    "edit.cut": { "say": "", "find": "剪下来 移走选中项 挪到别处" },
+    "edit.copy": { "say": "", "find": "拷贝 再用一份 拷到剪贴板" },
+    "edit.formatPainter": { "say": "取一处的文字排法，套到另一处", "find": "复制格式 照这个排 套同样格式" },
+    "edit.repair": { "say": "挑一项：整理标点、空格、换行或公式字体", "find": "整理粘来文字 清理格式 整理算式" },
+    "edit.fixPunctuation": { "say": "整理粘来的文字时，把用错的标点改过来", "find": "改标点 整理标点 修正符号" },
+    "edit.fixMath": { "say": "把选中文字里的字母、数字和算式改成公式的字体", "find": "整理算式 修公式排版 数学排版 字母变斜体" },
+    "edit.removeSpaces": { "say": "", "find": "去多余空格 清空格 去掉空白" },
+    "edit.joinLines": { "say": "把断开的几行接起来，整理复制来的文字时用", "find": "接成一行 合并多行 去掉断行" },
+    "edit.vectorArrow": { "say": "给选中的向量字母加上头顶的箭头", "find": "加向量箭头 向量带箭 改箭头写法" },
+    "edit.vectorBold": { "say": "把带箭头的向量改用粗字母表示", "find": "粗字母向量 去向量箭头 改粗字写法" },
+    "edit.vector": { "say": "选要改哪些字母，把向量换成带箭头或粗字的写法", "find": "改向量写法 粗体转箭头 箭头转粗体" },
+    "style.refresh": { "say": "按文档里存好的格式，重新排选中的各段", "find": "按表重排 重新套格式 恢复段落格式" },
+    "edit.find": { "say": "", "find": "搜索文字 找某个词 定位文字" },
+    "edit.replace": { "say": "", "find": "批量改字 改成另一个 全文换词" },
+    "edit.selectAll": { "say": "", "find": "选中全部 选全文 全部选中" },
+    "text.protect": { "say": "打开后，批量改格式时会保留你勾选的样式", "find": "锁格式 防止误改 保留原样" },
+    "text.protect.normalFont": { "say": "勾上后，批量改格式也会保留普通文字的字形", "find": "锁正文字体 保留普通字 保护正文" },
+    "text.protect.normalColor": { "say": "勾上后，批量改颜色也会保留普通文字的原色", "find": "锁正文颜色 保留文字色 普通字保色" },
+    "text.protect.mathFont": { "say": "勾上后，批量改格式也会保留算式的字形", "find": "锁公式字体 保留算式字 保护公式字" },
+    "text.protect.mathColor": { "say": "勾上后，批量改颜色也会保留算式的原色", "find": "锁公式颜色 保留算式色 公式保色" },
+    "text.protect.customFont": { "say": "勾上后，批量改格式也会保留自定义模式的字形", "find": "锁自定义字 保留自设字 保护自设字" },
+    "text.protect.customColor": { "say": "勾上后，批量改颜色也会保留自定义模式的原色", "find": "锁自定义色 保留自设色 自设字保色" },
+    "text.protect.sizeFont": { "say": "勾上后，批量改格式也会保留尺寸模式的字形", "find": "锁尺寸字形 保留标注字 保护尺寸字" },
+    "text.protect.sizeColor": { "say": "勾上后，批量改颜色也会保留尺寸文字的原色", "find": "锁尺寸颜色 保留标注色 尺寸字保色" },
+    "text.bold": { "say": "", "find": "粗体 字变粗 加黑" },
+    "text.italic": { "say": "", "find": "斜体 字变斜 斜着写" },
+    "text.underline": { "say": "", "find": "字下画线 加底线 字底加线" },
+    "text.larger": { "say": "", "find": "字变大 放大文字 调大字体" },
+    "text.smaller": { "say": "", "find": "字变小 缩小文字 调小字体" },
+    "item.bullet": { "say": "给每段开头加个圆点，列清单时用", "find": "段首加圆点 加列表圆点 列清单" },
+    "item.number": { "say": "给各段依次加上序号，回车会接着往下编", "find": "段首加序号 列表编号 自动续号" },
+    "item.multiNumber": { "say": "给大项和它下面的小项分别编序号", "find": "分层编号 分级序号 大项套小项" },
+    "level.down": { "say": "把段落提到上一层，让列表里的小项往外挪一级", "find": "少缩进一级 提到外层 退一层" },
+    "level.up": { "say": "把段落移到下一层，变成列表里更小的一项", "find": "多缩进一级 往里收 变成子项" },
+    "align.left": { "say": "", "find": "靠左排 靠左边 左边齐" },
+    "align.center": { "say": "", "find": "放中间 排在中间 文字正中" },
+    "align.right": { "say": "", "find": "靠右排 靠右边 右边齐" },
+    "align.justify": { "say": "调整行内空隙，让段落的左右边缘都齐整", "find": "左右排齐 两头拉齐 左右边齐" },
+    "view.marks": { "say": "开关段尾和换行的小记号，检查哪里断行时用", "find": "看段尾 显示回车 查看换行" },
+    "layout.tabs": { "say": "设好每行跳到哪些位置，排几列字时就能对齐", "find": "设对齐点 横向定位 排齐多列字" },
+    "align.equals": { "say": "把几行算式里的等号排在同一条竖线上", "find": "对齐算式 对齐等式 等号竖排" },
+    "columns.menu": { "say": "选一行放几个选项，排选择题时用", "find": "每行几个 选项列数 调选项排法" },
+    "columns.default": { "say": "选项短就一行四个，放不下自动换成两个或一个", "find": "恢复四列 自动排选项 选项原排法" },
+    "columns.1": { "say": "每行放一个选项，选项长时能排开", "find": "一行一个 选项竖排 单列选项" },
+    "columns.2": { "say": "每行放两个选项，四个选项就能排成两行", "find": "一行两个 两项并排 双列选项" },
+    "columns.3": { "say": "每行放三个选项", "find": "一行三个 三项并排 三列选项" },
+    "columns.4": { "say": "每行放四个选项，四选题就能排在同一行", "find": "一行四个 四项并排 四列选项" },
+    "columns.5": { "say": "每行放五个选项", "find": "一行五个 五项并排 五列选项" },
+    "columns.6": { "say": "每行放六个选项", "find": "一行六个 六项并排 六列选项" },
+    "columns.similar": { "say": "让同类段落的选项都按这一段的列数排", "find": "统一选项列数 同类选项齐排 批量改列数" },
+    "layout.columns": { "say": "选整页内容横向分成几块来排", "find": "并排排版 双栏试卷 多栏排版" },
+    "layout.columns.1": { "say": "让文字从左到右用满版心的宽度", "find": "单栏排版 通栏排版 一栏排" },
+    "layout.columns.2": { "say": "把纸上的内容排成左右并排的两列", "find": "双栏排版 左右分排 试卷双列" },
+    "layout.columns.3": { "say": "把纸上的内容分成左中右三列", "find": "左中右排 三列版式 三等栏" },
+    "insert.columnBreak": { "say": "让光标后面的内容跳到旁边那一栏的开头", "find": "换栏 分栏符 转到下一栏" },
+    "page.setup": { "say": "打开右侧栏，调纸张大小、页边距和分栏", "find": "纸张大小 页边距 改成A3 横着放 调栏间距" },
+    "question.new.choice": { "say": "题号、选项、答案、解析的位置都排好，照着填", "find": "出单选题 新建单选 加一道单选 出题 选择题模板" },
+    "question.new.multi": { "say": "和单选一样排好，题目前面带“多选”", "find": "出多选 新建多选 多答案题" },
+    "question.new.fill": { "say": "题号、横线、答案、解析的位置都排好，照着填", "find": "出填空 新建填空 填空题模板" },
+    "question.new.solution": { "say": "题干、两个小问、答案、解析的位置都排好", "find": "出大题 新建问答 写过程的题 解答题模板 计算题 证明题" },
+    "question.solve": { "say": "AI 算两遍，把答案和解析填进这道题", "find": "自动解析 写答案 自动写解析 AI解题 智能解析" },
+    "question.forward": { "say": "后面有题就跳过去，已经是最后一题就新起一题", "find": "接着出题 开始新题 再写一题 切换题目" },
+    "question.cancel": { "say": "文字留着，只是不再算一道题", "find": "去掉题标 取消成题 还原普通段" },
+    "question.remove": { "say": "整道题连答案一起删掉，删错了可以撤销", "find": "删除题目 不要这道题 删题" },
+    "question.toggle": { "say": "选普通段能成题，光标在题头能撤标记，在题内能拆题", "find": "把文字变成题 标为题目 合段成题" },
+    "question.class1": { "say": "把这题归到第一类，可给这一类单独排版", "find": "标第一类 第一类题 设为一类" },
+    "question.class2": { "say": "把这题归到第二类，可给这一类单独排版", "find": "标第二类 第二类题 设为二类" },
+    "question.class3": { "say": "把这题归到第三类，可给这一类单独排版", "find": "标第三类 第三类题 设为三类" },
+    "question.pageBreak": { "say": "让这道题后面的内容从下一张纸开始", "find": "做完这题换页 下一题换页 题后换页" },
+    "question.split": { "say": "把挤在一起的题干和 A、B、C、D 分开排好", "find": "自动分选项 拆选项 识别选项 选项分开" },
+    "question.batch": { "say": "一次给多道题加上题目标记，整理旧试卷时用", "find": "一卷标成题 多题一起标 多题转成试题" },
+    "question.answer": { "say": "把选中的几段标成答案，学生卷里会藏起来", "find": "设为答案 标正确答案 标答案" },
+    "show.answers.shown": { "say": "", "find": "看正确选项 展开答法 把答法放回" },
+    "show.answers.blank": { "say": "把作答内容藏起来，原来占的地方留给学生写", "find": "把答案挖空 留空给学生 藏答不缩排" },
+    "show.answers.hidden": { "say": "把作答内容连同占的地方一起收起来", "find": "去答案空位 藏答省空间 隐去答案区" },
+    "question.analysis": { "say": "把选中的几段标成解析，学生卷里会藏起来", "find": "标解题过程 设为解法 标讲解文字" },
+    "show.analysis.shown": { "say": "", "find": "看解题过程 展开解法 恢复讲解" },
+    "show.analysis.blank": { "say": "把解题说明藏起来，原来的地方留给学生写", "find": "藏解法留空 留出过程区 隐去解题文字" },
+    "show.analysis.hidden": { "say": "把解题说明连同占的地方一起收起来", "find": "去解法空位 收起解题区 藏讲解省纸" },
+    "para.bigTitle": { "say": "把这一段设成整份卷子最上一级的标题", "find": "卷首标题 试卷总标题 主标题" },
+    "para.heading1": { "say": "把这一段设成章标题，方便从左边的目录跳过去", "find": "章标题 一级标题 章节标题" },
+    "para.heading2": { "say": "把这一段设成章下面一级的标题", "find": "二级标题 节标题 章下一级" },
+    "para.heading3": { "say": "把这一段设成节下面一级的标题", "find": "三级标题 小节标题 节下一级" },
+    "para.smallTitle": { "say": "给这一段套上比章、节标题更低一级的排法", "find": "小节下标题 段内标题 低级标题" },
+    "para.subtitle": { "say": "把这一段排成补充说明主标题的一行字", "find": "标题说明 标题下说明 补充标题" },
+    "para.appendix": { "say": "把这一段当作卷尾补充材料的标题", "find": "补充材料 卷尾附加 附表标题" },
+    "para.body": { "say": "把这一段改回普通文字的排法", "find": "普通段落 还原普通字 正常段落" },
+    "para.special": { "say": "把这段单独归一类，好和普通文字分开设格式", "find": "单独排一段 另设段落格式 设另类段落" },
+    "style.manager": { "say": "查看和修改这份文档里存好的段落格式", "find": "改段落样式 管段落格式 编辑样式表" },
+    "style.spread": { "say": "存下这一段的格式，再让全文同类段落照着排", "find": "同类段落统一 照这一段排 批量套格式" },
+    "style.register": { "say": "把这一段的格式存进文档，之后还能拿来用", "find": "存段落格式 记下排法 收录段落样式" },
+    "page.header": { "say": "打开右侧栏，改每页顶部和底部的文字", "find": "页顶文字 页底文字 改卷头卷尾" },
+    "page.number": { "say": "打开右侧栏，添加或调整每一页的编号", "find": "加页面编号 编页序 每页编号" },
+    "page.seal": { "say": "在试卷上加一道装订用的线，划开考生信息区", "find": "装订线 考生信息区 加密封边" },
+    "page.master": { "say": "改多页共用的底版，统一各页重复的内容", "find": "共用底版 改整套版面 每页套底" },
+    "page.background": { "say": "给整张纸改个底色，统一卷面时用", "find": "纸张底色 换卷面底色 改纸面背景" },
+    "page.colors": { "say": "给文档换一套配色，统一卷面用色时用", "find": "文档配色 换套颜色 卷面换色" },
+    "dict.pane": { "say": "打开词条列表，查常用公式的输入码", "find": "看公式词条 查输入码 看助记表" },
+    "dict.add": { "say": "给选中的文字或算式取个短码，下次敲码就能用", "find": "存公式短码 收录常用词 给算式起码" },
+    "dict.manager": { "say": "新建、修改或启停存着短码和公式的词库", "find": "管理短码 管理公式词库 导入词库" },
+    "formula.column": { "say": "放一个上下排列的算式模板，出笔算题时用", "find": "笔算排版 上下排算式 竖着列算式" },
+    "formula.chemistry": { "say": "打开写元素和反应式用的模板", "find": "写反应式 插元素符号 排分子式" },
+    "insert.specialSymbol": { "say": "打开符号表，挑一个键盘上不好打出来的符号", "find": "找生僻符号 字符表 插冷门符号" },
+    "insert.textPage": { "say": "加一张能打字的纸，接着写正文或题目", "find": "加正文页 加写字页 插页写题" },
+    "insert.tablePage": { "say": "加一整页表格，做统计表或登记表时用", "find": "整页表格 插入整页表 加统计表页" },
+    "insert.drawPage": { "say": "加一整页来画图，图多或图大时用", "find": "整页画图 加图纸页 新建图形页" },
+    "insert.pageBreak": { "say": "", "find": "换页 分页符 下页开始" },
+    "paragraph.keepsNext": { "say": "让这一段和下一段待在同一页，免得标题落单", "find": "标题不落单 两段不拆页 段落跟下段" },
+    "insert.section": { "say": "从这里分出新的一节，后面可以单独设版面", "find": "另起一节 划开两节 分段设版面" },
+    "insert.choiceBox": { "say": "放个括号，让学生填选项字母", "find": "选项括号 答题括号 填选项字母" },
+    "insert.judgeBox": { "say": "放个框，让学生填对错记号", "find": "对错框 打勾打叉 放正误框" },
+    "insert.blank": { "say": "在光标处加一条填空横线，一道题可以有几个空", "find": "多个空 两个空 第二空 留横线 挖个空 加答题横线" },
+    "insert.calculate": { "say": "算出式子的值，把得数放进文档", "find": "求得数 算一下 插算式得数" },
+    "insert.image": { "say": "", "find": "插图 加照片 放配图" },
+    "insert.canvas": { "say": "在文档里留一块地方画图，方便给题目配图", "find": "加绘图区 题里画图 放图形框 画图 画图形" },
+    "insert.table": { "say": "在这一页加一块表格，排数据时用", "find": "插数据表 正文加表 插入小表" },
+    "insert.video": { "say": "", "find": "加短片 插入影片 放录像" },
+    "insert.audio": { "say": "", "find": "插声音 加录音 放音轨" },
+    "play.media": { "say": "调整文档里的声音或视频怎么播", "find": "调视频播放 音频怎么播 媒体选项" },
+    "insert.bookmark": { "say": "给文档里这一处做个记号，之后可以跳回来", "find": "记住这里 标个位置 跳到标记" },
+    "insert.footnote": { "say": "给这里加一条本页底部的说明", "find": "页底注释 同页注释 页下注" },
+    "insert.endnote": { "say": "给这里加一条放到文末的说明", "find": "文末注释 卷末说明 篇末注解" },
+    "insert.toc": { "say": "按文档里的各级标题列出章节和页数", "find": "列出章节 按标题生成 做章节索引" },
+    "insert.toc.update": { "say": "", "find": "重排目录 刷新页数 重建章节索引" },
+    "insert.answers": { "say": "把全卷的答案集中列在一起，方便对照批改", "find": "集中列答案 生成答案表 参考答案 答案页" },
+    "show.answers": { "say": "", "find": "藏起正确答案 收起答法 去掉正确选项" },
+    "show.analysis": { "say": "", "find": "藏解法 收起讲解 不看解题步骤" },
+    "show.space": { "say": "把给学生留的作答区暂时藏起来，排卷时用", "find": "收起作答区 省答题空间 调作答空白" },
+    "show.space.shown": { "say": "把给学生作答预留的地方重新摆出来", "find": "恢复作答区 显示答题区 恢复答题空位" },
+    "show.space.blank": { "say": "把作答区原有的内容藏起来，大小照旧", "find": "空位照留 保留间隔 只留作答空" },
+    "show.space.hidden": { "say": "把给学生预留的空处收起来，让卷面排得更紧", "find": "去掉作答空白 压缩答题区 不留作答空" },
+    "show.similar": { "say": "把和这一段同类的内容一起藏起来", "find": "批量藏段落 同类一起藏 收起同类内容" },
+    "show.hidden": { "say": "列出单独藏起来的几类段落，可以恢复显示", "find": "找被藏的字 查看藏文 恢复某段" },
+    "show.all": { "say": "把收起来的答案、讲解和其他内容都显示出来", "find": "全部显示 取消所有隐藏 全部放回来" },
+    "edition.teacher": { "say": "带着答案和解析，备课讲评用", "find": "带答案版 教师版 显示解题过程" },
+    "edition.student": { "say": "藏起答案和解析，发给学生用", "find": "去掉答案 不带答案 学生版 藏答案 空白卷" },
+    "question.boxes": { "say": "给多道题一起添上选择括号、填空横线", "find": "统一放答题框 多题加框 加括号" },
+    "section.setup": { "say": "打开右侧栏，单独调整这一节怎么排", "find": "单独设版面 只改这一节 调局部版式" },
+    "file.print": { "say": "选几页一起排到一张纸上，再打印试卷", "find": "多页拼一张 排好再印 多页合印" },
+    "file.pdf": { "say": "", "find": "存成PDF 转成PDF 导出试卷 出PDF卷" },
+    "file.word": { "say": "", "find": "可编辑试卷 存成DOCX 转成Word" },
+    "file.sample": { "say": "打开一份排好的卷子看看，随便改，不影响别的", "find": "样例 例子 范例 示范卷 示例" },
+    "guide.start": { "say": "从出一道题到导出一份卷，一步步写着", "find": "怎么用 使用说明 帮助 教程 新手" },
+    "guide.ee": { "say": "哪些照旧、哪些键不一样、哪些还没有", "find": "EduEditor EE键位 快捷键对照 老用户" },
+    "guide.key": { "say": "什么时候要密钥，去哪里弄，怎么填", "find": "API key 申请密钥 AI 服务 DeepSeek" },
+    "view.mathGuide": { "say": "开关打数学时右下角的按键小抄", "find": "公式怎么打 数学帮助 公式教程 数学引导" },
+    "symbol.times": { "say": "乘号 ×", "find": "乘以 叉乘" },
+    "symbol.cdot": { "say": "点乘 ·", "find": "乘点 数量积" },
+    "symbol.div": { "say": "除号 ÷", "find": "除以" },
+    "symbol.sim": { "say": "相似 ∽", "find": "相似符号 波浪线" },
+    "symbol.cong": { "say": "全等 ≌", "find": "全等符号" },
+    "symbol.because": { "say": "因为 ∵", "find": "因为符号 三个点" },
+    "symbol.therefore": { "say": "所以 ∴", "find": "所以符号 三个点" },
+    "view.tips": { "say": "开关窗口底部跟着光标变的一句话", "find": "状态栏提示 操作提示" },
+    "template.分数": { "say": "", "find": "打分数 分式 分子分母 几分之几" },
+    "template.二次方根": { "say": "", "find": "根号 开方 平方根 开根号" },
+    "template.N 次方根": { "say": "", "find": "三次根号 立方根 开三次方" },
+    "template.对数": { "say": "", "find": "log ln 取对数" },
+    "template.上标": { "say": "", "find": "次方 指数 幂 右上角" },
+    "template.下标": { "say": "", "find": "右下角 角标 脚标 数列项" },
+    "template.上下标": { "say": "", "find": "上下角标 组合数" },
+    "template.二次方": { "say": "", "find": "平方 二次" },
+    "template.圆括号": { "say": "", "find": "小括号 大的括号" },
+    "template.绝对值": { "say": "", "find": "模 竖线 求模" },
+    "template.方括号": { "say": "", "find": "中括号 闭区间" },
+    "template.花括号": { "say": "", "find": "大括号 集合" },
+    "template.左闭右开": { "say": "", "find": "半开区间" },
+    "template.左开右闭": { "say": "", "find": "半开区间" },
+    "template.方程组": { "say": "", "find": "联立 左大括号 不等式组" },
+    "template.分段函数": { "say": "", "find": "分情况 左大括号" },
+    "template.按等号对齐的多行": { "say": "", "find": "推导过程 连等 等号对齐" },
+    "template.向量箭头": { "say": "", "find": "向量 箭头 字母上箭头" },
+    "template.多字符箭头": { "say": "", "find": "向量AB 有向线段 长箭头" },
+    "template.线段": { "say": "", "find": "上划线 横线 平均数" },
+    "template.弧线": { "say": "", "find": "圆弧AB 弧" },
+    "template.求和": { "say": "", "find": "西格玛 累加 连加" },
+    "template.连乘": { "say": "", "find": "累乘" },
+    "template.定积分": { "say": "", "find": "积分" },
+    "template.极限": { "say": "", "find": "lim 趋于" },
+    "template.矩阵": { "say": "", "find": "方阵 二阶矩阵" },
+    "template.行列式": { "say": "", "find": "二阶行列式" }
+  },
+  "math": {
+    "title": "正在打数学",
+    "rows": [
+      {
+        "press": "直接打 ^",
+        "shows": "$x^{2}$",
+        "name": "上标",
+        "insert": "$\\slot^{\\slot}$"
+      },
+      {
+        "press": "直接打 _",
+        "shows": "$a_{1}$",
+        "name": "下标",
+        "insert": "$\\slot_{\\slot}$"
+      },
+      {
+        "key": "template.分数",
+        "shows": "$\\frac{a}{b}$",
+        "name": "分数",
+        "insert": "$\\frac{\\slot}{\\slot}$"
+      },
+      {
+        "key": "template.二次方根",
+        "shows": "$\\sqrt{x}$",
+        "name": "根号",
+        "insert": "$\\sqrt{\\slot}$"
+      },
+      {
+        "key": "template.分段函数",
+        "shows": "$\\cases{a;b}$",
+        "name": "分段函数",
+        "insert": "$\\cases{\\slot\\tab\\slot;\\slot\\tab\\slot}$"
+      },
+      {
+        "press": "<=",
+        "shows": "$\\le$",
+        "name": "小于等于",
+        "insert": "$\\le$"
+      },
+      {
+        "press": "\\xl",
+        "shows": "$\\vec{a}$",
+        "name": "向量",
+        "insert": "$\\vec{\\slot}$"
+      }
+    ],
+    "foot": [
+      "别的公式：打 \\ 再打拼音首字母，挑好按回车。",
+      "空格：到下一格；都填完了，再按就回到中文。",
+      "按一下{alt}：在中文和数学之间切换。"
+    ]
+  }
+}

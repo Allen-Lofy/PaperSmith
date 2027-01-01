@@ -11,6 +11,13 @@ private func give(_ data: Data, _ sink: UnsafeMutableRawPointer?, _ give: EduGiv
 private func reason(_ error: Error) -> Data { Data(units: (error as? LocalizedError)?.errorDescription ?? "\(error)") }
 private func string(_ text: UnsafePointer<UInt16>?, _ count: Int32) -> String { text.map { String(decoding: UnsafeBufferPointer(start: $0, count: Int(count)), as: UTF16.self) } ?? "" }
 
+/// 交给界面的 JSON。键按次序写，两个系统的结果才一样
+func json<T: Encodable>(_ value: T) -> Data? {
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = .sortedKeys
+    return try? encoder.encode(value)
+}
+
 @_cdecl("edu_host")
 public func setHost(_ host: UnsafePointer<EduHost>) { Host.services = BridgedHost(host.pointee) }
 
@@ -47,7 +54,7 @@ public func state(_ e: OpaquePointer, _ out: UnsafeMutablePointer<EduState>) {
     out.pointee = EduState(revision: e.revision, pages: Int32(layout.pages.count), caretPage: Int32(caret?.page ?? 0),
                            pageWidth: layout.pageSize.width, pageHeight: layout.pageSize.height,
                            caret: EduRect(x: r.minX, y: r.minY, width: r.width, height: r.height),
-                           isMath: e.mode == .math ? 1 : 0, hasSelection: e.text.isEmpty ? 0 : 1, isComposing: e.composition == nil ? 0 : 1,
+                           isMath: e.mode == .math ? 1 : 0, hasSelection: e.hasSelection ? 1 : 0, isComposing: e.composition == nil ? 0 : 1,
                            canUndo: e.undos.isEmpty ? 0 : 1, canRedo: e.redos.isEmpty ? 0 : 1, isModified: e.isModified ? 1 : 0)
 }
 
@@ -57,14 +64,19 @@ public func outputPages(_ e: OpaquePointer) -> Int32 { Int32(editor(e).outputLay
 @_cdecl("edu_page")
 public func page(_ e: OpaquePointer, _ page: Int32, _ options: Int32) -> OpaquePointer? {
     let e = editor(e), n = Int(page)
-    let commands = options & 8 != 0 ? e.drawOutput(page: n) : e.draw(page: n, aid: options & 1 != 0, marks: options & 2 != 0, guides: options & 4 != 0)
+    let commands = options & 32 != 0 ? e.drawGrids(page: n) : options & 64 != 0 ? e.drawBoard(page: n) : options & 16 != 0 ? e.drawSheet(page: n) : options & 8 != 0 ? e.drawOutput(page: n) : e.draw(page: n, aid: options & 1 != 0, marks: options & 2 != 0, guides: options & 4 != 0)
     return OpaquePointer(Unmanaged.passRetained(Drawing(commands)).toOpaque())
+}
+
+@_cdecl("edu_play_step")
+public func playStep(_ e: OpaquePointer, _ page: Int32, _ step: Int32) -> OpaquePointer? {
+    OpaquePointer(Unmanaged.passRetained(Drawing(editor(e).drawPlay(page: Int(page), step: Int(step)))).toOpaque())
 }
 
 @_cdecl("edu_rects")
 public func rects(_ e: OpaquePointer, _ what: Int32, _ page: Int32, _ sink: UnsafeMutableRawPointer?, _ out: EduGive?) {
     let e = editor(e)
-    let rects = (what == 0 ? e.selectionRects(page: Int(page)) : e.compositionRects(page: Int(page))).map { EduRect(x: $0.minX, y: $0.minY, width: $0.width, height: $0.height) }
+    let rects = (what == 0 ? e.selectionRects(page: Int(page)) : what == 1 ? e.compositionRects(page: Int(page)) : e.matchRects(page: Int(page))).map { EduRect(x: $0.minX, y: $0.minY, width: $0.width, height: $0.height) }
     rects.withUnsafeBytes { out?(sink, $0.baseAddress, Int64($0.count)) }
 }
 
@@ -83,6 +95,62 @@ public func freeDrawing(_ d: OpaquePointer) { Unmanaged<Drawing>.fromOpaque(Unsa
 
 @_cdecl("edu_command")
 public func command(_ e: OpaquePointer, _ name: UnsafePointer<CChar>, _ extend: Int32) -> Int32 { Commands.run(String(cString: name), in: editor(e), extend: extend != 0) ? 1 : 0 }
+
+@_cdecl("edu_command_state")
+public func commandState(_ e: OpaquePointer, _ name: UnsafePointer<CChar>) -> Int32 {
+    guard let command = Commands.all[String(cString: name)] else { return 0 }
+    let e = editor(e)
+    return 1 | (command.isEnabled(e) ? 2 : 0) | (command.isOn(e) ? 4 : 0)
+}
+@_cdecl("edu_set")
+public func set(_ e: OpaquePointer, _ name: UnsafePointer<CChar>, _ value: UnsafePointer<UInt16>?, _ count: Int32) -> Int32 { editor(e).set(String(cString: name), string(value, count)) ? 1 : 0 }
+@_cdecl("edu_query")
+public func query(_ e: OpaquePointer, _ name: UnsafePointer<CChar>, _ sink: UnsafeMutableRawPointer?, _ out: EduGive?) { if let data = editor(e).query(String(cString: name)) { give(data, sink, out) } }
+
+@_cdecl("edu_snippet")
+public func snippet(_ markup: UnsafePointer<UInt16>?, _ count: Int32, _ size: Double, _ color: UnsafePointer<CChar>, _ box: UnsafeMutablePointer<Double>) -> OpaquePointer? {
+    let engine = Settings.shared.engine, canvas = Canvas()
+    let snippet = engine.snippet(engine.markup.parse(string(markup, count)), size: size, hex: String(cString: color))
+    snippet.draw(in: canvas, at: .zero, options: RenderOptions())
+    (box[0], box[1]) = (snippet.size.width, snippet.size.height)
+    return OpaquePointer(Unmanaged.passRetained(Drawing(canvas.finish())).toOpaque())
+}
+
+@_cdecl("edu_paper")
+public func openPaper(_ json: UnsafeRawPointer, _ count: Int64, _ sink: UnsafeMutableRawPointer?, _ note: EduGive?) -> OpaquePointer? {
+    do { return OpaquePointer(Unmanaged.passRetained(try Editor.open(paper: Data(bytes: json, count: Int(count)))).toOpaque()) } catch {
+        give(reason(error), sink, note)
+        return nil
+    }
+}
+@_cdecl("edu_question")
+public func question(_ json: UnsafeRawPointer, _ count: Int64, _ box: UnsafeMutablePointer<Double>) -> OpaquePointer? {
+    guard let drawn = bankDrawing(Data(bytes: json, count: Int(count))) else { return nil }
+    (box[0], box[1]) = (drawn.size.width, drawn.size.height)
+    return OpaquePointer(Unmanaged.passRetained(Drawing(drawn.commands)).toOpaque())
+}
+
+@_cdecl("edu_script")
+public func runScript(_ json: UnsafeRawPointer?, _ count: Int64, _ sink: UnsafeMutableRawPointer?, _ out: EduGive?) -> Int32 {
+    let data = json.flatMap { count > 0 && count <= 2 * 1024 * 1024 ? Data(bytes: $0, count: Int(count)) : nil }
+    let (ok, payload) = scriptFigure(data)
+    give(payload, sink, out)
+    return ok ? 1 : 0
+}
+
+@_cdecl("edu_script_guide")
+public func scriptGuide(_ sink: UnsafeMutableRawPointer?, _ out: EduGive?) {
+    give(Data(scriptGuideText.utf8), sink, out)
+}
+
+@_cdecl("edu_picture")
+public func picture(_ e: OpaquePointer, _ form: UnsafePointer<CChar>, _ index: Int32, _ box: UnsafeMutablePointer<Double>) -> OpaquePointer? {
+    guard let p = editor(e).picture(Int(index), in: String(cString: form)) else { return nil }
+    let canvas = Canvas()
+    p.draw(canvas)
+    (box[0], box[1]) = (p.size.width, p.size.height)
+    return OpaquePointer(Unmanaged.passRetained(Drawing(canvas.finish())).toOpaque())
+}
 
 @_cdecl("edu_type")
 public func type(_ e: OpaquePointer, _ text: UnsafePointer<UInt16>?, _ count: Int32) { editor(e).type(string(text, count)) }

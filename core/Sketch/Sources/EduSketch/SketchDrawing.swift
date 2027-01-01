@@ -103,7 +103,16 @@ public struct SketchDrawing {
 
     private func screen(_ p: Vec2) -> CGPoint { CGPoint(x: p.x * scale, y: p.y * scale) }
     private func paper(_ p: CGPoint) -> [Double] { [Self.tidy(p.x * k), Self.tidy(-p.y * k)] }
-    private static func tidy(_ v: Double) -> Double { let r = (v * 1000).rounded() / 1000; return r == 0 ? 0 : r }
+    private static func tidy(_ v: Double) -> Double {
+        guard v.isFinite else { return v }
+        if abs(v) > 1e12 { return v }
+        let r = (v * 1000).rounded() / 1000
+        return r == 0 ? 0 : r
+    }
+    private static func safeSteps(_ raw: Double, max limit: Int = 3000) -> Int {
+        guard raw.isFinite, raw > 1 else { return 1 }
+        return min(Int(min(raw, Double(limit))), limit)
+    }
 
     /// 画线用的笔：颜色、粗细、虚实
     private struct Pen { var color: RGBA, width: Double, dash: DashStyle = .solid, isThin = false }
@@ -291,7 +300,7 @@ public struct SketchDrawing {
             for part in parts.visibleSegments(in: range) {
                 let a = max(part.lo ?? range.lowerBound, range.lowerBound), b = min(part.hi ?? range.upperBound, range.upperBound)
                 guard b > a + 1e-12 else { continue }
-                runs += SketchCurve.sample(from: a, to: b, steps: Int((b - a) * scale / 5), in: view) { f.piecewiseSegmentPoint(part, at: $0).map(screen) }
+                runs += SketchCurve.sample(from: a, to: b, steps: Self.safeSteps((b - a) * scale / 5), in: view) { f.piecewiseSegmentPoint(part, at: $0).map(screen) }
             }
             if parts.showEndpoints {
                 for end in parts.visibleEndpoints(in: range, variables: f.variables, map: f.map) where view.insetBy(dx: -1, dy: -1).contains(screen(end.point)) { dot(screen(end.point), radius: look.point, color: pen.color, isOpen: !end.closed) }
@@ -300,7 +309,7 @@ public struct SketchDrawing {
             let range = f.isBaseGraph ? f.visibleRange(lo, hi) : f.tMin.flatMap { a in f.tMax.map { a...max(a, $0) } }
             guard let range, range.upperBound > range.lowerBound else { return }
             let length = range.upperBound - range.lowerBound
-            runs = SketchCurve.sample(from: range.lowerBound, to: range.upperBound, steps: f.isBaseGraph ? min(Int(length * scale / 5), 3000) : 400, in: view) { f.point(at: $0).map(screen) }
+            runs = SketchCurve.sample(from: range.lowerBound, to: range.upperBound, steps: f.isBaseGraph ? Self.safeSteps(length * scale / 5) : 400, in: view) { f.point(at: $0).map(screen) }
         }
         // 函数图象画到范围的边上；参数曲线自己有范围，不裁
         curve(f.isBaseGraph ? SketchCurve.clip(runs, to: view) : runs, pen)
@@ -318,7 +327,9 @@ public struct SketchDrawing {
 
     /// 椭圆弧 c + u·cos t + v·sin t，每段不超过 90 度
     private static func arc(_ c: CGPoint, _ u: CGPoint, _ v: CGPoint, _ from: Double, _ to: Double) -> [[CGPoint]] {
-        let n = max(Int((abs(to - from) / (.pi / 2) - 1e-9).rounded(.up)), 1), step = (to - from) / Double(n), h = 4 / 3 * tan(step / 4)
+        let rawN = (abs(to - from) / (.pi / 2) - 1e-9).rounded(.up)
+        guard rawN.isFinite else { return [] }
+        let n = min(max(Int(min(rawN, 256)), 1), 256), step = (to - from) / Double(n), h = 4 / 3 * tan(step / 4)
         return (0..<n).map { i in
             let a = from + step * Double(i), b = a + step
             func at(_ x: Double, _ y: Double) -> CGPoint { CGPoint(x: c.x + u.x * x + v.x * y, y: c.y + u.y * x + v.y * y) }
@@ -467,8 +478,10 @@ public struct SketchDrawing {
     private mutating func axes(_ s: AxesSpec, at origin: Vec2, _ p: Pen) {
         let o = screen(origin), x = Scale(s.tickStep, s.xExact, scale), y = Scale(s.yTickStep, s.yExact, scale)
         func multiples(_ step: Double, _ a: Double, _ b: Double) -> [Int] {
-            let i = Int((a / step - 1e-9).rounded(.up)), j = Int((b / step + 1e-9).rounded(.down))
-            return j >= i && j - i < 500 ? Array(i...j) : []
+            guard step.isFinite, step > 0, a.isFinite, b.isFinite else { return [] }
+            let lo = (a / step - 1e-9).rounded(.up), hi = (b / step + 1e-9).rounded(.down)
+            guard lo.isFinite, hi.isFinite, abs(lo) < 1e9, abs(hi) < 1e9, hi >= lo, hi - lo < 500 else { return [] }
+            return Array(Int(lo)...Int(hi))
         }
         let ix = multiples(x.step, s.xMin, s.xMax), iy = multiples(y.step, s.yMin, s.yMax)
         let (x0, x1, y0, y1) = (o.x + s.xMin * scale, o.x + s.xMax * scale, o.y + s.yMin * scale, o.y + s.yMax * scale)
@@ -520,8 +533,10 @@ public struct SketchDrawing {
     }
 
     private mutating func polar(_ s: AxesSpec, _ p: Pen) {
-        let r = s.xMax > 0 ? s.xMax : 5, t = Scale(s.tickStep, s.xExact, scale), n = Int((r / t.step + 1e-9).rounded(.down))
-        guard n > 0, n < 100 else { return }
+        let r = s.xMax > 0 ? s.xMax : 5, t = Scale(s.tickStep, s.xExact, scale)
+        let rawN = t.step > 0 ? (r / t.step + 1e-9).rounded(.down) : 0
+        guard rawN.isFinite, rawN > 0, rawN < 100 else { return }
+        let n = Int(rawN)
         let gray = Pen(color: RGBA(p.color.r, p.color.g, p.color.b, 0.35), width: p.width * 0.6), solid = Pen(color: p.color, width: p.width)
         if s.showGrid {
             for i in 1...n { put(.init(kind: .circle, points: [[0, 0]], radius: Double(i) * t.step * look.unit), gray, layer: 0) }

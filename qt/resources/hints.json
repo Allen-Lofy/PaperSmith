@@ -1,0 +1,36 @@
+{
+  "说明": "公式提示输入。common 按常用程度排，写成“键码|中文名|拼音”，拼音一个字一段，按全拼、首字母都能找；words.json 里没有的键码不用写。families 是一族一起给的写法，keys 里任何一个键码都带出整族，左右键换。shapes 是数学里打完就变成一个符号的写法",
+  "common": [
+    "frac|分数|fen shu", "sqrt|根号|gen hao", "sup|上标|shang biao", "sub|下标|xia biao", "cases|方程组|fang cheng zu", "piecewise|分段函数|fen duan han shu",
+    "le|小于等于|xiao yu deng yu", "ge|大于等于|da yu deng yu", "neq|不等于|bu deng yu", "in|属于|shu yu", "notin|不属于|bu shu yu", "subseteq|子集|zi ji", "subsetneqq|真子集|zhen zi ji", "cap|交集|jiao ji", "cup|并集|bing ji", "complement|补集|bu ji", "empty|空集|kong ji", "infty|无穷大|wu qiong da",
+    "alpha|阿尔法|a er fa", "beta|贝塔|bei ta", "theta|西塔|xi ta", "pi|圆周率|yuan zhou lv", "omega|欧米伽|ou mi jia", "varphi|斐|fei", "lambda|兰姆达|lan mu da", "mu|缪|miao", "gamma|伽马|ga ma", "delta|德尔塔|de er ta", "Delta|判别式|pan bie shi", "sigma|西格马|xi ge ma", "rho|柔|rou",
+    "sin|正弦|zheng xian", "cos|余弦|yu xian", "tan|正切|zheng qie", "ln|自然对数|zi ran dui shu", "lg|常用对数|chang yong dui shu", "log|对数|dui shu", "logbase|对数|dui shu",
+    "vec|向量|xiang liang", "vecbox|向量|xiang liang", "abs|绝对值|jue dui zhi", "paren|圆括号|yuan kuo hao", "bracket|方括号|fang kuo hao", "brace|花括号|hua kuo hao", "sqrt[]|几次方根|ji ci fang gen", "supsub|上下标|shang xia biao",
+    "sum|求和|qiu he", "int|积分|ji fen", "lim|极限|ji xian", "prod|连乘|lian cheng", "pmatrix|矩阵|ju zhen", "vmatrix|行列式|hang lie shi", "aligned|按等号对齐|an deng hao dui qi",
+    "angle|角|jiao", "triangle|三角形|san jiao xing", "perp|垂直|chui zhi", "shortparallel|平行|ping xing", "parallel|平行|ping xing", "sim|相似|xiang si", "cong|全等|quan deng", "deg|度|du", "odot|圆|yuan", "parallelogram|平行四边形|ping xing si bian xing", "square|正方形|zheng fang xing",
+    "times|乘|cheng", "div|除|chu", "cdot|点乘|dian cheng", "pm|正负|zheng fu", "mp|负正|fu zheng", "approx|约等于|yue deng yu", "equiv|恒等于|heng deng yu", "propto|正比于|zheng bi yu",
+    "because|因为|yin wei", "therefore|所以|suo yi", "Rightarrow|推出|tui chu", "Leftrightarrow|等价|deng jia", "to|趋于|qu yu", "forall|任意|ren yi", "exists|存在|cun zai", "neg|非|fei", "and|且|qie", "or|或|huo",
+    "bar|平均数|ping jun shu", "linebox|线段|xian duan", "arcbox|弧|hu", "hat|尖帽|jian mao", "ldots|省略号|sheng lve hao", "cdots|省略号|sheng lve hao", "overbrace|上花括号|shang hua kuo hao", "underbrace|下花括号|xia hua kuo hao", "prime|撇|pie", "partial|偏导|pian dao", "nabla|梯度|ti du",
+    "arcsin|反正弦|fan zheng xian", "arccos|反余弦|fan yu xian", "arctan|反正切|fan zheng qie", "cot|余切|yu qie", "max|最大值|zui da zhi", "min|最小值|zui xiao zhi", "exp|指数|zhi shu",
+    "varepsilon|艾普西龙|ai pu xi long", "epsilon|艾普西龙|ai pu xi long", "phi|斐|fei", "eta|伊塔|yi ta", "xi|克西|ke xi", "tau|陶|tao", "psi|普西|pu xi", "Omega|欧米伽|ou mi jia", "Sigma|西格马|xi ge ma", "Gamma|伽马|ga ma",
+    "iint|二重积分|er chong ji fen", "oint|曲线积分|qu xian ji fen", "supseteq|包含|bao han", "subset|真包含于|zhen bao han yu", "mapsto|映射到|ying she dao", "rightleftharpoons|可逆号|ke ni hao", "degc|摄氏度|she shi du", "permil|千分号|qian fen hao", "star|星号|xing hao", "bigstar|五角星|wu jiao xing", "oplus|圆加|yuan jia", "otimes|圆乘|yuan cheng", "jie|解|jie", "daan|答案|da an"
+  ],
+  "families": [
+    { "keys": ["int", "iint", "oint"], "items": ["$\\int_{\\slot}^{\\slot}{\\slot}$", "$\\int{\\slot}$", "$\\iint{\\slot}$", "$\\oint{\\slot}$"] },
+    { "keys": ["sum"], "items": ["$\\sum_{\\slot}^{\\slot}{\\slot}$", "$\\sum_{\\slot}{\\slot}$", "$\\sum{\\slot}$"] },
+    { "keys": ["prod"], "items": ["$\\prod_{\\slot}^{\\slot}{\\slot}$", "$\\prod_{\\slot}{\\slot}$", "$\\prod{\\slot}$"] },
+    { "keys": ["lim"], "items": ["$\\lim_{\\slot}\\slot$", "$\\lim_{\\slot\\to\\infty}\\slot$", "$\\lim_{\\slot\\to0}\\slot$"] },
+    { "keys": ["sqrt", "sqrt[]"], "items": ["$\\sqrt{\\slot}$", "$\\sqrt[3]{\\slot}$", "$\\sqrt[\\slot]{\\slot}$"] },
+    { "keys": ["sup", "sub", "supsub"], "items": ["$\\slot^{\\slot}$", "$\\slot_{\\slot}$", "$\\slot^{\\slot}_{\\slot}$"] },
+    { "keys": ["paren", "bracket", "brace", "abs"], "items": ["$\\paren{\\slot}$", "$\\interval{[}{]}{\\slot}$", "$\\interval{\\{}{\\}}{\\slot}$", "$\\interval{[}{)}{\\slot}$", "$\\interval{(}{]}{\\slot}$", "$\\abs{\\slot}$"] },
+    { "keys": ["cases"], "items": ["$\\cases{\\slot;\\slot}$", "$\\cases{\\slot;\\slot;\\slot}$", "$\\cases{\\slot\\tab\\slot;\\slot\\tab\\slot}$"] },
+    { "keys": ["piecewise"], "items": ["$\\cases{\\slot\\tab\\slot;\\slot\\tab\\slot}$", "$\\cases{\\slot\\tab\\slot;\\slot\\tab\\slot;\\slot\\tab\\slot}$"] },
+    { "keys": ["vec", "vecbox"], "items": ["$\\vec{\\slot}$", "$\\vecbox{\\slot}$"] },
+    { "keys": ["bar", "linebox", "arcbox"], "items": ["$\\bar{\\slot}$", "$\\linebox{\\slot}$", "$\\arcbox{\\slot}$"] },
+    { "keys": ["pmatrix", "vmatrix"], "items": ["$\\begin{pmatrix}\\slot&\\slot\\\\\\slot&\\slot\\end{pmatrix}$", "$\\begin{vmatrix}\\slot&\\slot\\\\\\slot&\\slot\\end{vmatrix}$", "$\\begin{pmatrix}\\slot&\\slot&\\slot\\\\\\slot&\\slot&\\slot\\\\\\slot&\\slot&\\slot\\end{pmatrix}$", "$\\begin{vmatrix}\\slot&\\slot&\\slot\\\\\\slot&\\slot&\\slot\\\\\\slot&\\slot&\\slot\\end{vmatrix}$"] },
+    { "keys": ["to", "rightarrow", "Rightarrow", "leftarrow", "Leftarrow", "Leftrightarrow", "leftrightarrow"], "items": ["$\\to$", "$\\Rightarrow$", "$\\leftarrow$", "$\\Leftarrow$", "$\\leftrightarrow$", "$\\Leftrightarrow$", "$\\mapsto$"] },
+    { "keys": ["subseteq", "subset", "subsetneqq", "supseteq", "supset"], "items": ["$\\subseteq$", "$\\subsetneqq$", "$\\subset$", "$\\supseteq$", "$\\supsetneqq$", "$\\supset$", "$\\nsubseteq$"] },
+    { "keys": ["parallel", "shortparallel"], "items": ["$\\parallel$", "$\\shortparallel$", "$\\nparallel$"] }
+  ],
+  "shapes": { "<=": "≤", ">=": "≥", "!=": "≠", "+-": "±", "->": "→", "=>": "⇒", "≤>": "⇔", "<→": "↔" }
+}

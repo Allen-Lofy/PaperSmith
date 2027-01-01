@@ -4,20 +4,9 @@ import EduCore
 /// 比例参数，单位为字号的倍数。对应原版“文字样式 → 大小”里的可调项。
 public struct MathMetrics: Codable, Hashable {
     // 尺寸和间距与 EE 对齐，单位为字号
-    public var script = 0.6
-    public var subScript = 0.75
+    /// 用户能改的那些：上下标和大符号的大小、矩阵间距、括号的对齐等，跟着文档
+    public var look = MathLook()
     public var nestedFraction = 1.0
-    /// 积分号、求和求积等大符号的字号，最外层和缩小的地方各一组。打开 .wsd 时按文件里的缩放表
-    public var integral = 2.3, sum = 1.5
-    public var nestedIntegral = 2.0, nestedSum = 1.5
-    /// 小号分式、自动缩小分式的字号比例，最外层和缩小的地方各一个
-    public var smallFraction = 0.8
-    public var nestedSmallFraction = 0.9
-    /// 公式自动缩小和分式间距的开关（默认和新建 .wsd 时写的一致）
-    public var autoShrinkNestedFraction = false
-    public var autoShrinkRootFraction = false
-    public var autoShrinkFillFraction = false
-    public var wideFractionGap = false
     public var axis = 0.29
     public var rule = 0.03
     public var fractionGap = 0.23
@@ -41,8 +30,6 @@ public struct MathMetrics: Codable, Hashable {
     /// 方框里各行之间的空，2 毫米
     public var boxRowGap = 144 / 25.4
     public var classRowGap = 0.333
-    public var matrixRowGap = 0.5
-    public var columnGap = 1.08
     /// 选项行右边预留的宽度、选项段上下的空，磅。打开 .wsd 时按文件里的设置
     public var optionReserve = 10.0
     public var optionMargin = 2.83
@@ -72,6 +59,8 @@ struct MathTypesetter {
     private var boxFont: (size: Double, descent: Double)?
     private var isTimes: Bool { mathFace == "Times New Roman" }
     var edition = Edition.all
+    /// 设置里的数学字体，按名字找
+    var families: [String: MathFonts] = [:]
     /// 配图和表格的盒子，由排版引擎提供
     var object: ((Inline) -> Box)?
     /// 符号两边的空乘多少：最外层为 1，结构里面减半，上下限不留
@@ -80,6 +69,10 @@ struct MathTypesetter {
     private var inFraction = false
     private var inRoot = false
     private var inFill = false
+    /// 正在方程组一类分行写的内容里，中间没有隔着分式、根号
+    private var inLines = false
+    /// 正在带箭头的字母里，用向量的字体
+    private var isVector = false
     /// 最外层各个公式在原文件里另记的字体高低和行距，按位置查。只有打开的 .wsd 有
     var objects: [Int: (rise: Rise, rowGap: CGFloat?, isSimpleScript: Bool, box: (size: Double, descent: Double)?, font: String)] = [:]
     /// 花括号里分行写的内容：分式排得紧一点，占的高低不变
@@ -102,7 +95,7 @@ struct MathTypesetter {
     /// 排上下标、上下限用的：不再算作在分式、根号里
     private func script(spread value: CGFloat) -> MathTypesetter {
         var copy = spread(value)
-        (copy.inFraction, copy.inRoot, copy.inRows) = (false, false, false)
+        (copy.inFraction, copy.inRoot, copy.inRows, copy.inLines) = (false, false, false, false)
         return copy
     }
 
@@ -129,6 +122,7 @@ struct MathTypesetter {
         var isBlank = false
         /// 句点，紧跟填空线
         var isPoint = false
+        var isComma = false
         /// 后面接左括号时和右括号一样留空：′ 和 ∅
         var opensGap = false
         /// 默认公式字体的斜体字母，相连时有字距
@@ -221,7 +215,7 @@ struct MathTypesetter {
                 // 老式的简单上下标（0x21）：上标窄 0.15 个字，下标宽 0.17 个字（真实文档里二十多处量得）
                 if objects[offset]?.isSimpleScript == true { out[out.count - 1].box.width += size * (sub == nil ? -0.15 : 0.168) }
             default:
-                let isText = switch inline { case .fill, .blank, .choice, .boxed, .figure, .table, .foreign: true; default: false }
+                let isText = switch inline { case .fill, .blank, .choice, .boxed, .figure, .table, .foreign, .note, .bookmark: true; default: false }
                 var own = outer
                 own.boxFont = objects[offset]?.box
                 // 答案括号有自己的字体，和段落的不一定相同
@@ -297,7 +291,38 @@ struct MathTypesetter {
 
     private func isFunction(_ inline: Inline) -> Bool { if case .function = inline { true } else { false } }
 
+    /// 这一类字符另外指定了字体时，换上它的一套。文字自己指定过字体的以自己的为准
+    private func faced(_ letters: MathLook.Letters) -> MathTypesetter {
+        guard mathFace == nil, mathItalic == nil, let face = metrics.look.faces[letters] else { return self }
+        var out = self
+        out.metrics.look.faces = [:]
+        if let family = face.font.flatMap({ families[$0] }) { out.fonts = family } else { out.mathFace = face.font }
+        out.mathItalic = face.italic
+        if let bold = face.bold { out.style.bold = bold }
+        return out
+    }
+    private func letters(of c: Character) -> MathLook.Letters? {
+        guard let v = c.unicodeScalars.first?.value else { return nil }
+        if c.isASCII, c.isNumber || c == "." { return .number }
+        let isGreek = (0x370...0x3FF).contains(v), isLetter = c.isLetter && !(0x2E80...).contains(v)
+        guard isLetter else { return nil }
+        return isVector ? .vector : isGreek ? (c.isUppercase ? .capitalGreek : .smallGreek) : .variable
+    }
+
     private func mathAtoms(_ s: String, _ size: CGFloat, _ base: Int) -> [Atom] {
+        guard !metrics.look.faces.isEmpty, mathFace == nil, mathItalic == nil else { return plainAtoms(s, size, base) }
+        var out: [Atom] = [], part = "", kind: MathLook.Letters?, from = 0
+        func flush() { if !part.isEmpty { out += (kind.map(faced) ?? self).plainAtoms(part, size, base + from) } }
+        for (n, c) in s.enumerated() {
+            let new = letters(of: c)
+            if new != kind || part.isEmpty { flush(); (part, kind, from) = ("", new, n) }
+            part.append(c)
+        }
+        flush()
+        return out
+    }
+
+    private func plainAtoms(_ s: String, _ size: CGFloat, _ base: Int) -> [Atom] {
         var out: [Atom] = [], digits = "", offset = base
         func flush() {
             guard !digits.isEmpty else { return }
@@ -325,7 +350,8 @@ struct MathTypesetter {
             var atom = Atom(box: marked(glyph(raw, name, size), offset, size), kind: kind, isMath: true)
             atom.isTight = c == "·"
             atom.isPoint = c == "."
-            atom.opensGap = c == "′" || c == "∅"
+            atom.isComma = c == "," || c == ";"
+            atom.opensGap = (c == "′" || c == "∅") && fonts.corrections.isEmpty
             (atom.hugsPrevious, atom.hugsNext, atom.isSlash, atom.isBar) = (Self.trailing.contains(c), Self.leading.contains(c), c == "/", c == "|")
             if name == fonts.variable, fonts == MathFonts(), mathFace == nil, c.isASCII { atom.letter = c }
             if plainSymbols.contains(offset) { atom = Atom(box: atom.box, kind: .ordinary, isMath: false) }
@@ -349,6 +375,7 @@ struct MathTypesetter {
         }
         // 数学中的连字符仍画成减号，但 EE 对 U+002D 和 U+2212 分别量宽。
         var box = cache.inkBox(String(Self.drawn[c] ?? c), cache.font(font, size, bold: style.bold), mathInk)
+        if font == fonts.variable, let more = fonts.corrections[c] { box.width += size * more }
         guard fonts == MathFonts(), let width = MathWidths.width(c, italic: font == fonts.variable) else { return box }
         let shift = (size * width - box.width) / 2
         box.ops = box.ops.map { $0.moved(shift, 0) }
@@ -369,6 +396,11 @@ struct MathTypesetter {
     }
 
     /// 连在一起的数字或函数名。给了起始位置时，每个字符前都能停光标。
+    private func functionName(_ name: String, _ size: CGFloat) -> Box {
+        let me = faced(.function)
+        return me.word(name, me.mathItalic == true ? me.fonts.variable : me.fonts.upright, size)
+    }
+
     private func word(_ text: String, _ font: String, _ size: CGFloat, spotsFrom base: Int? = nil) -> Box {
         var out = Box()
         for (n, c) in text.enumerated() {
@@ -478,6 +510,8 @@ struct MathTypesetter {
                 continue
             } else if previous.kind == .binary || atoms[i].kind == .binary {
                 atoms[i].lead = previous.isScript ? scriptRight : operation
+            } else if fonts.hugsComma, atoms[i].isComma, !previous.isScript {
+                atoms[i].lead = 0
             } else if previous.kind == .punctuation || atoms[i].kind == .punctuation {
                 atoms[i].lead = previous.isScript ? scriptRight : size * metrics.commaGap * spread
             } else if previous.kind == .latin {
@@ -520,7 +554,7 @@ struct MathTypesetter {
     /// at 是结构在所在列表里的位置
     private func structure(_ inline: Inline, _ size: CGFloat, _ depth: Int, _ at: Int) -> Box {
         switch inline {
-        case .function(let name): return word(name, fonts.upright, size)
+        case .function(let name): return functionName(name, size)
         case .fraction(let a, let b, let style): return spread(0.5).fraction(a, b, style: style, size, depth, at)
         case .root(let index, let body): return spread(0.5).root(index, body, size, depth, at)
         case .fence(let l, let r, let rows): return spread(0.5).fence(l, r, rows, size, depth, at)
@@ -534,13 +568,25 @@ struct MathTypesetter {
         case .fill(let count, let answer): return fill(count, answer, size, depth, at)
         case .choice(let answer): return choice(answer, size)
         case .limits(let base, let over, let under, let stacked):
-            let main = (stacked ? arrow(base, over, under, size, depth) : nil) ?? box(base, size: size, depth: depth)
+            let arrow = stacked ? arrow(base, over, under, size, depth) : nil, main = arrow ?? box(base, size: size, depth: depth)
             let isWord = if base.count == 1, case .function = base[0] { true } else { false }
-            return bounded(main.nested(at, 0), over, under, stacked, size, depth, at, first: 1, isWord: isWord)
+            return bounded(main.nested(at, 0), over, under, stacked, size, depth, at, first: 1, isWord: isWord, isArrow: arrow != nil)
         case .operation(let symbol, let over, let under, let body, let stacked):
             return operation(symbol, over, under, body, stacked, size, depth, at)
         case .boxed(let rows, let look): return look.map { boxed(rows, $0, size, depth, at) } ?? boxed(rows, size, depth, at)
         case .figure, .table: return object?(inline) ?? Box()
+        case .note(let note):
+            // 编号抬高，不影响行高
+            let look = NoteLook.current, small = size * look.markSize
+            var mark = box([.text(note.label, .normal)], size: small, depth: depth)
+            (mark.spots, mark.zones) = ([], [])
+            var out = Box()
+            out.add(mark, x: 0, y: -size * look.markRise)
+            return out.withoutHeight()
+        case .bookmark:
+            // 只在屏幕上看得到，不占宽度
+            let line = FontCache.shared.line("⌶", FontCache.shared.font("STIXTwoMath-Regular", size))
+            return Box(ops: [.mark(line, CGPoint(x: -FontCache.shared.width(line) / 2, y: 0))])
         case .foreign(_, let title):
             guard !title.isEmpty else { return Box() }
             // 只有一个字的是原文件里的特殊符号，照常显示和打印；其余是“这里有个竖式”之类的提示
@@ -589,6 +635,7 @@ struct MathTypesetter {
             b.descent = extent(sub, b, small).descent
             var shift: CGFloat = kerned.map { MathWidths.scriptShift(after: $0, isSuperscript: false, isAlone: sup == nil) } ?? 0
             if case .root? = before { shift = 0.08 }
+            if let c = before.flatMap(overhanging) { shift = -(fonts.corrections[c] ?? 0) }
             b.width += small * tail(of: sub)
             var y = max(size * 0.15, top - size * 0.25, descent - size * 0.05)
             if sup == nil, sub.count == 1, case .script(nil, let inner?) = sub[0] {
@@ -608,7 +655,7 @@ struct MathTypesetter {
 
     private func fill(_ count: Double, _ answer: [Inline], _ size: CGFloat, _ depth: Int, _ at: Int) -> Box {
         var child = self
-        (child.inFill, child.inRows, child.sitsOnFont) = (true, true, true)
+        (child.inFill, child.inRows, child.inLines, child.sitsOnFont) = (true, true, false, true)
         var inner = answer.isPlaceholder && edition.hidesAnswers ? Box() : child.box(answer, size: size, depth: depth).nested(at, 0)
         let line = max(size * (count + 0.1), inner.width + size * 0.6), margin = size * Self.blankMargin, width = line - size * 0.1 + 2 * margin
         // 空着的填空只画横线，不画占位的方框
@@ -620,6 +667,7 @@ struct MathTypesetter {
         // 抬高的只按普通文字的字深算行高，空着的按公式字体
         if drop > size * 0.22 { inner.rise = nil } else if answer.isPlaceholder { inner.rise = .math }
         out.add(inner, x: margin + (line - inner.width) / 2, y: drop > size * 0.22 ? -drop : 0)
+        out.mark(.fill, CGRect(x: margin, y: -out.ascent, width: line, height: out.height))
         out.ops.append(.rule(CGRect(x: margin, y: size * 0.172 - thick / 2, width: line, height: thick), Ink(hex)))
         // 算行高时填空按公式字体算
         out.letterRise = .math
@@ -631,8 +679,9 @@ struct MathTypesetter {
         // 括号各占半格，中间留两格，和 EE 一样
         var left = cache.box("(", font, ink), right = cache.box(")", font, ink)
         (left.width, right.width) = (max(left.width, size / 2), max(right.width, size / 2))
-        let text = edition.hidesAnswers || answer.isEmpty ? Box() : cache.box(answer, cache.font(style.latinFont, size, bold: style.bold), ink)
+        var text = edition.hidesAnswers || answer.isEmpty ? Box() : cache.box(answer, cache.font(style.latinFont, size, bold: style.bold), ink)
         let room = max(size * 2, text.width + size * 0.4)
+        text.mark(.choice)
         var out = left
         out.add(text, x: left.width + (room - text.width) / 2)
         out.add(right, x: left.width + room)
@@ -640,10 +689,11 @@ struct MathTypesetter {
     }
 
     /// 上下带内容。stacked 时放在正上正下，否则在右上右下。first 为上方内容是第几个槽。
-    private func bounded(_ main: Box, _ over: [Inline]?, _ under: [Inline]?, _ stacked: Bool, _ size: CGFloat, _ depth: Int, _ at: Int, first: Int, isWord: Bool = false) -> Box {
-        let small = scriptSize(size, depth), inner = script(spread: 0)
-        let top = over.map { inner.box($0, size: small, depth: depth + 1).nested(at, first) }
-        let bottom = under.map { inner.box($0, size: small, depth: depth + 1).nested(at, first + (over == nil ? 0 : 1)) }
+    private func bounded(_ main: Box, _ over: [Inline]?, _ under: [Inline]?, _ stacked: Bool, _ size: CGFloat, _ depth: Int, _ at: Int, first: Int, isWord: Bool = false, isArrow: Bool = false) -> Box {
+        // 箭头上的字用小号，里面再有上标时仍按第一次缩小
+        let small = isArrow ? size * factor(metrics.look.small, depth) : scriptSize(size, depth), inner = script(spread: 0), inside = isArrow ? depth : depth + 1
+        let top = over.map { inner.box($0, size: small, depth: inside).nested(at, first) }
+        let bottom = under.map { inner.box($0, size: small, depth: inside).nested(at, first + (over == nil ? 0 : 1)) }
         var out = Box()
         if stacked {
             let width = max(main.width, top?.width ?? 0, bottom?.width ?? 0), gap = size * 0.12
@@ -675,9 +725,10 @@ struct MathTypesetter {
     /// 带字的箭头随字伸长。主体不是单个箭头时返回 nil
     private func arrow(_ base: [Inline], _ over: [Inline]?, _ under: [Inline]?, _ size: CGFloat, _ depth: Int) -> Box? {
         guard base.count == 1, let mark = base[0].run?.text, let shape = ["→": (0, 1, 1), "←": (1, 0, 1), "↔": (1, 1, 1), "⇒": (0, 1, 2), "⇐": (1, 0, 2), "⇔": (1, 1, 2)][mark] else { return nil }
-        let (toLeft, toRight, lines) = shape, small = scriptSize(size, depth)
-        let label = [over, under].compactMap { $0 }.map { box($0, size: small, depth: depth + 1).width }.max() ?? 0
-        let w = max(size * 1.4, label + size * 0.9), y = -size * metrics.axis, h = size * 0.13, half = lines == 2 ? size * 0.065 : 0
+        let (toLeft, toRight, lines) = shape, small = size * factor(metrics.look.small, depth), inner = script(spread: 0)
+        let label = [over, under].compactMap { $0 }.map { inner.box($0, size: small, depth: depth).width }.max() ?? 0
+        // 箭头比字长 0.96，最短按设置，两头另留 0.22（在 EE 里量过两种长度）
+        let w = max(size * CGFloat(metrics.look.arrow) / 100, label + size * 0.96) + size * 0.22, y = -size * metrics.axis, h = size * 0.13, half = lines == 2 ? size * 0.065 : 0
         let path = DrawPath(), side = size * 0.1
         for dy in lines == 2 ? [-half, half] : [0] {
             path.move(to: CGPoint(x: side + (toLeft == 1 ? half * 1.3 : 0), y: y + dy))
@@ -694,13 +745,14 @@ struct MathTypesetter {
     }
 
     /// 上下标的字号。缩小过一次的地方，再缩用另一个比例
-    private func scriptSize(_ size: CGFloat, _ depth: Int) -> CGFloat { size * (depth == 0 ? metrics.script : metrics.subScript) }
+    private func scriptSize(_ size: CGFloat, _ depth: Int) -> CGFloat { size * factor(metrics.look.script, depth) }
+    private func factor(_ pair: MathLook.Pair, _ depth: Int) -> CGFloat { CGFloat(depth == 0 ? pair.first : pair.second) / 100 }
 
     private func operation(_ symbol: String, _ over: [Inline]?, _ under: [Inline]?, _ body: [Inline], _ stacked: Bool, _ size: CGFloat, _ depth: Int, _ at: Int) -> Box {
         let isWord = symbol.allSatisfy { $0.isASCII && $0.isLetter }, isIntegral = "∫∬∭∮∯∰".contains(symbol)
         var out: Box
         if isWord {
-            out = bounded(word(symbol, fonts.upright, size), over, under, stacked, size, depth, at, first: 0, isWord: true)
+            out = bounded(functionName(symbol, size), over, under, stacked, size, depth, at, first: 0, isWord: true)
         } else {
             out = bigOperation(symbol, isIntegral, over, under, stacked, size, depth, at)
         }
@@ -710,8 +762,13 @@ struct MathTypesetter {
     }
 
     /// 单个大符号，竖向居中在 center 的高度
-    private func bigSymbol(_ symbol: String, _ size: CGFloat, center: CGFloat) -> Box {
-        let mark = FontCache.shared.inkBox(symbol, FontCache.shared.font(fonts.symbol, size, bold: style.bold), mathInk)
+    private func bigSymbol(_ symbol: String, _ size: CGFloat, center: CGFloat, isIntegral: Bool = false, isUpright: Bool = false) -> Box {
+        var font = FontCache.shared.font(fonts.symbol, size, bold: style.bold)
+        // 字体里只有斜的积分号，推回来就是正的
+        if isUpright { font.slant = -0.27 }
+        // 字体里的积分号比 EE 的宽，压窄才不会碰到上下限
+        if isIntegral { font.squeeze = 0.78 }
+        let mark = FontCache.shared.inkBox(symbol, font, mathInk)
         var out = Box()
         out.add(mark, x: 0, y: (mark.ascent - mark.descent) / 2 - center)
         return out
@@ -720,12 +777,13 @@ struct MathTypesetter {
     /// 带上下限的求和、求积、积分。尺寸由 EE 的画面量得：缩放表的四种比例乘 12 种上下限，都是比例的一次式。
     /// 符号占的高度正好是它的字号，中心在基线上 0.32 个字。
     private func bigOperation(_ symbol: String, _ isIntegral: Bool, _ over: [Inline]?, _ under: [Inline]?, _ stacked: Bool, _ size: CGFloat, _ depth: Int, _ at: Int) -> Box {
-        let scale = isIntegral ? (depth == 0 ? metrics.integral : metrics.nestedIntegral) : (depth == 0 ? metrics.sum : metrics.nestedSum)
-        let em = size * scale, axis = size * 0.32, small = scriptSize(size, depth), inner = script(spread: 0)
+        let look = metrics.look, isUpright = isIntegral && look.uprightIntegral
+        // 叠在上下的和上下标一样大，写在右边的另有一档
+        let em = size * factor(isIntegral ? look.integral : look.sum, depth), axis = size * 0.32, small = size * factor(stacked ? look.script : look.limit, depth), inner = script(spread: 0)
         // 替代字体的字形比 EE 的大一点，缩到一样高
-        let mark = bigSymbol(symbol, em * (isIntegral ? 0.935 : 0.967), center: axis)
+        let mark = bigSymbol(symbol, em * (isIntegral ? 0.935 : 0.967), center: axis, isIntegral: isIntegral, isUpright: isUpright)
         // 符号的宽度，以及两边另留的空
-        let (width, lead, trail): (CGFloat, CGFloat, CGFloat) = switch symbol {
+        var (width, lead, trail): (CGFloat, CGFloat, CGFloat) = switch symbol {
         case "∑": (em * 0.972, 0, 0)
         case "∏", "∐": (em * 0.851, 0, size * 0.1)
         // 多重积分每多一重加宽 0.3 个字；带圈的两边各留 0.1
@@ -733,6 +791,10 @@ struct MathTypesetter {
         case _ where isIntegral: (em * (0.43 + 0.1333 * CGFloat(symbol == "∮" ? 0 : symbol == "∯" ? 1 : 2)), size * 0.1, size * 0.1)
         default: (em * 0.732, size * 0.1, size * 0.1)
         }
+        // 正的积分号窄一截，下限几乎不用往里收（在 EE 里量过）
+        // 带圈的字形比 EE 的宽，少收一些
+        if isUpright { width -= em * ("∫∬∭".contains(symbol) ? 0.17 : 0.08) }
+        let tuck = isUpright ? em * 0.05 : isIntegral ? em * 0.18 : 0
         func limit(_ content: [Inline]?, _ slot: Int) -> Box? {
             guard let content else { return nil }
             var result = inner.box(content, size: small, depth: depth + 1).nested(at, slot)
@@ -744,7 +806,7 @@ struct MathTypesetter {
         if stacked {
             let widest = max(top?.width ?? 0, bottom?.width ?? 0), center = max(lead + width / 2, widest / 2)
             // 积分号是斜的，上限偏右、下限偏左
-            let lean = isIntegral ? em * 0.145 : 0
+            let lean = isUpright ? em * 0.04 : isIntegral ? em * 0.145 : 0
             out.ops = mark.ops.map { $0.moved(center - mark.width / 2, 0) }
             if let top { out.add(top, x: center + lean - top.width / 2, y: -rise - size * 0.13 - top.descent) }
             if var bottom {
@@ -758,8 +820,8 @@ struct MathTypesetter {
             // 积分号是斜的，下限往里收
             let x = lead + width, end = out.width
             if let top { out.add(top, x: x, y: size * 0.0065 - em / 2) }
-            if let bottom { out.add(bottom, x: x - (isIntegral ? em * 0.18 : 0), y: drop - size * 0.03 - bottom.descent) }
-            let widest = max(top.map { x + $0.width } ?? 0, bottom.map { x - (isIntegral ? em * 0.18 : 0) + $0.width } ?? 0)
+            if let bottom { out.add(bottom, x: x - tuck, y: drop - size * 0.03 - bottom.descent) }
+            let widest = max(top.map { x + $0.width } ?? 0, bottom.map { x - tuck + $0.width } ?? 0)
             out.width = max(end, widest > 0 ? widest + size * 0.05 : 0)
         }
         if isTight { out.ascent -= size * 0.05 }
@@ -812,6 +874,7 @@ struct MathTypesetter {
         let frame = DrawPath(rect: CGRect(x: 0, y: -body.ascent, width: body.width, height: body.height))
         body.ops.append(.stroke(frame, 0.6, Ink(hex), dashed: false))
         out.add(body, x: 0, y: shift)
+        out.mark(.box)
         return out
     }
 
@@ -875,6 +938,7 @@ struct MathTypesetter {
         var out = Box()
         out.add(framed, x: look.marginX, y: shift)
         out.width = width + look.marginX * 2
+        out.mark(.box)
         return out
     }
 
@@ -937,23 +1001,25 @@ struct MathTypesetter {
         let style = rawStyle ?? FractionStyle()
         // 只有没指定变体的分式才自动缩小：
         // 已经在缩小的地方，或者在分式、根号、填空里面而对应的开关打开。
+        let shrinks = metrics.look.shrinks
         let autoShrunk = rawStyle == nil && (
             depth > 0
-            || (inFraction && metrics.autoShrinkNestedFraction)
-            || (inRoot && metrics.autoShrinkRootFraction)
-            || (inFill && metrics.autoShrinkFillFraction)
+            || (inFraction && shrinks.contains(.fraction))
+            || (inRoot && shrinks.contains(.root))
+            || (inFill && shrinks.contains(.blank))
+            || (inLines && shrinks.contains(.rows))
         )
         let isSmall = style.scale == .small || autoShrunk
         let isCompact = style.scale == .compact
-        let smallFactor = depth == 0 ? metrics.smallFraction : metrics.nestedSmallFraction
-        let compactFactor = depth == 0 ? metrics.script : metrics.subScript
+        let smallFactor = factor(metrics.look.small, depth)
+        let compactFactor = factor(metrics.look.script, depth)
         let inner: CGFloat = isCompact ? size * compactFactor : isSmall ? size * smallFactor : (depth == 0 ? size : size * metrics.nestedFraction)
         // 小号、紧凑和自动缩小的分式，分数线也按小号的比例变细
         let ruleSize: CGFloat = (isSmall || isCompact) ? size * smallFactor : size
         let rule = ruleSize * (metrics.rule + 0.01)
 
         var child = self
-        (child.inFraction, child.inRows) = (true, false)
+        (child.inFraction, child.inRows, child.inLines) = (true, false, false)
         let childDepth = isCompact ? depth + 1 : depth
         func part(_ content: [Inline], slot: Int) -> Box {
             var result = child.box(content, size: inner, depth: childDepth).nested(at, slot)
@@ -1011,14 +1077,14 @@ struct MathTypesetter {
             inset = min(width / 2, pad + c4 / 4)
             // 自动缩小的（上下标里的分式）没有最小间距
             topGap = max(size * 0.10 + top.descent, depth > 0 ? 0 : inner * 0.22)
-            let c8 = size * (metrics.wideFractionGap ? 0.15 : 0.12)
+            let c8 = size * (!metrics.look.compactFraction ? 0.15 : 0.12)
             bottomGap = c8 + inner * 0.10 + bottom.ascent
         } else {
             // 普通横分式：axis = 0.30*size, c4 = 0.20*size, 顶层较嵌套多 c4/4 = 0.05*size, 0x8000 位使分母间距由 c0(0.12) 增至 c4(0.20)
             let side = size * metrics.fractionSide, gap = size * max(0, metrics.fractionGap - (isTight || inRows ? 0.05 : 0))
             width = max(maxW + side * 2, size * metrics.fractionWidth)
             inset = min(width / 2, size * 0.1)
-            let wideExtra = metrics.wideFractionGap ? size * 0.075 : 0
+            let wideExtra = !metrics.look.compactFraction ? size * 0.075 : 0
             // 分子这边 EE 几次取整共少 2.4 个单位（12 种字号都是这样）
             topGap = max(0, gap - size * 0.01) + max(size * 0.01, top.descent) - 2.4 * EEUnit.points
             bottomGap = max(0, gap - size * 0.005) + wideExtra + bottom.ascent
@@ -1042,7 +1108,7 @@ struct MathTypesetter {
 
     private func root(_ index: [Inline]?, _ body: [Inline], _ size: CGFloat, _ depth: Int, _ at: Int) -> Box {
         var child = self
-        (child.inRoot, child.inRows) = (true, false)
+        (child.inRoot, child.inRows, child.inLines) = (true, false, false)
         let inner = child.box(body, size: size, depth: depth).nested(at, index == nil ? 0 : 1), high = extent(body, inner, size)
         let gap = size * 0.12, rule = max(size * metrics.rule, 0.5)
         let top = -high.ascent - gap, bottom = max(inner.descent, size * 0.06)
@@ -1052,9 +1118,14 @@ struct MathTypesetter {
         var out = Box()
         if let index {
             // 次数的字号和上标一样，右边靠着根号的斜线
-            let small = scriptSize(size, depth), i = script(spread: 0.5).box(index, size: small, depth: depth + 1).nested(at, 0), room = hook * 0.8 - size * 0.05
+            let small = size * factor(metrics.look.root, depth), i = script(spread: 0.5).box(index, size: small, depth: depth + 1).nested(at, 0)
+            var room = hook * 0.8 - size * 0.05, y = -high.ascent + size * 0.2
+            if metrics.look.lowRootIndex {
+                // 放在小勾上：根号越往下伸，次数越低（五种根号在 EE 里量过）
+                (room, y) = (room - size * 0.1 - (high.ascent + high.descent) * 0.04, y * 0.45 + high.descent * 0.55 - size * 0.24)
+            }
             x = max(size * 0.05, i.width - room)
-            out.add(i, x: x + room - i.width, y: -high.ascent + size * 0.2)
+            out.add(i, x: x + room - i.width, y: y)
         }
         let path = DrawPath()
         path.move(to: CGPoint(x: x + hook * 0.05, y: top * 0.38 + bottom * 0.3))
@@ -1073,13 +1144,18 @@ struct MathTypesetter {
     }
 
     private func accent(_ kind: Inline.Accent, _ body: [Inline], _ size: CGFloat, _ depth: Int, _ at: Int) -> Box {
+        if kind == .arrow, !isVector, metrics.look.faces[.vector] != nil {
+            var me = self
+            me.isVector = true
+            return me.accent(kind, body, size, depth, at)
+        }
         if let mark = LetterMark(kind), let c = body.singleLetter {
             var bare = self
             bare.isBare = true
             return letterAccent(mark, c, bare.box(body, size: size, depth: depth + 1).nested(at, 0), size)
         }
         var out = box(body, size: size, depth: depth + 1).nested(at, 0)
-        let isUnder = kind == .underBar || kind == .underDoubleBar || kind == .underBrace
+        let isUnder = kind.isUnder
         // 几个字母上的线高度固定，只分有没有高字母（EE 里 AB、ab、xy 各种符号都量过）
         let isTall = (textExtent(body)?.ascent ?? 1) > 0.66, isLetters = textExtent(body) != nil && LetterMark(kind) != nil
         let y = isUnder ? out.descent + size * 0.14 : isLetters ? -size * (isTall ? 0.91 : 0.74) : -out.ascent - size * (kind == .arrow ? 0.2 : 0.14), w = max(out.width, size * 0.4), line = max(size * metrics.rule, 0.5)
@@ -1101,6 +1177,14 @@ struct MathTypesetter {
             for x in kind == .dot ? [w / 2] : [w / 2 - size * 0.13, w / 2 + size * 0.13] { path.addEllipse(in: CGRect(x: x - r, y: y - size * 0.04 - r, width: r * 2, height: r * 2)) }
             out.ops.append(.fill(path, mathInk, isHatch: false))
             out.ascent += size * 0.26
+            out.width = w
+            return out
+        case .acute, .grave, .check, .breve, .ring, .tripleDot:
+            // 几个字母共用一个时不拉宽，画在正中（EE 只有短弧能这样用）
+            let mark = LetterMark(kind)!
+            draw(mark, on: path, x: w / 2, y: y - size * 0.06, size: size, inset: line / 2)
+            out.ops.append(kind == .tripleDot ? .fill(path, mathInk, isHatch: false) : .stroke(path, line, mathInk, dashed: false))
+            out.ascent += size * 0.3
             out.width = w
             return out
         case .overBrace, .underBrace:
@@ -1129,8 +1213,8 @@ struct MathTypesetter {
                 heads.addLine(to: CGPoint(x: x - side * h * 1.1, y: y))
                 heads.closeSubpath()
             }
-            if kind == .arrow || kind == .doubleArrow { head(at: w, 1) }
-            if kind == .leftArrow || kind == .doubleArrow { head(at: 0, -1) }
+            if [.arrow, .doubleArrow, .underArrow, .underDoubleArrow].contains(kind) { head(at: w, 1) }
+            if [.leftArrow, .doubleArrow, .underLeftArrow, .underDoubleArrow].contains(kind) { head(at: 0, -1) }
             if !heads.isEmpty { out.ops.append(.fill(heads, mathInk, isHatch: false)) }
         }
         out.ops.append(.stroke(path, line, mathInk, dashed: false))
@@ -1152,6 +1236,11 @@ struct MathTypesetter {
               let c = run.text.last, c.isASCII, c.isLetter else { return nil }
         return c
     }
+    /// 末尾是数学字体的斜体字母时，是哪个
+    private func overhanging(_ item: Inline) -> Character? {
+        guard !fonts.corrections.isEmpty, mathFace == nil, mathItalic != false, let run = item.run, run.mode == .math, run.format.latinFont == nil, run.format.italic != false else { return nil }
+        return run.text.last
+    }
     private func tail(of content: [Inline]) -> CGFloat { content.last.flatMap(italicEnd).flatMap { MathWidths.tails[$0] } ?? 0 }
 
     /// 单个字母上的符号：大小、高度固定，不随字母伸缩。数值是在 EE 里 15 种字母、7 种符号逐个量的（audit/ee-symbols 的 accents），单位都是字高
@@ -1171,8 +1260,36 @@ struct MathTypesetter {
             case .dot: (ascent, middle, width, height, room) = (0.979, 0.725, 0.155, 0.155, 0)
             case .doubleDot: (ascent, middle, width, height, room) = (0.982, 0.725, 0.36, 0.16, 0.708)
             case .arc: (ascent, middle, width, height, room) = (0.941, 0.65, 0.33, 0.12, 0.655)
+            // 下面几个的大小和中线量过，占高照点、帽取的（推断）
+            case .tripleDot: (ascent, middle, width, height, room) = (0.982, 0.7276, 0.515, 0.162, 0.708)
+            case .acute, .grave: (ascent, middle, width, height, room) = (0.98, 0.686, 0.178, 0.182, 0)
+            case .check: (ascent, middle, width, height, room) = (0.97, 0.666, 0.297, 0.166, 0)
+            case .breve: (ascent, middle, width, height, room) = (0.941, 0.65, 0.325, 0.119, 0)
+            case .ring: (ascent, middle, width, height, room) = (0.98, 0.682, 0.178, 0.182, 0)
             default: return nil
             }
+        }
+    }
+
+    /// 锐音、钝音、倒帽、短弧、圈、三点，中心在 (x, y)
+    private func draw(_ mark: LetterMark, on path: DrawPath, x: CGFloat, y: CGFloat, size: CGFloat, inset: CGFloat) {
+        let w = mark.width * size / 2 - inset, h = mark.height * size / 2 - inset
+        switch mark.kind {
+        case .acute, .grave:
+            let side: CGFloat = mark.kind == .acute ? 1 : -1
+            path.move(to: CGPoint(x: x + side * w, y: y - h))
+            path.addLine(to: CGPoint(x: x - side * w, y: y + h))
+        case .check:
+            path.move(to: CGPoint(x: x - w, y: y - h))
+            path.addLine(to: CGPoint(x: x, y: y + h))
+            path.addLine(to: CGPoint(x: x + w, y: y - h))
+        case .breve:
+            path.move(to: CGPoint(x: x - w, y: y - h))
+            path.addQuadCurve(to: CGPoint(x: x + w, y: y - h), control: CGPoint(x: x, y: y + h * 3))
+        case .ring: path.addEllipse(in: CGRect(x: x - w, y: y - h, width: w * 2, height: h * 2))
+        default:
+            let r = mark.height * size / 2, far = mark.width * size / 2 - r
+            for shift in [-far, 0, far] { path.addEllipse(in: CGRect(x: x + shift - r, y: y - r, width: r * 2, height: r * 2)) }
         }
     }
 
@@ -1182,7 +1299,7 @@ struct MathTypesetter {
         let isSlanted = mathItalic ?? (c.isLetter && !isHan && !("Α"..."Ω").contains(c)), slant: CGFloat = isSlanted ? (isTall ? 0.12 : 0.08) : 0.01
         // f 右边伸出格子的部分不算
         let wide = letter.width / size - (c == "f" ? 0.139 : 0), total = max(wide, mark.room - wide), pad = (total - wide) / 2
-        let middle = -(mark.middle + (isHan ? 0.205 : isTall ? 0.155 : 0)) * size, x = (pad + wide / 2 + slant) * size, w = mark.width * size / 2, h = mark.height * size / 2
+        let middle = -(mark.middle + (isHan ? 0.205 : isTall || metrics.look.levelMarks ? 0.155 : 0)) * size, x = (pad + wide / 2 + slant) * size, w = mark.width * size / 2, h = mark.height * size / 2
         var out = Box()
         out.add(letter, x: pad * size)
         let path = DrawPath()
@@ -1203,6 +1320,9 @@ struct MathTypesetter {
             shaft.move(to: CGPoint(x: x - w + (mark.kind == .arrow ? 0 : size * 0.1), y: middle))
             shaft.addLine(to: CGPoint(x: x + w - (mark.kind == .leftArrow ? 0 : size * 0.1), y: middle))
             out.ops.append(.stroke(shaft, line, mathInk, dashed: false))
+        case .acute, .grave, .check, .breve, .ring, .tripleDot:
+            draw(mark, on: path, x: x, y: middle, size: size, inset: line / 2)
+            out.ops.append(mark.kind == .tripleDot ? .fill(path, mathInk, isHatch: false) : .stroke(path, line, mathInk, dashed: false))
         case .dot, .doubleDot:
             for shift in mark.kind == .dot ? [0] : [-w + h, w - h] { path.addEllipse(in: CGRect(x: x + shift - h, y: middle - h, width: h * 2, height: h * 2)) }
             out.ops.append(.fill(path, mathInk, isHatch: false))
@@ -1236,12 +1356,13 @@ struct MathTypesetter {
     private func fence(_ left: String, _ right: String, _ rows: [[Inline]], _ size: CGFloat, _ depth: Int, _ at: Int) -> Box {
         // 每行按制表符分列。矩阵各列居中，只有左花括号的靠左；按等号对齐时，奇数列靠右、紧接着等号
         let inline = Inline.fence(left: left, right: right, rows: rows), isAligned = inline.isAligned, isCentered = inline.isMatrix
-        func gap(_ c: Int) -> CGFloat { isAligned && c % 2 == 0 ? size * 0.26 : size * metrics.columnGap }
+        func gap(_ c: Int) -> CGFloat { isAligned && c % 2 == 0 ? size * 0.26 : size * (0.08 + CGFloat(metrics.look.matrixColumn) / 100) }
         let isLines = rows.count > 1 && !rows.contains { $0.contains(.tab) }
         var child = self
         // 直接放在填空里的，单行括号里面照填空的紧间距；方程组每行按字形的高低排，不按整行（在 EE 里量过）
         let isInBlank = inFill && inRows, isPacked = isInBlank && isLines
         (child.inRows, child.sitsOnFont) = (isLines || isInBlank && rows.count == 1, rows.count > 1 && !isPacked)
+        child.inLines = isLines
         let cells = rows.enumerated().map { r, row in
             var base = 0
             return row.split(separator: .tab, omittingEmptySubsequences: false).map { cell in
@@ -1263,7 +1384,7 @@ struct MathTypesetter {
             let rise = row.reduce(Rise?.none) { Rise.union($0, $1.rise) } ?? .standard
             return (max(ascent, size * rise.ascent), max(descent, size * rise.descent))
         }
-        let rowGap = size * (left == Inline.treeMark || left == Inline.classMark ? metrics.classRowGap : cells.contains { $0.count > 1 } ? metrics.matrixRowGap : metrics.rowGap / size)
+        let rowGap = size * (left == Inline.treeMark || left == Inline.classMark ? metrics.classRowGap : cells.contains { $0.count > 1 } ? CGFloat(metrics.look.matrixRow) / 100 : metrics.rowGap / size)
         let columns = cells.map(\.count).max() ?? 1
         let widths = (0..<columns).map { c in cells.compactMap { c < $0.count ? $0[c].width : nil }.max() ?? 0 }
         var body = Box(), y: CGFloat = 0, lastBaseline: CGFloat = 0
@@ -1304,10 +1425,32 @@ struct MathTypesetter {
         }
         // 多行时整体对齐到公式轴线
         // 分类框是首末两行的基线上下对称
-        let shift = rows.count == 1 ? 0 : left == Inline.classMark ? -lastBaseline / 2 : (body.ascent - body.descent) / 2 - size * (isLines ? 0.32 : 0.3)
+        var shift = rows.count == 1 ? 0 : left == Inline.classMark ? -lastBaseline / 2 : (body.ascent - body.descent) / 2 - size * (isLines ? 0.32 : 0.3)
         var out = Box()
-        var l = delimiter(left, body, size)
-        let r = delimiter(right, body, size)
+        // 单行内容从分数线往上、往下各有多高。相差超过容差时按这种括号的对齐方式，没超过的都对称
+        var halves: (up: CGFloat, down: CGFloat)?
+        let axis = size * fractionAxis
+        if rows.count == 1, !(left.isEmpty && right.isEmpty) {
+            let high = extent(rows[0], body, size)
+            halves = (high.ascent - axis, high.descent + axis)
+        }
+        let isUneven = halves.map { abs($0.up - $0.down) > size * CGFloat(metrics.look.tolerance) / 100 } ?? false
+        let fits = isUneven ? (fit(left), fit(right)) : (.even, .even), main = left.isEmpty ? fits.1 : fits.0
+        if main == .centered, let (up, down) = halves { shift = (up - down) / 2 }
+        func side(_ mark: String, _ fit: MathLook.Fit) -> Box {
+            guard let (up, down) = halves else { return delimiter(mark, body, size) }
+            // 括号比内容短：高的一边少 0.2，矮的一边正好（四种对齐、十二种内容在 EE 里量过）
+            let high = up - (up >= down ? size * 0.2 : 0), low = down - (up >= down ? 0 : size * 0.2), least = size * 0.463
+            let half: (CGFloat, CGFloat) = switch fit {
+            case .even: { let h = isUneven ? max(high, low) : min(high, low); return (h, h) }()
+            case .short: (min(high, low), min(high, low))
+            case .snug: (high, low)
+            case .centered: ((up + down) / 2 - size * 0.2, (up + down) / 2 - size * 0.2)
+            }
+            return delimiter(mark, top: -max(half.0, least) - axis - shift, bottom: max(half.1, least) - axis - shift, size, around: body)
+        }
+        var l = side(left, fits.0)
+        let r = side(right, fits.1)
         // 只有左括号时，里面离括号远一点
         if right.isEmpty, !left.isEmpty, rows.count == 1 { l.width += size * 0.1 }
         // 多行而只有一边括号时，另一边空 0.1；分类框的括号左边空 0.4，里面和右边也松一些
@@ -1321,13 +1464,24 @@ struct MathTypesetter {
         (out.ascent, out.descent) = (body.ascent - shift, body.descent + shift)
         // 单行的括号上下对称，中心在分数线上，再小也有 0.82 高。单字母的向量例外
         if rows.count == 1, !(left.isEmpty && right.isEmpty) {
-            let row = rows[0], base = extent(row, out, size), high = (ascent: base.ascent, descent: base.descent - (textExtent(row) == nil ? 0 : size * 0.05))
+            let row = rows[0], base = extent(row, out, size)
+            var high = (ascent: base.ascent, descent: base.descent - (textExtent(row) == nil ? 0 : size * 0.05))
             let isVector = row.contains { if case .accent(.arrow, let body) = $0 { body.count == 1 && body[0].run?.text.utf16.count == 1 } else { false } }
-            out.ascent = max(high.ascent, size * (isTight ? 0.77 : 0.82), isVector ? 0 : high.descent + size * (2 * fractionAxis - (isTight ? 0.05 : 0)))
+            if main == .centered {
+                // 露在括号外面的部分不撑高这一行
+                let half = halves.map { ($0.up + $0.down) / 2 } ?? 0
+                (out.ascent, out.descent) = (half + axis, half - axis)
+                out.grip = (out.ascent, out.descent)
+                return out
+            }
+            let isEven = main == .even
+            // 一边长一边短时，短的一边另留 0.2（在 EE 里量过四种内容）
+            if let (up, down) = halves, main == .snug || main == .short { if up > down { high.descent += size * 0.2 } else { high.ascent += size * 0.2 } }
+            out.ascent = max(high.ascent, size * (isTight ? 0.77 : 0.82), isVector || !isEven ? 0 : high.descent + size * (2 * fractionAxis - (isTight ? 0.05 : 0)))
             // 括号里直接有汉字时下面多出汉字和公式字的高低差（三种字号、四种括号都是这样，见 audit/ee-symbols 的 fences）
             let hasHan = depth == 0 && row.contains { $0.run?.text.unicodeScalars.contains(where: \.isCJK) == true }
             let floor = size * (0.222 + (hasHan ? Rise.standard.high - Rise.math.high : 0))
-            out.descent = isVector ? max(high.descent, size * 0.38) : max(high.descent, out.ascent - size * 2 * fractionAxis, floor)
+            out.descent = isVector ? max(high.descent, size * 0.38) : max(high.descent, isEven ? out.ascent - size * 2 * fractionAxis : 0, floor)
             // 里面高的，上标少抬一点
             let top = max(high.ascent, size * 0.82)
             out.grip = (top - min(max(0, top - size * 0.92) * 0.17, size * 0.045), out.descent)
@@ -1335,12 +1489,25 @@ struct MathTypesetter {
         return out
     }
 
-    private func delimiter(_ mark: String, _ body: Box, _ size: CGFloat) -> Box {
-        guard !mark.isEmpty else { return Box() }
+    private func fit(_ mark: String) -> MathLook.Fit {
+        metrics.look.fit("()".contains(mark) ? .round : "〈〉《》".contains(mark) ? .angle : "{}".contains(mark) || mark == Inline.classMark ? .curly : .square)
+    }
+
+    /// 里面是 body 时括号的上下边，大致对称：上边高出来时下边也跟着放长
+    private func reach(_ body: Box, _ size: CGFloat) -> (top: CGFloat, bottom: CGFloat) {
         let top = -body.ascent - size * 0.06
-        // 上边高出来时下边也跟着放长，大致对称
-        let bottom = max(body.descent + size * 0.06, -top - size * 0.67), h = bottom - top
-        let w = size * (mark == "‖" ? 0.46 : 0.364) + min(max(0, h - size * 1.15) * 0.045, size * 0.07)
+        return (top, max(body.descent + size * 0.06, -top - size * 0.67))
+    }
+    private func delimiter(_ mark: String, _ body: Box, _ size: CGFloat) -> Box {
+        let (top, bottom) = reach(body, size)
+        return delimiter(mark, top: top, bottom: bottom, size, around: body)
+    }
+
+    private func delimiter(_ mark: String, top: CGFloat, bottom: CGFloat, _ size: CGFloat, around body: Box) -> Box {
+        guard !mark.isEmpty else { return Box() }
+        // 占宽看里面的内容有多高，不看括号画多长
+        let h = bottom - top, (high, low) = reach(body, size), tall = low - high
+        let w = size * (mark == "‖" ? 0.46 : 0.364) + min(max(0, tall - size * 1.15) * 0.045, size * 0.07)
         let path = DrawPath()
         // 按左括号画，右括号镜像
         func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint {

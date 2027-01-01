@@ -1,0 +1,411 @@
+{
+ "说明": "助记符：打键码，按空格或回车换成后面的内容。text 是标记写法，$…$ 里是数学；symbols 表示从 symbols.json 里取希腊字母或其余符号。用户自己的词典另存，不写在这里",
+ "books": [
+  {
+   "name": "基本希腊字母",
+   "kind": "text",
+   "symbols": "greek",
+   "entries": []
+  },
+  {
+   "name": "基本数学符号",
+   "kind": "text",
+   "symbols": "math",
+   "entries": [
+    {
+     "key": "spadesuit",
+     "text": "♠",
+     "note": "黑桃"
+    },
+    {
+     "key": "clubsuit",
+     "text": "♣",
+     "note": "梅花"
+    },
+    {
+     "key": "heartsuit",
+     "text": "♥",
+     "note": "红桃"
+    },
+    {
+     "key": "diamondsuit",
+     "text": "♦",
+     "note": "方块"
+    },
+    {
+     "key": "sqcup",
+     "text": "⊔",
+     "note": ""
+    },
+    {
+     "key": "sqcap",
+     "text": "⊓",
+     "note": ""
+    },
+    {
+     "key": "sqsubset",
+     "text": "⊏",
+     "note": ""
+    },
+    {
+     "key": "sqsupset",
+     "text": "⊐",
+     "note": ""
+    },
+    {
+     "key": "star",
+     "text": "⋆",
+     "note": ""
+    },
+    {
+     "key": "bullet",
+     "text": "•",
+     "note": ""
+    },
+    {
+     "key": "circ",
+     "text": "∘",
+     "note": ""
+    },
+    {
+     "key": "oplus",
+     "text": "⊕",
+     "note": ""
+    },
+    {
+     "key": "otimes",
+     "text": "⊗",
+     "note": ""
+    },
+    {
+     "key": "nabla",
+     "text": "∇",
+     "note": ""
+    },
+    {
+     "key": "hbar",
+     "text": "ℏ",
+     "note": ""
+    },
+    {
+     "key": "ell",
+     "text": "ℓ",
+     "note": ""
+    },
+    {
+     "key": "prime",
+     "text": "′",
+     "note": "撇号"
+    },
+    {
+     "key": "uparrow",
+     "text": "↑",
+     "note": ""
+    },
+    {
+     "key": "downarrow",
+     "text": "↓",
+     "note": ""
+    },
+    {
+     "key": "rightleftharpoons",
+     "text": "⇌",
+     "note": "可逆号"
+    },
+    {
+     "key": "mapsto",
+     "text": "↦",
+     "note": ""
+    },
+    {
+     "key": "permil",
+     "text": "‰",
+     "note": "千分号"
+    },
+    {
+     "key": "square",
+     "text": "□",
+     "note": ""
+    },
+    {
+     "key": "blacksquare",
+     "text": "■",
+     "note": ""
+    },
+    {
+     "key": "parallelogram",
+     "text": "▱",
+     "note": "平行四边形"
+    },
+    {
+     "key": "bigstar",
+     "text": "★",
+     "note": ""
+    },
+    {
+     "key": "degc",
+     "text": "℃",
+     "note": "摄氏度"
+    }
+   ]
+  },
+  {
+   "name": "基本公式模板",
+   "kind": "formula",
+   "entries": [
+    {
+     "key": "frac",
+     "text": "$\\frac{\\slot}{\\slot}$",
+     "note": "分数"
+    },
+    {
+     "key": "sqrt",
+     "text": "$\\sqrt{\\slot}$",
+     "note": "二次方根"
+    },
+    {
+     "key": "sqrt[]",
+     "text": "$\\sqrt[\\slot]{\\slot}$",
+     "note": "N 次方根"
+    },
+    {
+     "key": "logbase",
+     "text": "$\\log_{\\slot}\\slot$",
+     "note": "对数"
+    },
+    {
+     "key": "sup",
+     "text": "$\\slot^{\\slot}$",
+     "note": "上标"
+    },
+    {
+     "key": "sub",
+     "text": "$\\slot_{\\slot}$",
+     "note": "下标"
+    },
+    {
+     "key": "supsub",
+     "text": "$\\slot^{\\slot}_{\\slot}$",
+     "note": "上下标"
+    },
+    {
+     "key": "paren",
+     "text": "$\\paren{\\slot}$",
+     "note": "圆括号"
+    },
+    {
+     "key": "abs",
+     "text": "$\\abs{\\slot}$",
+     "note": "绝对值"
+    },
+    {
+     "key": "bracket",
+     "text": "$\\interval{[}{]}{\\slot}$",
+     "note": "方括号"
+    },
+    {
+     "key": "brace",
+     "text": "$\\interval{\\{}{\\}}{\\slot}$",
+     "note": "花括号"
+    },
+    {
+     "key": "cases",
+     "text": "$\\cases{\\slot;\\slot}$",
+     "note": "方程组"
+    },
+    {
+     "key": "piecewise",
+     "text": "$\\cases{\\slot\\tab\\slot;\\slot\\tab\\slot}$",
+     "note": "分段函数"
+    },
+    {
+     "key": "aligned",
+     "text": "$\\begin{aligned}\\slot&=\\slot\\\\&=\\slot\\end{aligned}$",
+     "note": "按等号对齐"
+    },
+    {
+     "key": "sum",
+     "text": "$\\sum_{\\slot}^{\\slot}{\\slot}$",
+     "note": "求和"
+    },
+    {
+     "key": "prod",
+     "text": "$\\prod_{\\slot}^{\\slot}{\\slot}$",
+     "note": "连乘"
+    },
+    {
+     "key": "int",
+     "text": "$\\int_{\\slot}^{\\slot}{\\slot}$",
+     "note": "定积分"
+    },
+    {
+     "key": "lim",
+     "text": "$\\lim_{\\slot}\\slot$",
+     "note": "极限"
+    },
+    {
+     "key": "pmatrix",
+     "text": "$\\begin{pmatrix}\\slot&\\slot\\\\\\slot&\\slot\\end{pmatrix}$",
+     "note": "矩阵"
+    },
+    {
+     "key": "vmatrix",
+     "text": "$\\begin{vmatrix}\\slot&\\slot\\\\\\slot&\\slot\\end{vmatrix}$",
+     "note": "行列式"
+    },
+    {
+     "key": "vec",
+     "text": "$\\vec{\\slot}$",
+     "note": "向量箭头，加在前一个字上"
+    },
+    {
+     "key": "vecbox",
+     "text": "$\\vecbox{\\slot}$",
+     "note": "几个字上面的箭头"
+    },
+    {
+     "key": "bar",
+     "text": "$\\bar{\\slot}$",
+     "note": "横线，加在前一个字上"
+    },
+    {
+     "key": "linebox",
+     "text": "$\\linebox{\\slot}$",
+     "note": "线段"
+    },
+    {
+     "key": "arcbox",
+     "text": "$\\arcbox{\\slot}$",
+     "note": "弧线"
+    },
+    {
+     "key": "hat",
+     "text": "$\\hat{\\slot}$",
+     "note": "尖帽，加在前一个字上"
+    },
+    {
+     "key": "overbrace",
+     "text": "$\\overbrace{\\slot}$",
+     "note": "上花括号"
+    },
+    {
+     "key": "underbrace",
+     "text": "$\\underbrace{\\slot}$",
+     "note": "下花括号"
+    }
+   ]
+  },
+  {
+   "name": "基本数学函数",
+   "kind": "text",
+   "entries": [
+    {
+     "key": "sin",
+     "text": "$\\sin$",
+     "note": ""
+    },
+    {
+     "key": "cos",
+     "text": "$\\cos$",
+     "note": ""
+    },
+    {
+     "key": "tan",
+     "text": "$\\tan$",
+     "note": ""
+    },
+    {
+     "key": "cot",
+     "text": "$\\cot$",
+     "note": ""
+    },
+    {
+     "key": "sec",
+     "text": "$\\sec$",
+     "note": ""
+    },
+    {
+     "key": "csc",
+     "text": "$\\csc$",
+     "note": ""
+    },
+    {
+     "key": "arcsin",
+     "text": "$\\arcsin$",
+     "note": ""
+    },
+    {
+     "key": "arccos",
+     "text": "$\\arccos$",
+     "note": ""
+    },
+    {
+     "key": "arctan",
+     "text": "$\\arctan$",
+     "note": ""
+    },
+    {
+     "key": "ln",
+     "text": "$\\ln$",
+     "note": ""
+    },
+    {
+     "key": "lg",
+     "text": "$\\lg$",
+     "note": ""
+    },
+    {
+     "key": "log",
+     "text": "$\\log$",
+     "note": ""
+    },
+    {
+     "key": "max",
+     "text": "$\\max$",
+     "note": ""
+    },
+    {
+     "key": "min",
+     "text": "$\\min$",
+     "note": ""
+    },
+    {
+     "key": "exp",
+     "text": "$\\exp$",
+     "note": ""
+    }
+   ]
+  },
+  {
+   "name": "常用文字块",
+   "kind": "paragraph",
+   "entries": [
+    {
+     "key": "jie",
+     "text": "【解析】",
+     "note": ""
+    },
+    {
+     "key": "daan",
+     "text": "【答案】",
+     "note": ""
+    },
+    {
+     "key": "dtf",
+     "text": "等腰三角形",
+     "note": ""
+    },
+    {
+     "key": "zhishu",
+     "text": "指数函数",
+     "note": ""
+    },
+    {
+     "key": "duishu",
+     "text": "对数函数",
+     "note": ""
+    }
+   ]
+  }
+ ]
+}

@@ -21,6 +21,8 @@ Fonts &Fonts::shared() { static Fonts f; return f; }
 Fonts::Fonts() {
     QFile file(":/faces.json");
     if (!file.open(QFile::ReadOnly)) return;
+    // 默认的公式字体编在程序里，LaTeX 的字形
+    for (const auto *style : {"Regular", "Bold", "Italic", "BoldItalic"}) QFontDatabase::addApplicationFont(QString(":/fonts/PaperSmithMath-%1.otf").arg(style));
     // 随程序带的字体（公式用的 STIX Two），放在程序旁边的 fonts 里。Mac 系统自带，不用带
     const QDir extra(QCoreApplication::applicationDirPath() + "/fonts");
     for (const auto &f : extra.entryList({"*.ttf", "*.otf"}, QDir::Files)) QFontDatabase::addApplicationFont(extra.filePath(f));
@@ -219,6 +221,19 @@ EduHost makeHost() {
         play(PageDrawing::borrowed(drawing), painter);
         painter.end();
         givePng(image, sink, give);
+    };
+    h.combine = [](const double *a, int32_t aCount, const double *b, int32_t bCount, int32_t subtracts, void *sink, EduGive give) {
+        auto path = [](const double *v, int32_t count) {
+            QPainterPath p;
+            p.setFillRule(Qt::WindingFill);
+            for (int i = 0; i + 2 < count; i += 3) { if (v[i] == 1) { if (i) p.closeSubpath(); p.moveTo(v[i + 1], v[i + 2]); } else p.lineTo(v[i + 1], v[i + 2]); }
+            p.closeSubpath();
+            return p;
+        };
+        const auto one = path(a, aCount), two = path(b, bCount), got = subtracts ? one.subtracted(two) : one.intersected(two);
+        QVector<double> out;
+        for (int i = 0; i < got.elementCount(); ++i) { const auto e = got.elementAt(i); out << (e.isMoveTo() ? 1 : 0) << e.x << e.y; }
+        give(sink, out.constData(), out.size() * qsizetype(sizeof(double)));
     };
     h.decode = [](const void *bytes, int64_t count, int32_t codepage, void *sink, EduGive give) {
         const auto s = Platform::decode(QByteArray(static_cast<const char *>(bytes), count), codepage);

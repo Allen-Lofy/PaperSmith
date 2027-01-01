@@ -28,6 +28,14 @@ public struct FigureTransform: Hashable, Sendable {
         (t.x, t.y) = (p[0] - k * p[0] - s * p[1], p[1] - s * p[0] + k * p[1])
         return t
     }
+    /// 先做自己，再做 next
+    func then(_ next: Self) -> Self {
+        var t = Self()
+        (t.a, t.b) = (next.a * a + next.c * b, next.b * a + next.d * b)
+        (t.c, t.d) = (next.a * c + next.c * d, next.b * c + next.d * d)
+        (t.x, t.y) = (next.a * x + next.c * y + next.x, next.b * x + next.d * y + next.y)
+        return t
+    }
     public func callAsFunction(_ p: [Double]) -> [Double] { [a * p[0] + c * p[1] + x, b * p[0] + d * p[1] + y] }
     /// 只放大不转不翻时的倍数；平移为 nil
     public var growth: Double? { b == 0 && c == 0 && a > 0 && abs(a - d) < 1e-9 && !isMove ? a : nil }

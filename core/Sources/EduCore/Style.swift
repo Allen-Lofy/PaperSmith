@@ -2,6 +2,8 @@ import CoreBase
 public enum TextAlign: String, Codable, Sendable, CaseIterable { case left, center, right, justify }
 
 public struct NumberFormat: Codable, Hashable, Sendable {
+    /// 没有指定项目符号时用的
+    public static let bullet = "●"
     public enum Numerals: String, Codable, Sendable, CaseIterable {
         case arabic, paddedArabic, chinese, roman, letter, smallLetter, smallRoman, circled, parenthesized, dotted, parenthesizedChinese, financial, stem, branch, stemBranch, wideArabic
     }
@@ -93,6 +95,10 @@ public struct Frame: Codable, Hashable, Sendable {
     public var width = 0.7
     public var dashed = false
     public var radius = 0.0
+    /// 上边线穿过首行、下边线穿过末行文字的中间，标题标签常这样压在边框上
+    public var startsInLine: Bool?, endsInLine: Bool?
+    /// 右下方有浅灰色的阴影
+    public var hasShadow: Bool?
     public init() {}
 }
 
@@ -167,7 +173,7 @@ public struct ParagraphStyle: Hashable, Sendable {
     public var minimumSpacing: Double?
     /// 几行留白合成一行来排时，第一行基线以上的高度。到栏底只看第一行放不放得下，其余的就地截掉。只在排版时用，不存盘
     public var firstRowRise: Double?
-    /// 空段落的主要字体是西文时记下名字：空行的高低按它算，不按中文字体。只在排版时用，不存盘
+    /// 空段落的主要字体是西文时记下名字：空行的高低按它算，不按中文字体
     public var emptyFont: String?
     /// 紧凑排列：高的公式先占用行距，占满了才撑开这一行；否则行距总是加在内容之外
     public var isCompact = true
@@ -216,7 +222,7 @@ public struct ParagraphStyle: Hashable, Sendable {
 extension ParagraphStyle: Codable {
     enum CodingKeys: String, CodingKey {
         case cjkFont, latinFont, size, bold, color, firstLineIndent, leftIndent, lineSpacing
-        case before, after, numberFormat, numberColor, numberFont, ornament, fill, frame, rowLine, padding, paddingY, align, mathFont, hangsNumber, optionGap, rightIndent, minimumHeight, minimumSpacing, isCompact, italic, tabs, endTab
+        case before, after, numberFormat, numberColor, numberFont, ornament, fill, frame, rowLine, padding, paddingY, align, mathFont, hangsNumber, optionGap, rightIndent, minimumHeight, minimumSpacing, isCompact, italic, tabs, endTab, emptyFont
     }
 
     public init(from decoder: Decoder) throws {
@@ -226,6 +232,7 @@ extension ParagraphStyle: Codable {
         }
         try read(.cjkFont, \.cjkFont)
         try read(.latinFont, \.latinFont)
+        emptyFont = try c.decodeIfPresent(String.self, forKey: .emptyFont)
         try read(.size, \.size)
         try read(.bold, \.bold)
         try read(.color, \.color)

@@ -20,9 +20,15 @@
     { "separator": true }, { "id": "draw.front", "title": "移动到最上面" }, { "id": "draw.forward", "title": "向上移动一层" }, { "id": "draw.backward", "title": "向下移动一层" }, { "id": "draw.back", "title": "移动到最下面" }
   ],
   "contextMenu": [
+    { "id": "dict.add", "title": "添加到词典…" },
+    { "separator": true },
     { "id": "question.toggle", "title": "试题" },
     { "id": "question.answer", "title": "答案" },
     { "id": "question.analysis", "title": "解析" },
+    { "id": "question.solve", "title": "AI 写解析" },
+    { "id": "question.forward", "title": "下一题" },
+    { "id": "question.cancel", "title": "取消试题标记" },
+    { "id": "question.remove", "title": "删掉这题" },
     { "separator": true },
     { "id": "para.heading1", "title": "标题1" },
     { "id": "para.body", "title": "正文段落" },
@@ -37,7 +43,7 @@
     { "id": "text", "title": "文字", "groups": [
       { "title": "剪贴板", "items": [
         { "id": "edit.paste", "title": "粘贴", "icon": "doc.on.clipboard", "menu": [
-          { "id": "edit.pasteOriginal", "title": "原样粘贴" }, { "id": "edit.pasteText", "title": "只粘贴文字" } ] },
+          { "id": "edit.pasteOriginal", "title": "原样粘贴" }, { "id": "edit.pasteText", "title": "只粘贴文字" }, { "id": "edit.pasteMarked", "title": "转换粘贴" } ] },
         { "stack": [
           { "id": "edit.cut", "title": "剪切", "icon": "scissors" },
           { "id": "edit.copy", "title": "复制", "icon": "doc.on.doc" },
@@ -46,7 +52,7 @@
         { "id": "edit.repair", "title": "综合修正", "icon": "wand.and.stars", "menu": [
           { "id": "edit.fixPunctuation", "title": "标点纠正" }, { "id": "edit.fixMath", "title": "数学化纠正" },
           { "id": "edit.removeSpaces", "title": "删除多余的空格" }, { "id": "edit.joinLines", "title": "清除换行符" },
-          { "separator": true }, { "id": "edit.vectorArrow", "title": "向量改成箭头" }, { "id": "edit.vectorBold", "title": "向量改成粗体" },
+          { "separator": true }, { "id": "edit.vectorArrow", "title": "向量改成箭头" }, { "id": "edit.vectorBold", "title": "向量改成粗体" }, { "id": "edit.vector", "title": "向量书写方式转换…" },
           { "separator": true }, { "id": "style.refresh", "title": "刷新段落样式" } ] },
         { "stack": [
           { "id": "edit.find", "title": "查找", "icon": "magnifyingglass" },
@@ -55,8 +61,11 @@
       { "title": "输入模式", "launcher": "text.style", "items": [
         { "widget": "modes" },
         { "id": "text.protect", "title": "样式保护", "icon": "lock.shield", "menu": [
-          { "id": "text.protect.mathFont", "title": "保护数学字体" }, { "id": "text.protect.mathColor", "title": "保护数学颜色" },
-          { "id": "text.protect.normalColor", "title": "保护常规颜色" } ] } ] },
+          { "id": "text.protect", "title": "样式保护（总开关）" }, { "separator": true },
+          { "id": "text.protect.normalFont", "title": "常规字体" }, { "id": "text.protect.normalColor", "title": "常规字体颜色" },
+          { "id": "text.protect.mathFont", "title": "数学字体" }, { "id": "text.protect.mathColor", "title": "数学字体颜色" },
+          { "id": "text.protect.customFont", "title": "自定义字体" }, { "id": "text.protect.customColor", "title": "自定义字体颜色" },
+          { "id": "text.protect.sizeFont", "title": "尺寸字体" }, { "id": "text.protect.sizeColor", "title": "尺寸字体颜色" } ] } ] },
       { "title": "字体", "launcher": "text.font", "items": [ { "widget": "font", "row": [
         { "id": "text.bold", "title": "加粗", "icon": "bold" }, { "id": "text.italic", "title": "倾斜", "icon": "italic" },
         { "id": "text.underline", "title": "下划线", "icon": "underline" },
@@ -84,7 +93,15 @@
           { "separator": true }, { "id": "columns.similar", "title": "批量到类似段落" } ] },
         { "id": "layout.columns", "title": "分栏", "icon": "rectangle.split.2x1", "menu": [
           { "id": "layout.columns.1", "title": "不分栏" }, { "id": "layout.columns.2", "title": "两栏" }, { "id": "layout.columns.3", "title": "三栏" },
-          { "separator": true }, { "id": "insert.columnBreak", "title": "从下一栏开始" }, { "id": "page.setup", "title": "栏距…" } ] } ] } ] },
+          { "separator": true }, { "id": "insert.columnBreak", "title": "从下一栏开始" }, { "id": "page.setup", "title": "栏距…" } ] } ] },
+      { "title": "出题", "items": [
+        { "id": "question.new.choice", "title": "选择题", "icon": "list.bullet.rectangle", "menu": [
+          { "id": "question.new.choice", "title": "单选题" }, { "id": "question.new.multi", "title": "多选题" }, { "id": "question.new.fill", "title": "填空题" }, { "id": "question.new.solution", "title": "解答题" } ] },
+        { "id": "question.solve", "title": "AI 写解析", "icon": "lightbulb" },
+        { "stack": [
+          { "id": "question.forward", "title": "下一题", "icon": "arrow.right.to.line" },
+          { "id": "question.cancel", "title": "取消试题标记", "icon": "minus.rectangle" },
+          { "id": "question.remove", "title": "删掉这题", "icon": "trash" } ] } ] } ] },
 
     { "id": "style", "title": "样式", "groups": [
       { "title": "试题", "launcher": "question.dialog", "items": [
@@ -117,11 +134,12 @@
         { "id": "page.number", "title": "页码", "icon": "number" },
         { "id": "page.seal", "title": "密封线", "icon": "seal" },
         { "stack": [
-          { "id": "page.master", "title": "母板页", "icon": "square.on.square.dashed" },
+          { "id": "page.master", "title": "母版页", "icon": "square.on.square.dashed" },
           { "id": "page.background", "title": "页面背景", "icon": "paintpalette" },
           { "id": "page.colors", "title": "主题颜色", "icon": "swatchpalette" } ] } ] },
       { "title": "助记符", "items": [
         { "id": "dict.pane", "title": "词典窗格", "icon": "character.book.closed" },
+        { "id": "dict.add", "title": "添加到词典", "icon": "text.badge.star" },
         { "id": "dict.manager", "title": "词典管理", "icon": "books.vertical" } ] } ] },
 
     { "id": "formula", "title": "公式", "groups": [
@@ -172,6 +190,14 @@
       { "title": "其他", "items": [ { "id": "insert.specialSymbol", "title": "特殊字符", "icon": "character.magnify" } ] } ] },
 
     { "id": "insert", "title": "插入", "groups": [
+      { "title": "出题", "items": [
+        { "id": "question.new.choice", "title": "选择题", "icon": "list.bullet.rectangle", "menu": [
+          { "id": "question.new.choice", "title": "单选题" }, { "id": "question.new.multi", "title": "多选题" }, { "id": "question.new.fill", "title": "填空题" }, { "id": "question.new.solution", "title": "解答题" } ] },
+        { "id": "question.solve", "title": "AI 写解析", "icon": "lightbulb" },
+        { "stack": [
+          { "id": "question.forward", "title": "下一题", "icon": "arrow.right.to.line" },
+          { "id": "question.cancel", "title": "取消试题标记", "icon": "minus.rectangle" },
+          { "id": "question.remove", "title": "删掉这题", "icon": "trash" } ] } ] },
       { "title": "页面", "items": [ { "stack": [
         { "id": "insert.textPage", "title": "文字页", "icon": "doc.text" },
         { "id": "insert.tablePage", "title": "表格页", "icon": "tablecells" },
@@ -193,12 +219,13 @@
         { "id": "insert.table", "title": "小表格", "icon": "tablecells" } ] },
       { "title": "媒体", "items": [
         { "id": "insert.video", "title": "视频", "icon": "film" },
-        { "id": "insert.audio", "title": "音频", "icon": "speaker.wave.2" } ] },
+        { "id": "insert.audio", "title": "音频", "icon": "speaker.wave.2" },
+        { "id": "play.media", "title": "播放设置", "icon": "film.gear" } ] },
       { "title": "引用", "items": [
         { "id": "insert.bookmark", "title": "书签", "icon": "bookmark" },
-        { "id": "insert.footnote", "title": "脚注", "icon": "text.append" },
-        { "id": "insert.toc", "title": "目录", "icon": "list.dash.header.rectangle" },
-        { "id": "insert.answers", "title": "答案", "icon": "list.number" } ] } ] },
+        { "id": "insert.footnote", "title": "脚注", "icon": "text.append", "menu": [ { "id": "insert.endnote", "title": "尾注" } ] },
+        { "id": "insert.toc", "title": "目录", "icon": "list.dash.header.rectangle", "menu": [ { "id": "insert.toc.update", "title": "更新目录" } ] },
+        { "id": "insert.answers", "title": "答案汇总", "icon": "list.number" } ] } ] },
 
     { "id": "draw", "title": "绘图", "groups": [
       { "title": "画布", "items": [
@@ -253,7 +280,7 @@
       { "title": "图形部件", "items": [
         { "id": "parts.curve", "title": "坐标轴和曲线", "icon": "chart.xyaxis.line" },
         { "id": "parts.common", "title": "常用简图", "icon": "square.on.circle" },
-        { "id": "parts.connector", "title": "链接线", "icon": "point.topleft.down.to.point.bottomright.curvepath" },
+        { "id": "parts.connector", "title": "连接线", "icon": "point.topleft.down.to.point.bottomright.curvepath" },
         { "id": "parts.dimension", "title": "尺寸", "icon": "ruler" } ] },
       { "title": "化学", "items": [
         { "id": "parts.ring", "title": "环类", "icon": "hexagon" },
@@ -303,8 +330,8 @@
         { "id": "play.current", "title": "当前页", "icon": "play" } ] },
       { "title": "动画", "items": [
         { "id": "anim.default", "title": "默认动画", "icon": "sparkles.rectangle.stack" },
-        { "id": "anim.transition", "title": "切换效果", "icon": "rectangle.on.rectangle.angled" },
-        { "id": "anim.timeline", "title": "时间轴", "icon": "timeline.selection" } ] } ] },
+        { "id": "anim.paragraph", "title": "本段动画", "icon": "text.line.motion" },
+        { "id": "anim.transition", "title": "切换效果", "icon": "rectangle.on.rectangle.angled" } ] } ] },
 
     { "id": "paper", "title": "出卷", "groups": [
       { "title": "显示", "items": [
@@ -319,7 +346,7 @@
         { "id": "edition.teacher", "title": "教师卷", "icon": "person.text.rectangle" },
         { "id": "edition.student", "title": "学生卷", "icon": "studentdesk" } ] },
       { "title": "答题框", "items": [ { "id": "question.boxes", "title": "批量加答题框", "icon": "parentheses" } ] },
-      { "title": "答案", "items": [ { "id": "insert.answers", "title": "插入答案", "icon": "list.number" } ] },
+      { "title": "答案", "items": [ { "id": "insert.answers", "title": "答案汇总", "icon": "list.number" } ] },
       { "title": "分节", "items": [
         { "id": "insert.section", "title": "另起一节", "icon": "rectangle.split.1x2" },
         { "id": "section.setup", "title": "本节版面", "icon": "slider.horizontal.3" } ] },

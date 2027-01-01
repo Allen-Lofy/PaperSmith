@@ -169,6 +169,8 @@ struct WsdPage: Sendable {
     var hasFirst = false, hasEven = false
     /// 标志在文件里的位置；整页记录的范围，从类型算起；起始页码的位置
     var bitsAt = 0, range = 0..<0, startAt = 0
+    /// 换页效果的 8 个字节，在标志后面
+    var turn: [UInt8]?
     /// 版面编号的位置；名称起到画布前；页眉页脚连同前面标志的范围，和两者各自的范围；画布的范围
     var formatAt = 0, nameAt = 0, partsRange = 0..<0, headerRange = 0..<0, footerRange = 0..<0, canvasRange = 0..<0
     /// 从第几页数起，0 为接着前面；节的类型：1 始于奇数页，2 始于偶数页
@@ -497,7 +499,7 @@ extension WsdReader {
         page.type = bits & 3
         page.hasFirst = bits & 8 != 0
         page.hasEven = bits & 0x10 != 0
-        if (bits >> 2) & 1 != 0 { try skip(8) }
+        if (bits >> 2) & 1 != 0 { page.turn = Array(try take(8)) }
         page.formatAt = position
         page.format = try u16()
         try skip(4)

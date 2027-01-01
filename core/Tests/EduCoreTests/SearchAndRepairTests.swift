@@ -230,9 +230,9 @@ final class SearchAndRepairTests: CoreTestCase {
     func testVectors() {
         var d = document("$\\vec{a}+\\frac{\\vec{b}}{2}=\\vec{AB}$")
         let old = d
-        XCTAssertEqual(d.convertVectors(toBold: true), 2)
+        XCTAssertEqual(d.convertVectors(VectorRule(task: .bold)), 2)
         XCTAssertNotEqual(d, old)
-        XCTAssertEqual(d.convertVectors(toBold: false), 2)
+        XCTAssertEqual(d.convertVectors(VectorRule(task: .arrow)), 2)
         XCTAssertEqual(content(d), content(old))
     }
 

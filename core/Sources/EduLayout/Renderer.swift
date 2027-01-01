@@ -6,6 +6,8 @@ public struct RenderOptions {
     public var mathAid: Color?
     public var marks: Color?
     public var guides = false
+    /// 题里空着的地方写什么提示
+    public var prompts: [Document.Blank.Name: String] = [:]
     public var slot = Color(hex: "#8F98A8")
     public var categoryColors: [QuestionClass: Color] = [:]
     public var answerGuide = Color.gray
@@ -26,8 +28,10 @@ public struct Renderer {
         for panel in page.panels { draw(panel, in: context) }
         for figure in page.figures { draw(figure, in: context) }
         for line in page.lines { draw(line.ops, in: context) }
+        for line in page.notes { draw(line.ops, in: context) }
         draw(page.furniture, in: context)
         if options.guides { drawGuides(page, layout, in: context) }
+        if !options.prompts.isEmpty { drawPrompts(page, layout.document, in: context) }
         if let color = options.marks { drawParagraphEnds(page, color, in: context) }
     }
 
@@ -65,7 +69,7 @@ public struct Renderer {
                 context.concatenate(transform)
                 draw(ops, in: context)
                 context.restoreGState()
-            case .figure: break
+            case .figure, .piece, .pieceEnd: break
             case .mark(let line, let p): if let c = options.marks { text(line, p, c, context) }
             case .rule(let rect, let ink):
                 context.setFillColor(color(ink))
@@ -150,10 +154,21 @@ public struct Renderer {
         context.text(line, at: point)
     }
 
-    private func draw(_ panel: Panel, in context: Canvas) {
-        let radius = min(panel.border?.radius ?? 0, panel.frame.height / 2)
-        let path = DrawPath(roundedRect: panel.frame, cornerWidth: radius, cornerHeight: radius)
-        if let fill = panel.fill {
+    func draw(_ panel: Panel, in context: Canvas) {
+        // 上下边线画在框里侧半个线宽处，左右两边正压在框上（在 EE 里量的）
+        let line = CGFloat(panel.border?.width ?? 0), half: CGFloat = min(line, max(panel.frame.height, 0)) / 2, box = panel.frame.insetBy(dx: 0, dy: half)
+        let radius = min(panel.border?.radius ?? 0, box.height / 2)
+        let path = DrawPath(roundedRect: box, cornerWidth: radius, cornerHeight: radius)
+        if panel.border?.hasShadow == true, let border = panel.border {
+            // 整个框往右下挪半毫米的浅灰块，框里面是白的（在 EE 里量的）
+            let outer = panel.frame.insetBy(dx: -border.width / 2, dy: 0), shift = 0.5 * pointsPerMM
+            context.addPath(DrawPath(roundedRect: outer.offsetBy(dx: shift, dy: shift), cornerWidth: radius, cornerHeight: radius))
+            context.setFillColor(Color(hex: "#C0C0C0"))
+            context.fillPath()
+            context.addPath(path)
+            context.setFillColor(Color(hex: panel.fill ?? "#FFFFFF"))
+            context.fillPath()
+        } else if let fill = panel.fill {
             context.addPath(path)
             context.setFillColor(Color(hex: fill))
             context.fillPath()
@@ -209,6 +224,22 @@ public struct Renderer {
             context.setStrokeColor((kind == .answer ? options.answerGuide : options.analysisGuide).withAlphaComponent(0.6))
             let y = line.frame.maxY - 1.5
             context.strokeLineSegments(between: [CGPoint(x: line.origin, y: y), CGPoint(x: line.limit, y: y)])
+        }
+    }
+
+    /// 空着的选项、答案后面的灰字，只在屏幕上，写了字就没有了
+    private func drawPrompts(_ page: LaidPage, _ document: Document, in context: Canvas) {
+        for line in page.lines {
+            let style = document.paragraphs[line.paragraph].style
+            for blank in document.blanks(in: line.paragraph) {
+                guard let words = options.prompts[blank.name], let spot = line.spots.first(where: { $0.path.isEmpty && $0.offset == blank.offset && !$0.isLineEnd }) else { continue }
+                let text = FontCache.shared.line(words, FontCache.shared.font(style.cjkFont, style.size * 0.85)), width = FontCache.shared.width(text)
+                // 后面还有选项时写在两个选项中间，放不下就不写；在段末的让开段落标记
+                let next = blank.name == .option ? line.spots.filter { $0.path.isEmpty && $0.offset == blank.offset + 1 && $0.x > spot.x }.map(\.x).min() : nil
+                let x = next == nil ? line.frame.maxX + 14 : spot.x + 3
+                if let next, x + width > next - 12 { continue }
+                self.text(text, CGPoint(x: x, y: line.baseline), options.slot, context)
+            }
         }
     }
 

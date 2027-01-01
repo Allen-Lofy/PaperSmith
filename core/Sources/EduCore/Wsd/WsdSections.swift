@@ -101,16 +101,19 @@ extension WsdExport {
     private mutating func recordPatches(_ page: WsdPage, _ plan: SectionPlan) -> [Patch] {
         let old = plan.old, new = plan.new, version = source.file.version
         var out: [Patch] = []
-        guard new.every == old.every, new.color == old.color, new.first == nil || new.first == old.first, new.even == nil || new.even == old.even else { issue("改过的页面背景"); return [] }
+        guard new.color == old.color else { issue("改过的页面底色"); return [] }
         let was = word32(page.bitsAt)
         var bits = was & ~3 | (new.startsOn == .odd ? 1 : new.startsOn == .even ? 2 : 0)
         if new.first == nil, old.first != nil { bits &= ~8 }
+        if !plan.isNew, firstPages.contains(plan.page) { bits |= 8 }
         if new.even == nil, old.even != nil { bits &= ~0x10 }
         let header = running(new.header, isSame: !plan.isNew && new.header == old.header, page.headerRange, bits >> 6 & 7)
         let footer = running(new.footer, isSame: !plan.isNew && new.footer == old.footer, page.footerRange, bits >> 9 & 7)
         bits = bits & ~(7 << 6 | 7 << 9) | header.bits << 6 | footer.bits << 9
-        // 新的一节不带切换效果、名称、分组和画在页面上的图形，和 EE 一样
-        if plan.isNew, bits & 4 != 0 { bits &= ~4; out.append(Patch(range: page.bitsAt + 4..<page.formatAt, bytes: [])) }
+        // 新的一节不带名称、分组和画在页面上的图形，和 EE 一样
+        let turn = turnBytes(page, new)
+        bits = bits & ~4 | (turn == nil ? 0 : 4)
+        if turn != page.turn { out.append(Patch(range: page.bitsAt + 4..<page.formatAt, bytes: turn ?? [])) }
         func patch(_ range: Range<Int>, _ write: (inout WsdWriter) -> Void) {
             var w = WsdWriter(version: version)
             write(&w)
@@ -268,6 +271,8 @@ extension WsdExport {
             case (let u?, let v?): if (u.text, u.side, u.isTop, u.hidesFirst) != (v.text, v.side, v.isTop, v.hidesFirst) || !close([u.gap, u.inset], [v.gap, v.inset], 0.06) || abs(u.size - v.size) > 0.3 { out.append(place + "页码") }
             default: out.append(place + "页码")
             }
+            func turn(_ s: PageSection, _ d: Document) -> [UInt8]? { (s.turn ?? d.playback?.turn).flatMap { $0.effect.isEmpty && $0.wait == nil ? nil : $0.wsd } }
+            if turn(s, a) != turn(t, b) { out.append(place + "换页效果") }
             if text(s.header, n == 0) != text(t.header, n == 0) { out.append(place + "页眉") }
             if text(s.footer, n == 0) != text(t.footer, n == 0) { out.append(place + "页脚") }
             // 首页、偶数页的背景和平常的一样时，有没有单独一份看不出区别

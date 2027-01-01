@@ -260,6 +260,12 @@ private final class DocxWriter {
                 out.append(.inline(xml))
                 out.append(.table(table))
                 xml = ""
+            case .note(let note): xml += self.note(note, scope)
+            case .bookmark(let name):
+                // Word 的书签名不能有空格和标点，最多 40 个字
+                bookmarks += 1
+                let id = bookmarks, plain = String(name.map { $0.isLetter || $0.isNumber ? $0 : "_" }.prefix(38)), start = plain.first?.isLetter == true ? plain : "a" + plain
+                xml += Xml.tag("w:bookmarkStart", ["w:id": id, "w:name": Xml.escape(start)]) + Xml.tag("w:bookmarkEnd", ["w:id": id])
             case .foreign(_, let title):
                 // 一个字的是特殊符号
                 if title.count == 1 { xml += text(title, TextFormat(), scope) } else if !title.isEmpty { note("“\(title)”没有导出") }
@@ -271,6 +277,39 @@ private final class DocxWriter {
         out.append(.inline(xml))
         return out
     }
+
+    // MARK: 注释和目录
+
+    /// 写好的脚注、尾注，各自一个文件
+    private var footnotes: [String] = [], endnotes: [String] = [], notePart = [Part(), Part()], bookmarks = 0
+
+    private func note(_ note: Note, _ scope: Scope) -> String {
+        let kind = note.isEnd ? "endnote" : "footnote", own = note.isEnd ? 1 : 0, look = doc.noteStyle, inner = part
+        part = notePart[own]
+        let mark = Xml.tag("w:rPr", [:], Xml.value("w:vertAlign", "superscript"))
+        let body = note.rows.enumerated().map { n, row -> String in
+            var p = Paragraph(kind: .body, content: row, style: look)
+            if n == 0 { p.style.firstLineIndent = -look.leftIndent }
+            return block(p, Setting(room: columnWidth, head: n == 0 ? Xml.tag("w:r", [:], mark + Xml.tag("w:\(kind)Ref")) + text(" ", TextFormat(), scope) : ""))
+        }.joined()
+        notePart[own] = part
+        part = inner
+        let id = (note.isEnd ? endnotes : footnotes).count + 1, xml = Xml.tag("w:" + kind, ["w:id": id], body)
+        if note.isEnd { endnotes.append(xml) } else { footnotes.append(xml) }
+        return Xml.tag("w:r", [:], mark + Xml.tag("w:\(kind)Reference", ["w:id": id]))
+    }
+    private func notesXml(_ kind: String, _ list: [String]) -> String {
+        // 前两个是分隔线，Word 要求有
+        let lines = [("separator", -1), ("continuationSeparator", 0)].map { Xml.tag("w:" + kind, ["w:type": $0, "w:id": $1], Xml.tag("w:p", [:], Xml.tag("w:r", [:], Xml.tag("w:" + $0)))) }
+        return Self.head + "<w:\(kind)s \(Self.namespaces)>" + (lines + list).joined() + "</w:\(kind)s>"
+    }
+
+    /// 目录里的第一条和最后一条，写成 Word 的目录域，在 Word 里可以更新
+    private lazy var contentsEnds: (first: Set<UUID>, last: Set<UUID>) = {
+        let list = doc.paragraphs.indices.filter { doc.isContentsEntry($0) }, all = Set(list)
+        return (Set(list.filter { !all.contains($0 - 1) }.map { doc.paragraphs[$0].id }), Set(list.filter { !all.contains($0 + 1) }.map { doc.paragraphs[$0].id }))
+    }()
+    private func field(_ type: String) -> String { Xml.tag("w:r", [:], Xml.tag("w:fldChar", ["w:fldCharType": type])) }
 
     private func note(foreignIn content: [Inline]) {
         for inline in content {
@@ -477,6 +516,8 @@ private final class DocxWriter {
         /// 题后留的答题空间，磅
         var extraAfter = 0.0
         var room = 0.0
+        /// 放在段首的内容，如注文的编号
+        var head = ""
     }
 
     /// 整段只有一个几行的框时写成一格的表格：Word 的公式框放几行文字会切掉下边线
@@ -534,7 +575,14 @@ private final class DocxWriter {
 
         var look = paragraphLook(p.style, inset: setting.inset)
         if isOptions { return options(p, setting, scope, look) { paragraph($0, $1, isFirst: $2, isLast: $3) } }
-        if let tabs = tabs(p.style.tabs, inset: setting.inset) { look.append(("tabs", tabs)) }
+        var stops = p.style.tabs
+        // 跳到行末的写成右边的制表位
+        if let leader = p.style.endTab, p.content.contains(.tab) {
+            var end = TabStop((setting.room - p.style.rightIndent * p.style.size) * 25.4 / 72, .right)
+            end.leader = leader
+            stops.append(end)
+        }
+        if let tabs = tabs(stops, inset: setting.inset) { look.append(("tabs", tabs)) }
         var numPr: String?
         if let number, let made = numbering(p, number) {
             numPr = made
@@ -544,10 +592,14 @@ private final class DocxWriter {
                 look.append(("ind", indent(left: (p.style.leftIndent + p.style.firstLineIndent) * size + width + setting.inset, first: -width, right: p.style.rightIndent * size + setting.inset)))
             }
         }
-        var head = ""
+        var head = setting.head, tail = ""
+        if contentsEnds.first.contains(p.id) {
+            head += field("begin") + Xml.tag("w:r", [:], Xml.tag("w:instrText", ["xml:space": "preserve"], " TOC \\o \"1-4\" \\h \\z \\u ")) + field("separate")
+        }
+        if contentsEnds.last.contains(p.id) { tail = field("end") }
         if let name = p.figure {
             if let picture = parts.picture(name, .floating) {
-                head = anchor(picture, name: name, horizontal: ("column", nil), vertical: ("paragraph", 0), wrap: "<wp:wrapSquare wrapText=\"bothSides\"/>", isBehind: false, gap: 10)
+                head += anchor(picture, name: name, horizontal: ("column", nil), vertical: ("paragraph", 0), wrap: "<wp:wrapSquare wrapText=\"bothSides\"/>", isBehind: false, gap: 10)
             } else { note("有配图没有导出") }
         }
         let pieces = pieces(p.content, scope)
@@ -556,7 +608,7 @@ private final class DocxWriter {
             switch piece {
             case .table(let table): blocks.append((self.table(table, p.style, room: setting.room), true))
             case .inline(let xml):
-                let isFirst = n == 0, isLast = n == pieces.count - 1, own = isFirst ? head + xml : xml
+                let isFirst = n == 0, isLast = n == pieces.count - 1, own = (isFirst ? head : "") + xml + (isLast ? tail : "")
                 // 表格前后没有内容时不留空段；但相邻的表格之间、表格后面必须有一段
                 if own.isEmpty, pieces.count > 1, numPr == nil || !isFirst {
                     if isFirst { continue }
@@ -876,9 +928,15 @@ private final class DocxWriter {
         let math = Xml.value("m:mathFont", map.mathFont) + "<m:brkBin m:val=\"before\"/><m:smallFrac m:val=\"0\"/><m:dispDef/>"
         let list = [isMirrored ? "<w:mirrorMargins/>" : "", Xml.value("w:defaultTabStop", Xml.twips(mm: TabStop.step)), hasEvenPages ? "<w:evenAndOddHeaders/>" : "",
                     "<w:characterSpacingControl w:val=\"compressPunctuation\"/>",
+                    footnotes.isEmpty ? "" : notesSetting("footnote", NoteLook.current.foot), endnotes.isEmpty ? "" : notesSetting("endnote", NoteLook.current.end),
                     "<w:compat><w:ulTrailSpace/><w:compatSetting w:name=\"compatibilityMode\" w:uri=\"http://schemas.microsoft.com/office/word\" w:val=\"15\"/></w:compat>",
                     Xml.tag("m:mathPr", [:], math), "<w:themeFontLang w:val=\"en-US\" w:eastAsia=\"zh-CN\"/>"]
         return Self.head + "<w:settings \(Self.namespaces)>" + list.joined() + "</w:settings>"
+    }
+
+    private func notesSetting(_ kind: String, _ numerals: NumberFormat.Numerals) -> String {
+        let format = numerals == .circled ? "decimalEnclosedCircleChinese" : WordMap.numerals[numerals] ?? "decimal"
+        return Xml.tag("w:\(kind)Pr", [:], Xml.value("w:numFmt", format) + [-1, 0].map { Xml.tag("w:" + kind, ["w:id": $0]) }.joined())
     }
 
     private static func relations(_ part: Part) -> String {
@@ -893,12 +951,16 @@ private final class DocxWriter {
         _ = relation("styles", "styles.xml")
         _ = relation("settings", "settings.xml")
         if !abstracts.isEmpty { _ = relation("numbering", "numbering.xml") }
+        for (kind, list, own) in [("footnotes", footnotes, notePart[0]), ("endnotes", endnotes, notePart[1])] where !list.isEmpty {
+            files.append((kind + ".xml", notesXml(String(kind.dropLast()), list), own))
+            _ = relation(kind, kind + ".xml")
+        }
         var zip = Zip()
         func add(_ name: String, _ xml: String) { zip.add(name, Data(xml.utf8)) }
         let word = "application/vnd.openxmlformats-officedocument.wordprocessingml.", package = "application/vnd.openxmlformats-package."
         var kinds = [("document", "document.main"), ("styles", "styles"), ("settings", "settings")]
         if !abstracts.isEmpty { kinds.append(("numbering", "numbering")) }
-        for file in files { kinds.append((String(file.name.dropLast(4)), file.name.hasPrefix("header") ? "header" : "footer")) }
+        for file in files { kinds.append((String(file.name.dropLast(4)), ["header", "footer", "footnotes"].first { file.name.hasPrefix($0) } ?? "endnotes")) }
         var types = Xml.tag("Default", ["Extension": "rels", "ContentType": package + "relationships+xml"])
         types += Xml.tag("Default", ["Extension": "xml", "ContentType": "application/xml"]) + Xml.tag("Default", ["Extension": "png", "ContentType": "image/png"])
         for (name, kind) in kinds { types += Xml.tag("Override", ["PartName": "/word/\(name).xml", "ContentType": word + kind + "+xml"]) }

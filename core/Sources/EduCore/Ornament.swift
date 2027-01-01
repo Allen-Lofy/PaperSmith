@@ -245,7 +245,7 @@ public struct Ornament: Codable, Hashable, Sendable {
         }
     }
 
-    private mutating func recolor(_ change: (String) -> String) {
+    mutating func recolor(_ change: (String) -> String) {
         shapes = shapes.map { shape in
             var shape = shape
             (shape.color, shape.fill, shape.back) = (shape.color.map(change), shape.fill.map(change), shape.back.map(change))
@@ -268,7 +268,25 @@ public struct Ornament: Codable, Hashable, Sendable {
 }
 
 /// 色相、饱和度、明度
-private struct Tone {
+struct Tone {
+    /// 不是灰、白、黑
+    static func isColorful(_ hex: String) -> Bool { Tone(hex).map { $0.saturation > 0.08 && $0.light > 0.04 && $0.light < 0.97 } ?? false }
+    static func isDark(_ hex: String) -> Bool { (Tone(hex)?.light ?? 1) < 0.4 }
+    /// 色相差不多，算同一种颜色的深浅
+    static func isNear(_ a: String, _ b: String) -> Bool {
+        guard let a = Tone(a), let b = Tone(b) else { return false }
+        let d = abs(a.hue - b.hue)
+        return min(d, 6 - d) < 0.4
+    }
+    /// base 换成 goal 时，同一组里的 hex 跟着换成什么：深浅的比例不变
+    static func follow(_ hex: String, from base: String, to goal: String) -> String {
+        guard var tone = Tone(hex), let base = Tone(base), let goal = Tone(goal) else { return hex }
+        tone.hue = goal.hue
+        tone.saturation = min(1, tone.saturation * goal.saturation / max(base.saturation, 0.01))
+        tone.light = tone.light >= base.light ? 1 - (1 - tone.light) * (1 - goal.light) / max(1 - base.light, 0.01) : tone.light * goal.light / max(base.light, 0.01)
+        return tone.hex
+    }
+
     var hue = 0.0, saturation = 0.0, light = 0.0
 
     init?(_ hex: String) {

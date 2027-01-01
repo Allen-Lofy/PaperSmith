@@ -8,8 +8,7 @@ public struct PageSeal: Codable, Hashable, Sendable {
     public var everyPage = false
     public init() {}
 
-    static let name = "密封线"
-    static let keyword = "EduEditor-Seal"
+    static let name = "密封线", keyword = "EduEditor-Seal"
 
     /// 画在左边的页边距和装订线里。坐标从版心左上角算，单位磅。
     func figure(on page: PageSetup) -> Figure {
@@ -49,25 +48,5 @@ public struct PageSeal: Codable, Hashable, Sendable {
         }
         figure.texts = texts
         return figure
-    }
-}
-
-public extension Document {
-    /// 把密封线放进页面背景，排版和导出 Word 前用。
-    func applyingSeal() -> Document {
-        guard let seal = page.seal, !paragraphs.isEmpty else { return self }
-        var copy = self
-        copy.figures[PageSeal.name] = seal.figure(on: page)
-        let own = paragraphs[0].section ?? PageSeal.name
-        if copy.sections[own] == nil { copy.sections[own] = PageSection() }
-        copy.paragraphs[0].section = own
-        if seal.everyPage {
-            for key in copy.sections.keys {
-                copy.sections[key]!.every.append(PageSeal.name)
-                copy.sections[key]!.first?.append(PageSeal.name)
-                copy.sections[key]!.even?.append(PageSeal.name)
-            }
-        } else { copy.sections[own]!.first = (copy.sections[own]!.first ?? copy.sections[own]!.every) + [PageSeal.name] }
-        return copy
     }
 }

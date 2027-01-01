@@ -125,6 +125,16 @@ final class QuestionScanTests: CoreTestCase {
     }
 
     /// 答案是数字时，“3．6”“4.0.5”是题号加答案；解析里的小数不是题号
+    /// 一行里字母和别的答案混着写，哪道都不丢；后面没编号的段落跟着最后一道
+    func testMixedAnswers() throws {
+        let paper = ["1．甲（　　）", "A．1　B．2　C．3　D．4", "2．乙（　　）", "A．1　B．2　C．3　D．4", "3．丙：____", "4．丁：____，____", "5．戊：____", "参考答案"]
+        func answers(_ end: [String]) throws -> [String] { text(try scan(paper + end).result()).filter { !$0.contains("甲") && !$0.contains("乙") && !$0.contains("丙") && !$0.contains("丁") && !$0.contains("戊") && !$0.contains(#"\opt"#) } }
+        XCTAssertEqual(try answers(["1．B　2．AD　3．$6$　4．$4$；$2$　5．略", "补一句"]), ["【答案】B", "【答案】AD", "$6$", "$4$；$2$", "略", "补一句"])
+        XCTAssertEqual(try answers(["1. B 2. D", "3. 0.5 4. 4;2 5. 第2.5题"]), ["【答案】B", "【答案】D", "0.5", "4;2", "第2.5题"])
+        // 题号不连着的不当题号
+        XCTAssertEqual(try answers(["1．B　2．D", "3．共 7．5 个"]), ["【答案】B", "【答案】D", "共 7．5 个"])
+    }
+
     func testNumericAnswers() throws {
         let work = try scan(["1．甲：____", "2．乙：____", "3．丙：____", "4．丁：____", "参考答案", "1．（1）略", "2．6", "3.7", "4.0.5", "3.14"])
         XCTAssertEqual(work.mergedAnswers, true)

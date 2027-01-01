@@ -38,6 +38,14 @@ struct WsdLink: Codable {
     /// 取下所有小图，接回数据。在 EE 里复制过的图，几处用的是同一张小图
     static func restore(_ figures: inout [String: Figure], _ pictures: inout [String: Data]) {
         let links = pictures.compactMapValues { read(WsdLink.self, $0, keyword) }
+        let media = pictures.compactMapValues { read(Figure.Media.self, $0, Figure.Media.keyword) }
+        for key in media.isEmpty ? [] : Array(figures.keys) {
+            guard let own = figures[key]!.pictures?.first(where: { media[$0.name] != nil })?.name else { continue }
+            figures[key]!.media = media[own]
+            figures[key]!.pictures!.removeAll { $0.name == own }
+            if figures[key]!.pictures!.isEmpty { figures[key]!.pictures = nil }
+        }
+        for name in media.keys { pictures[name] = nil }
         guard !links.isEmpty else { return }
         for key in figures.keys { restore(&figures[key]!, links) }
         for name in links.keys { pictures[name] = nil }
@@ -72,7 +80,10 @@ struct WsdLink: Codable {
             let p = moved(m.box[0], m.box[1]) + moved(m.box[2], m.box[3])
             return zip(p, f.box).allSatisfy { abs($0 - $1) < 0.1 } && (m.width == 0 || m.color == f.color && abs(m.width * k - f.width) < 0.1)
         }
-        return isSame ? .init(group: group, sketch: link.sketch, origin: moved(link.origin[0], link.origin[1]), unit: link.unit * k) : nil
+        guard isSame else { return nil }
+        var new = link
+        (new.group, new.origin, new.unit) = (group, moved(link.origin[0], link.origin[1]), link.unit * k)
+        return new
     }
 
     // MARK: 夹在 PNG 里

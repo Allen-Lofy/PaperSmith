@@ -96,6 +96,25 @@ final class BridgedHost: HostServices {
     func decode(_ bytes: Data, codepage: Int) -> String? {
         received { sink in bytes.withUnsafeBytes { host.decode($0.baseAddress, Int64($0.count), Int32(codepage), sink, receive) } }.map { String(units: $0) }
     }
-    /// 只有绘图转换要用，阶段 6 接画板时再加进 edu.h
-    func combine(_ a: DrawPath, _ b: DrawPath, subtracts: Bool) -> DrawPath { a }
+    /// 只有折线，绘图转换里围阴影的边界都先取成折线
+    func combine(_ a: DrawPath, _ b: DrawPath, subtracts: Bool) -> DrawPath {
+        func flat(_ path: DrawPath) -> [Double] {
+            path.steps.flatMap { step -> [Double] in
+                switch step {
+                case .move(let p): [1, p.x, p.y]
+                case .line(let p): [0, p.x, p.y]
+                default: []
+                }
+            }
+        }
+        let first = flat(a), second = flat(b)
+        guard let data = received({ sink in first.withUnsafeBufferPointer { p in second.withUnsafeBufferPointer { q in host.combine(p.baseAddress, Int32(p.count), q.baseAddress, Int32(q.count), subtracts ? 1 : 0, sink, receive) } } }) else { return a }
+        let out = DrawPath(), numbers = data.withUnsafeBytes { raw in (0..<(raw.count / 8)).map { raw.loadUnaligned(fromByteOffset: $0 * 8, as: Double.self) } }
+        for i in stride(from: 0, to: numbers.count - 2, by: 3) {
+            let p = CGPoint(x: numbers[i + 1], y: numbers[i + 2])
+            if numbers[i] == 1 { if i > 0 { out.closeSubpath() }; out.move(to: p) } else { out.addLine(to: p) }
+        }
+        if !numbers.isEmpty { out.closeSubpath() }
+        return out
+    }
 }

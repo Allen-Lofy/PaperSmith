@@ -1,0 +1,1225 @@
+{
+ "size": 9.5,
+ "labelSize": 10.5,
+ "sections": [
+  {
+   "id": "curve",
+   "title": "坐标轴和曲线",
+   "items": [
+    {
+     "title": "坐标轴",
+     "command": "draw.axes"
+    },
+    {
+     "title": "函数图象",
+     "command": "draw.function"
+    },
+    {
+     "title": "数轴",
+     "kind": "axis",
+     "values": {
+      "tick": 1.5,
+      "side": 1,
+      "big": 10,
+      "step": 1,
+      "numbers": 1
+     }
+    },
+    {
+     "title": "数轴（不写数）",
+     "kind": "axis",
+     "values": {
+      "tick": 1.5,
+      "side": 1,
+      "big": 10,
+      "step": 1
+     }
+    },
+    {
+     "title": "直尺",
+     "kind": "ruler",
+     "values": {
+      "tick": 2,
+      "side": 1,
+      "big": 10,
+      "detail": 1,
+      "numbers": 1,
+      "first": 0,
+      "step": 1
+     }
+    },
+    {
+     "title": "直线刻度",
+     "kind": "ruler",
+     "values": {
+      "tick": 1.5,
+      "side": 1,
+      "big": 10
+     }
+    },
+    {
+     "title": "弧线刻度",
+     "kind": "arcRuler",
+     "values": {
+      "tick": 1.5,
+      "side": 1,
+      "big": 10
+     }
+    }
+   ]
+  },
+  {
+   "id": "common",
+   "title": "常用简图",
+   "detail": "放好以后双击，或选中按空格，可以改圈数、高低这些参数",
+   "items": [
+    {
+     "title": "折式弹簧",
+     "kind": "zigzag",
+     "values": {
+      "height": 1.5,
+      "count": 8,
+      "lead": 3
+     }
+    },
+    {
+     "title": "圈式弹簧",
+     "kind": "coil",
+     "values": {
+      "height": 1.5,
+      "count": 8,
+      "lead": 3
+     }
+    },
+    {
+     "title": "线圈",
+     "kind": "wire",
+     "values": {
+      "height": 1.5,
+      "lead": 3
+     }
+    },
+    {
+     "title": "物体表面",
+     "kind": "ground",
+     "values": {
+      "height": 1.5
+     }
+    },
+    {
+     "title": "光线",
+     "kind": "light",
+     "values": {
+      "count": 1
+     }
+    },
+    {
+     "title": "多箭头线",
+     "kind": "light",
+     "values": {
+      "count": 3,
+      "every": 1
+     }
+    },
+    {
+     "title": "发散体",
+     "kind": "radiate",
+     "values": {
+      "count": 12,
+      "inner": 50
+     }
+    },
+    {
+     "title": "同心圆",
+     "kind": "rings",
+     "values": {
+      "gap": 2,
+      "inner": 0
+     }
+    },
+    {
+     "title": "网格",
+     "kind": "mesh",
+     "values": {
+      "columns": 6,
+      "rows": 3
+     }
+    },
+    {
+     "title": "半虚椭圆",
+     "kind": "halfEllipse",
+     "values": {}
+    },
+    {
+     "title": "五角星",
+     "kind": "star",
+     "values": {
+      "count": 5,
+      "inner": 38
+     }
+    },
+    {
+     "title": "火柴人",
+     "kind": "person",
+     "values": {
+      "pose": 0,
+      "bend": 0
+     }
+    }
+   ]
+  },
+  {
+   "id": "connector",
+   "title": "连接线",
+   "detail": "从一个图形拖到另一个图形，图形挪动时线跟着走。每个图形（或一组）四周有 16 个连接点",
+   "items": [
+    {
+     "title": "直线",
+     "kind": "connector",
+     "values": {
+      "form": 0,
+      "startArrow": 0,
+      "endArrow": 0,
+      "bend": 50
+     }
+    },
+    {
+     "title": "直线（箭头）",
+     "kind": "connector",
+     "values": {
+      "form": 0,
+      "startArrow": 0,
+      "endArrow": 1,
+      "bend": 50
+     }
+    },
+    {
+     "title": "直线（双向）",
+     "kind": "connector",
+     "values": {
+      "form": 0,
+      "startArrow": 1,
+      "endArrow": 1,
+      "bend": 50
+     }
+    },
+    {
+     "title": "折线",
+     "kind": "connector",
+     "values": {
+      "form": 1,
+      "startArrow": 0,
+      "endArrow": 0,
+      "bend": 50
+     }
+    },
+    {
+     "title": "折线（箭头）",
+     "kind": "connector",
+     "values": {
+      "form": 1,
+      "startArrow": 0,
+      "endArrow": 1,
+      "bend": 50
+     }
+    },
+    {
+     "title": "折线（双向）",
+     "kind": "connector",
+     "values": {
+      "form": 1,
+      "startArrow": 1,
+      "endArrow": 1,
+      "bend": 50
+     }
+    },
+    {
+     "title": "曲线",
+     "kind": "connector",
+     "values": {
+      "form": 2,
+      "startArrow": 0,
+      "endArrow": 0,
+      "bend": 50
+     }
+    },
+    {
+     "title": "曲线（箭头）",
+     "kind": "connector",
+     "values": {
+      "form": 2,
+      "startArrow": 0,
+      "endArrow": 1,
+      "bend": 50
+     }
+    },
+    {
+     "title": "曲线（双向）",
+     "kind": "connector",
+     "values": {
+      "form": 2,
+      "startArrow": 1,
+      "endArrow": 1,
+      "bend": 50
+     }
+    }
+   ]
+  },
+  {
+   "id": "dimension",
+   "title": "尺寸",
+   "detail": "不写字时标量出来的大小，双击可以改成字母或算式",
+   "items": [
+    {
+     "title": "水平、竖直",
+     "kind": "linear",
+     "values": {
+      "factor": 1,
+      "digits": 0
+     }
+    },
+    {
+     "title": "对齐",
+     "kind": "aligned",
+     "values": {
+      "factor": 1,
+      "digits": 0
+     }
+    },
+    {
+     "title": "角度",
+     "kind": "angle",
+     "values": {
+      "digits": 0
+     }
+    },
+    {
+     "title": "直径",
+     "kind": "diameter",
+     "values": {
+      "factor": 1,
+      "digits": 0
+     }
+    },
+    {
+     "title": "半径",
+     "kind": "radius",
+     "values": {
+      "factor": 1,
+      "digits": 0
+     }
+    },
+    {
+     "title": "引线",
+     "kind": "leader",
+     "text": "说明"
+    },
+    {
+     "title": "大括号",
+     "kind": "brace",
+     "text": "$a$",
+     "values": {
+      "factor": 1,
+      "digits": 0
+     }
+    }
+   ]
+  },
+  {
+   "id": "ring",
+   "title": "环类",
+   "detail": "从中心拖到一个顶点。环由一条条键组成，用“化学键”点其中一条可以换掉",
+   "items": [
+    {
+     "title": "三元环",
+     "ring": [
+      0,
+      0,
+      0
+     ],
+     "values": {
+      "thick": 0.12
+     }
+    },
+    {
+     "title": "四元环",
+     "ring": [
+      0,
+      0,
+      0,
+      0
+     ],
+     "values": {
+      "thick": 0.12
+     }
+    },
+    {
+     "title": "五元环",
+     "ring": [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "values": {
+      "thick": 0.12
+     }
+    },
+    {
+     "title": "六元环",
+     "ring": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "values": {
+      "thick": 0.12
+     }
+    },
+    {
+     "title": "苯环",
+     "ring": [
+      17,
+      0,
+      17,
+      0,
+      17,
+      0
+     ],
+     "values": {
+      "thick": 0.12
+     }
+    },
+    {
+     "title": "环戊二烯",
+     "ring": [
+      17,
+      0,
+      17,
+      0,
+      0
+     ],
+     "values": {
+      "thick": 0.12
+     }
+    },
+    {
+     "title": "七元环",
+     "ring": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "values": {
+      "thick": 0.12
+     }
+    },
+    {
+     "title": "八元环",
+     "ring": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "values": {
+      "thick": 0.12
+     }
+    }
+   ]
+  },
+  {
+   "id": "bond",
+   "title": "化学键",
+   "detail": "从一端拖到另一端；点在已有的键中间就换成这一种，点在哪一半就朝哪一头",
+   "items": [
+    {
+     "title": "单键",
+     "kind": "bond",
+     "values": {
+      "form": 0,
+      "thick": 0.12
+     }
+    },
+    {
+     "title": "双键",
+     "kind": "bond",
+     "values": {
+      "form": 1,
+      "thick": 0.12
+     }
+    },
+    {
+     "title": "双键（一长一短）",
+     "kind": "bond",
+     "values": {
+      "form": 17,
+      "thick": 0.12
+     }
+    },
+    {
+     "title": "三键",
+     "kind": "bond",
+     "values": {
+      "form": 2,
+      "thick": 0.12
+     }
+    },
+    {
+     "title": "楔形键",
+     "kind": "bond",
+     "values": {
+      "form": 13,
+      "thick": 0.12
+     }
+    },
+    {
+     "title": "虚楔形键",
+     "kind": "bond",
+     "values": {
+      "form": 15,
+      "thick": 0.12
+     }
+    },
+    {
+     "title": "波浪键",
+     "kind": "bond",
+     "values": {
+      "form": 10,
+      "thick": 0.12
+     }
+    },
+    {
+     "title": "粗键",
+     "kind": "bond",
+     "values": {
+      "form": 7,
+      "thick": 0.12
+     }
+    }
+   ]
+  },
+  {
+   "id": "element",
+   "title": "元素字母",
+   "detail": "点在键的端点上，键自动让开",
+   "items": [
+    {
+     "title": "H",
+     "label": "H"
+    },
+    {
+     "title": "C",
+     "label": "C"
+    },
+    {
+     "title": "N",
+     "label": "N"
+    },
+    {
+     "title": "O",
+     "label": "O"
+    },
+    {
+     "title": "S",
+     "label": "S"
+    },
+    {
+     "title": "P",
+     "label": "P"
+    },
+    {
+     "title": "F",
+     "label": "F"
+    },
+    {
+     "title": "Cl",
+     "label": "Cl"
+    },
+    {
+     "title": "Br",
+     "label": "Br"
+    },
+    {
+     "title": "I",
+     "label": "I"
+    },
+    {
+     "title": "OH",
+     "label": "OH"
+    },
+    {
+     "title": "HO",
+     "label": "HO"
+    },
+    {
+     "title": "NH2",
+     "label": "NH_2"
+    },
+    {
+     "title": "CH3",
+     "label": "CH_3"
+    },
+    {
+     "title": "COOH",
+     "label": "COOH"
+    },
+    {
+     "title": "CHO",
+     "label": "CHO"
+    },
+    {
+     "title": "NO2",
+     "label": "NO_2"
+    },
+    {
+     "title": "Na",
+     "label": "Na"
+    }
+   ]
+  }
+ ],
+ "fields": {
+  "zigzag": [
+   {
+    "key": "height",
+    "title": "高",
+    "unit": "毫米",
+    "step": 0.5,
+    "range": [
+     0.2,
+     50
+    ]
+   },
+   {
+    "key": "count",
+    "title": "圈数",
+    "unit": "",
+    "step": 1,
+    "range": [
+     1,
+     200
+    ]
+   },
+   {
+    "key": "lead",
+    "title": "两头引线",
+    "unit": "毫米",
+    "step": 0.5,
+    "range": [
+     0,
+     100
+    ]
+   }
+  ],
+  "coil": [
+   {
+    "key": "height",
+    "title": "高",
+    "unit": "毫米",
+    "step": 0.5,
+    "range": [
+     0.2,
+     50
+    ]
+   },
+   {
+    "key": "count",
+    "title": "圈数",
+    "unit": "",
+    "step": 1,
+    "range": [
+     1,
+     200
+    ]
+   },
+   {
+    "key": "lead",
+    "title": "两头引线",
+    "unit": "毫米",
+    "step": 0.5,
+    "range": [
+     0,
+     100
+    ]
+   }
+  ],
+  "wire": [
+   {
+    "key": "height",
+    "title": "半圆半径",
+    "unit": "毫米",
+    "step": 0.5,
+    "range": [
+     0.5,
+     30
+    ]
+   },
+   {
+    "key": "lead",
+    "title": "两头引线",
+    "unit": "毫米",
+    "step": 0.5,
+    "range": [
+     0,
+     100
+    ]
+   }
+  ],
+  "ground": [
+   {
+    "key": "height",
+    "title": "斜线高",
+    "unit": "毫米",
+    "step": 0.5,
+    "range": [
+     0.3,
+     20
+    ]
+   }
+  ],
+  "light": [
+   {
+    "key": "count",
+    "title": "每段中间几个箭头",
+    "unit": "个",
+    "step": 1,
+    "range": [
+     0,
+     60
+    ]
+   },
+   {
+    "key": "every",
+    "title": "末尾也画箭头",
+    "isOn": true
+   }
+  ],
+  "radiate": [
+   {
+    "key": "count",
+    "title": "条数",
+    "unit": "条",
+    "step": 1,
+    "range": [
+     1,
+     200
+    ]
+   },
+   {
+    "key": "inner",
+    "title": "里圈大小",
+    "unit": "%",
+    "step": 5,
+    "range": [
+     0,
+     95
+    ]
+   },
+   {
+    "key": "arrow",
+    "title": "箭头",
+    "isOn": true
+   }
+  ],
+  "rings": [
+   {
+    "key": "gap",
+    "title": "间隔",
+    "unit": "毫米",
+    "step": 0.5,
+    "range": [
+     0.2,
+     50
+    ]
+   },
+   {
+    "key": "inner",
+    "title": "里圈大小",
+    "unit": "%",
+    "step": 5,
+    "range": [
+     0,
+     95
+    ]
+   }
+  ],
+  "mesh": [
+   {
+    "key": "columns",
+    "title": "列数",
+    "unit": "",
+    "step": 1,
+    "range": [
+     1,
+     100
+    ]
+   },
+   {
+    "key": "rows",
+    "title": "行数",
+    "unit": "",
+    "step": 1,
+    "range": [
+     1,
+     100
+    ]
+   }
+  ],
+  "halfEllipse": [],
+  "star": [
+   {
+    "key": "count",
+    "title": "角数",
+    "unit": "",
+    "step": 1,
+    "range": [
+     3,
+     60
+    ]
+   },
+   {
+    "key": "inner",
+    "title": "里圈大小",
+    "unit": "%",
+    "step": 2,
+    "range": [
+     5,
+     100
+    ]
+   }
+  ],
+  "person": [
+   {
+    "key": "pose",
+    "title": "姿势",
+    "options": [
+     "站立",
+     "行走",
+     "奔跑",
+     "举手"
+    ]
+   },
+   {
+    "key": "bend",
+    "title": "关节",
+    "options": [
+     "直的",
+     "弯一点",
+     "弯多一点",
+     "整条弯"
+    ]
+   }
+  ],
+  "axis": [
+   {
+    "key": "big",
+    "title": "大格长",
+    "unit": "毫米",
+    "step": 1,
+    "range": [
+     1,
+     100
+    ]
+   },
+   {
+    "key": "zero",
+    "title": "原点在第几大格",
+    "unit": "",
+    "step": 1,
+    "range": [
+     0,
+     1000
+    ],
+    "help": "从左端数起"
+   },
+   {
+    "key": "tick",
+    "title": "刻度高",
+    "unit": "毫米",
+    "step": 0.5,
+    "range": [
+     0,
+     30
+    ]
+   },
+   {
+    "key": "side",
+    "title": "刻度位置",
+    "options": [
+     "不画",
+     "一边",
+     "另一边",
+     "两边都有"
+    ]
+   },
+   {
+    "key": "detail",
+    "title": "细刻度",
+    "options": [
+     "只有大格",
+     "每小格一条，第 5 条全高",
+     "只加第 5 条",
+     "每小格一条，第 5 条四分之三"
+    ]
+   },
+   {
+    "key": "numbers",
+    "title": "写数字",
+    "isOn": true
+   },
+   {
+    "key": "step",
+    "title": "每大格加",
+    "unit": "",
+    "step": 1,
+    "range": [
+     -10000,
+     10000
+    ]
+   }
+  ],
+  "ruler": [
+   {
+    "key": "big",
+    "title": "大格长",
+    "unit": "毫米",
+    "step": 1,
+    "range": [
+     1,
+     100
+    ]
+   },
+   {
+    "key": "tick",
+    "title": "刻度高",
+    "unit": "毫米",
+    "step": 0.5,
+    "range": [
+     0,
+     30
+    ]
+   },
+   {
+    "key": "side",
+    "title": "刻度位置",
+    "options": [
+     "不画",
+     "一边",
+     "另一边",
+     "两边都有"
+    ]
+   },
+   {
+    "key": "detail",
+    "title": "细刻度",
+    "options": [
+     "只有大格",
+     "每小格一条，第 5 条全高",
+     "只加第 5 条",
+     "每小格一条，第 5 条四分之三"
+    ]
+   },
+   {
+    "key": "numbers",
+    "title": "写数字",
+    "isOn": true
+   },
+   {
+    "key": "first",
+    "title": "从几开始",
+    "unit": "",
+    "step": 1,
+    "range": [
+     -10000,
+     10000
+    ]
+   },
+   {
+    "key": "step",
+    "title": "每大格加",
+    "unit": "",
+    "step": 1,
+    "range": [
+     -10000,
+     10000
+    ]
+   }
+  ],
+  "arcRuler": [
+   {
+    "key": "big",
+    "title": "大格",
+    "unit": "度",
+    "step": 5,
+    "range": [
+     1,
+     180
+    ]
+   },
+   {
+    "key": "tick",
+    "title": "刻度高",
+    "unit": "毫米",
+    "step": 0.5,
+    "range": [
+     0,
+     30
+    ]
+   },
+   {
+    "key": "side",
+    "title": "刻度位置",
+    "options": [
+     "不画",
+     "一边",
+     "另一边",
+     "两边都有"
+    ]
+   },
+   {
+    "key": "detail",
+    "title": "细刻度",
+    "options": [
+     "只有大格",
+     "每小格一条，第 5 条全高",
+     "只加第 5 条",
+     "每小格一条，第 5 条四分之三"
+    ]
+   }
+  ],
+  "connector": [
+   {
+    "key": "form",
+    "title": "走法",
+    "options": [
+     "直线",
+     "折线",
+     "曲线"
+    ]
+   },
+   {
+    "key": "startArrow",
+    "title": "起点箭头",
+    "isOn": true
+   },
+   {
+    "key": "endArrow",
+    "title": "终点箭头",
+    "isOn": true
+   },
+   {
+    "key": "bend",
+    "title": "折点位置",
+    "unit": "%",
+    "step": 5,
+    "range": [
+     0,
+     100
+    ],
+    "help": "只对折线有用"
+   }
+  ],
+  "linear": [
+   {
+    "key": "factor",
+    "title": "图上 1 毫米代表",
+    "unit": "",
+    "step": 0.1,
+    "range": [
+     0.0001,
+     100000
+    ],
+    "help": "写量出来的大小时用"
+   },
+   {
+    "key": "digits",
+    "title": "小数位数",
+    "unit": "位",
+    "step": 1,
+    "range": [
+     0,
+     4
+    ]
+   }
+  ],
+  "aligned": [
+   {
+    "key": "factor",
+    "title": "图上 1 毫米代表",
+    "unit": "",
+    "step": 0.1,
+    "range": [
+     0.0001,
+     100000
+    ],
+    "help": "写量出来的大小时用"
+   },
+   {
+    "key": "digits",
+    "title": "小数位数",
+    "unit": "位",
+    "step": 1,
+    "range": [
+     0,
+     4
+    ]
+   }
+  ],
+  "diameter": [
+   {
+    "key": "factor",
+    "title": "图上 1 毫米代表",
+    "unit": "",
+    "step": 0.1,
+    "range": [
+     0.0001,
+     100000
+    ],
+    "help": "写量出来的大小时用"
+   },
+   {
+    "key": "digits",
+    "title": "小数位数",
+    "unit": "位",
+    "step": 1,
+    "range": [
+     0,
+     4
+    ]
+   }
+  ],
+  "radius": [
+   {
+    "key": "factor",
+    "title": "图上 1 毫米代表",
+    "unit": "",
+    "step": 0.1,
+    "range": [
+     0.0001,
+     100000
+    ],
+    "help": "写量出来的大小时用"
+   },
+   {
+    "key": "digits",
+    "title": "小数位数",
+    "unit": "位",
+    "step": 1,
+    "range": [
+     0,
+     4
+    ]
+   }
+  ],
+  "brace": [
+   {
+    "key": "factor",
+    "title": "图上 1 毫米代表",
+    "unit": "",
+    "step": 0.1,
+    "range": [
+     0.0001,
+     100000
+    ],
+    "help": "写量出来的大小时用"
+   },
+   {
+    "key": "digits",
+    "title": "小数位数",
+    "unit": "位",
+    "step": 1,
+    "range": [
+     0,
+     4
+    ]
+   }
+  ],
+  "angle": [
+   {
+    "key": "digits",
+    "title": "小数位数",
+    "unit": "位",
+    "step": 1,
+    "range": [
+     0,
+     4
+    ]
+   }
+  ],
+  "leader": [],
+  "bond": [
+   {
+    "key": "form",
+    "title": "样子",
+    "options": [
+     "单键",
+     "双键",
+     "三键",
+     "四键",
+     "双键",
+     "双键",
+     "单键",
+     "粗键",
+     "单键加粗键",
+     "虚楔形（等宽）",
+     "波浪键",
+     "带框键",
+     "单键",
+     "楔形键",
+     "楔形键",
+     "虚楔形键",
+     "带框键（偏一边）",
+     "双键（一长一短）"
+    ]
+   },
+   {
+    "key": "back",
+    "title": "换一头",
+    "isOn": true
+   },
+   {
+    "key": "thick",
+    "title": "粗细",
+    "unit": "毫米",
+    "step": 0.02,
+    "range": [
+     0.03,
+     1
+    ]
+   }
+  ]
+ },
+ "hints": {
+  "angle": "依次点：角的顶点、一条边、另一条边，再点放弧线的地方",
+  "linear": "点两个端点，再点放尺寸线的地方",
+  "aligned": "点两个端点，再点放尺寸线的地方",
+  "diameter": "点圆心、圆上一点，再点放字的地方",
+  "radius": "点圆心、圆上一点，再点放字的地方",
+  "leader": "从指着的地方拖到放字的地方",
+  "brace": "点两端，再点括号尖的位置",
+  "arcRuler": "依次点弧的起点、中间一点、终点",
+  "ring": "从环的中心拖到一个顶点",
+  "label": "点在键的端点上，右击结束",
+  "bond": "从一端拖到另一端，点在已有的键中间是换掉它；右击结束",
+  "connector": "从一个图形拖到另一个图形，靠近时会吸到连接点上；右击结束",
+  "radiate": "从中心往外拖",
+  "rings": "从中心往外拖",
+  "star": "从中心拖到一个角尖",
+  "person": "从脚底拖到头顶",
+  "mesh": "从一个角拖到对角",
+  "halfEllipse": "从外框的一个角拖到对角"
+ }
+}

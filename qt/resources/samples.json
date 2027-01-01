@@ -1,0 +1,330 @@
+{
+ "说明": "自编的示例题。白纸上点“看看示例卷”排成一份卷，新建题库时勾上就放进题库，带“示例”标签。题目内容的写法见 bank/README.md；points 是每题几分，type 是题型",
+ "title": "高一数学示例卷",
+ "grade": "高一",
+ "tag": "示例",
+ "sections": [
+  {
+   "title": "单选题",
+   "points": 5,
+   "questions": [
+    {
+     "type": "single_choice",
+     "difficulty": 1,
+     "body": {
+      "kind": "choice",
+      "stem": "设全集 $U=\\{-3,-2,-1,0,1,2,3\\}$，$A=\\{-3,-1,1,3\\}$，$B=\\{-2,-1,0,1,2\\}$，则 $B\\cap(\\complement_U A)$ 等于（　　）",
+      "options": [
+       {
+        "label": "A",
+        "text": "$\\{-1,1\\}$"
+       },
+       {
+        "label": "B",
+        "text": "$\\{-2,0,2\\}$"
+       },
+       {
+        "label": "C",
+        "text": "$\\{-2,2\\}$"
+       },
+       {
+        "label": "D",
+        "text": "$\\{-3,0,3\\}$"
+       }
+      ],
+      "answer": [
+       "B"
+      ],
+      "solution": "从 $U$ 中去掉 $A$ 的元素，得 $\\complement_U A=\\{-2,0,2\\}$。这三个元素都在 $B$ 中，故交集为 $\\{-2,0,2\\}$。"
+     }
+    },
+    {
+     "type": "single_choice",
+     "difficulty": 2,
+     "body": {
+      "kind": "choice",
+      "stem": "设 $x\\in\\mathbb{R}$，条件 $p$ 为 $|x-2|<3$，条件 $q$ 为 $x^2-6x+5<0$。则 $p$ 是 $q$ 的（　　）",
+      "options": [
+       {
+        "label": "A",
+        "text": "充分不必要条件"
+       },
+       {
+        "label": "B",
+        "text": "充要条件"
+       },
+       {
+        "label": "C",
+        "text": "必要不充分条件"
+       },
+       {
+        "label": "D",
+        "text": "既不充分也不必要条件"
+       }
+      ],
+      "answer": [
+       "C"
+      ],
+      "solution": "$p$ 的解集为 $(-1,5)$。由 $(x-1)(x-5)<0$，得 $q$ 的解集为 $(1,5)$。后者是前者的真子集，故 $p$ 是 $q$ 的必要不充分条件。"
+     }
+    },
+    {
+     "type": "single_choice",
+     "difficulty": 2,
+     "body": {
+      "kind": "choice",
+      "stem": "不等式 $2x^2-5x-12\\ge 0$ 的解集为（　　）",
+      "options": [
+       {
+        "label": "A",
+        "text": "$(-\\infty,-\\frac{3}{2}]\\cup[4,+\\infty)$"
+       },
+       {
+        "label": "B",
+        "text": "$[-\\frac{3}{2},4]$"
+       },
+       {
+        "label": "C",
+        "text": "$(-\\infty,-4]\\cup[\\frac{3}{2},+\\infty)$"
+       },
+       {
+        "label": "D",
+        "text": "$(-\\infty,-\\frac{3}{2})\\cup(4,+\\infty)$"
+       }
+      ],
+      "answer": [
+       "A"
+      ],
+      "solution": "左边可分解为 $(2x+3)(x-4)$。两因式在两根外侧同号，两根处乘积为零，故 $x\\le-\\frac{3}{2}$ 或 $x\\ge4$。"
+     }
+    },
+    {
+     "type": "single_choice",
+     "difficulty": 2,
+     "body": {
+      "kind": "choice",
+      "stem": "函数 $f(x)=\\frac{\\sqrt{5-2x}}{x+1}$ 的定义域为（　　）",
+      "options": [
+       {
+        "label": "A",
+        "text": "$(-\\infty,-1)\\cup(-1,\\frac{5}{2}]$"
+       },
+       {
+        "label": "B",
+        "text": "$(-\\infty,\\frac{5}{2}]$"
+       },
+       {
+        "label": "C",
+        "text": "$(-\\infty,-1)\\cup(-1,\\frac{5}{2})$"
+       },
+       {
+        "label": "D",
+        "text": "$[-1,\\frac{5}{2}]$"
+       }
+      ],
+      "answer": [
+       "A"
+      ],
+      "solution": "由 $5-2x\\ge0$ 且 $x+1\\ne0$，得 $x\\le\\frac{5}{2}$ 且 $x\\ne-1$。"
+     }
+    },
+    {
+     "type": "single_choice",
+     "difficulty": 2,
+     "body": {
+      "kind": "choice",
+      "stem": "设 $a=(\\frac{1}{3})^{\\sqrt{2}}$，$b=(\\frac{1}{3})^{\\frac{3}{2}}$，$c=(\\frac{1}{3})^{\\frac{1}{2}}$，则 $a,b,c$ 的大小关系是（　　）",
+      "options": [
+       {
+        "label": "A",
+        "text": "$c<a<b$"
+       },
+       {
+        "label": "B",
+        "text": "$b<a<c$"
+       },
+       {
+        "label": "C",
+        "text": "$a<b<c$"
+       },
+       {
+        "label": "D",
+        "text": "$b<c<a$"
+       }
+      ],
+      "answer": [
+       "B"
+      ],
+      "solution": "由 $\\frac{1}{4}<2<\\frac{9}{4}$，开方得 $\\frac{1}{2}<\\sqrt{2}<\\frac{3}{2}$。底数 $\\frac{1}{3}$ 在 $(0,1)$ 内，指数函数单调递减，故 $b<a<c$。"
+     }
+    },
+    {
+     "type": "single_choice",
+     "difficulty": 2,
+     "body": {
+      "kind": "choice",
+      "stem": "已知角 $\\theta$ 的终边在第三象限，且 $\\cos\\theta=-\\frac{\\sqrt{5}}{3}$，则 $\\tan\\theta$ 的值为（　　）",
+      "options": [
+       {
+        "label": "A",
+        "text": "$-\\frac{2\\sqrt{5}}{5}$"
+       },
+       {
+        "label": "B",
+        "text": "$\\frac{2}{3}$"
+       },
+       {
+        "label": "C",
+        "text": "$\\frac{\\sqrt{5}}{2}$"
+       },
+       {
+        "label": "D",
+        "text": "$\\frac{2\\sqrt{5}}{5}$"
+       }
+      ],
+      "answer": [
+       "D"
+      ],
+      "solution": "第三象限内正弦值为负，故 $\\sin\\theta=-\\sqrt{1-\\frac{5}{9}}=-\\frac{2}{3}$。以正弦值除以余弦值，得 $\\tan\\theta=\\frac{2\\sqrt{5}}{5}$。"
+     }
+    }
+   ]
+  },
+  {
+   "title": "多选题",
+   "points": 6,
+   "questions": [
+    {
+     "type": "multi_choice",
+     "difficulty": 3,
+     "body": {
+      "kind": "choice",
+      "stem": "已知 $f(x)=\\begin{cases}|x+1|,&x<0,\\\\x^2+1,&x\\ge0\\end{cases}$，下列说法正确的是（　　）",
+      "options": [
+       {
+        "label": "A",
+        "text": "$f(-2)=f(0)$"
+       },
+       {
+        "label": "B",
+        "text": "$f(x)$ 的最小值为 $1$"
+       },
+       {
+        "label": "C",
+        "text": "方程 $f(x)=2$ 有两个实数解"
+       },
+       {
+        "label": "D",
+        "text": "$f(x)$ 在 $(-\\infty,0)$ 上单调递减"
+       }
+      ],
+      "answer": [
+       "A",
+       "C"
+      ],
+      "solution": "$f(-2)=f(0)=1$，而 $f(-1)=0$。分段解 $f(x)=2$，得 $x=-3$ 或 $x=1$。由 $f(-1)<f(-\\frac{1}{2})$ 可知 D 错误。"
+     }
+    }
+   ]
+  },
+  {
+   "title": "填空题",
+   "points": 5,
+   "questions": [
+    {
+     "type": "fill",
+     "difficulty": 3,
+     "body": {
+      "kind": "fill",
+      "stem": "方程 $\\log_2(x-1)+\\log_2(x+2)=2$ 的实数解为{{blank:1}}。",
+      "blanks": [
+       {
+        "answer": "$2$"
+       }
+      ],
+      "solution": "真数均为正，故 $x>1$。合并对数得 $(x-1)(x+2)=4$，即 $(x-2)(x+3)=0$。仅 $x=2$ 满足定义域限制。"
+     }
+    },
+    {
+     "type": "fill",
+     "difficulty": 3,
+     "body": {
+      "kind": "fill",
+      "stem": "函数 $g(x)=(\\frac{1}{2})^{x^2-4x+1}$ 在区间 $[1,4]$ 上的最大值为{{blank:1}}，最小值为{{blank:2}}。",
+      "blanks": [
+       {
+        "answer": "$8$"
+       },
+       {
+        "answer": "$\\frac{1}{2}$"
+       }
+      ],
+      "solution": "指数为 $(x-2)^2-3$，在 $[1,4]$ 上取遍 $[-3,1]$。底数 $\\frac{1}{2}$ 在 $(0,1)$ 内，函数随指数增大而减小，故最大值为 $(\\frac{1}{2})^{-3}=8$，最小值为 $\\frac{1}{2}$。"
+     }
+    },
+    {
+     "type": "fill",
+     "difficulty": 3,
+     "body": {
+      "kind": "fill",
+      "stem": "方程 $\\sin 2x=\\frac{\\sqrt{3}}{2}$ 在闭区间 $[-\\frac{5\\pi}{6},\\frac{\\pi}{6}]$ 内有{{blank:1}}个实数解。",
+      "blanks": [
+       {
+        "answer": "$3$"
+       }
+      ],
+      "solution": "令 $t=2x$，则 $t\\in[-\\frac{5\\pi}{3},\\frac{\\pi}{3}]$。由正弦的周期性，区间内满足方程的 $t$ 为 $-\\frac{5\\pi}{3}$、$-\\frac{4\\pi}{3}$、$\\frac{\\pi}{3}$。"
+     }
+    }
+   ]
+  },
+  {
+   "title": "解答题",
+   "points": 12,
+   "questions": [
+    {
+     "type": "solution",
+     "difficulty": 3,
+     "body": {
+      "kind": "solution",
+      "stem": "已知函数 $f(x)=\\log_2(-x^2+4x+5)$。",
+      "solution": "",
+      "parts": [
+       {
+        "stem": "求 $f(x)$ 的定义域。",
+        "answer": "$(-1,5)$",
+        "solution": "由 $(5-x)(x+1)>0$，得 $-1<x<5$。"
+       },
+       {
+        "stem": "求不等式 $f(x)\\ge3$ 的解集。",
+        "answer": "$[1,3]$",
+        "solution": "在定义域内，因 $2>1$，原不等式等价于 $-x^2+4x+5\\ge8$，即 $(x-1)(x-3)\\le0$，故 $1\\le x\\le3$。"
+       }
+      ]
+     }
+    },
+    {
+     "type": "solution",
+     "difficulty": 4,
+     "body": {
+      "kind": "solution",
+      "stem": "已知函数 $f(x)=2\\cos(2x+\\frac{\\pi}{3})-1$。",
+      "solution": "",
+      "parts": [
+       {
+        "stem": "求 $f(x)$ 的最小正周期和值域。",
+        "answer": "最小正周期为 $\\pi$，值域为 $[-3,1]$。",
+        "solution": "余弦函数的最小正周期为 $2\\pi$，故 $T=\\frac{2\\pi}{2}=\\pi$。余弦取遍 $[-1,1]$，所以 $f$ 取遍 $[-3,1]$。"
+       },
+       {
+        "stem": "求 $f(x)\\ge0$ 在区间 $[-\\frac{\\pi}{3},\\frac{2\\pi}{3}]$ 内的解集。",
+        "answer": "$[-\\frac{\\pi}{3},0]\\cup\\{\\frac{2\\pi}{3}\\}$",
+        "solution": "令 $t=2x+\\pi/3$，则 $-\\pi/3\\le t\\le5\\pi/3$。由 $\\cos t\\ge1/2$ 得 $t\\in[-\\pi/3,\\pi/3]\\cup\\{5\\pi/3\\}$，再代回求 $x$。"
+       }
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

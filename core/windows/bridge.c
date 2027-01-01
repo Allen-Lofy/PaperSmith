@@ -66,6 +66,7 @@ static u64 h_outline(u64 *a) { EduFont f = font(a[0]); holdNew(); native.outline
 static u64 h_pixels(u64 *a) { return (u32)native.pixels(at(a[0]), (i32)a[1], (int32_t *)at(a[2])); }
 static u64 h_convert(u64 *a) { holdNew(); native.convert(at(a[0]), (i32)a[1], (const EduRect *)at(a[2]), 0, keep); return (u32)heldCount(); }
 static u64 h_render(u64 *a) { holdNew(); native.render((const EduDrawing *)(u64)(u32)a[0], (i32)a[1], (i32)a[2], 0, keep); return (u32)heldCount(); }
+static u64 h_combine(u64 *a) { holdNew(); native.combine(at(a[0]), (i32)a[1], at(a[2]), (i32)a[3], (i32)a[4], 0, keep); return (u32)heldCount(); }
 static u64 h_decode(u64 *a) { holdNew(); native.decode(at(a[0]), (i32)a[1], (i32)a[2], 0, keep); return (u32)heldCount(); }
 static u64 h_take(u64 *a) { memcpy(at(a[0]), held.bytes, held.count); return 0; }
 static u64 h_give(u64 *a) { if (receiver.give) receiver.give(receiver.sink, at(a[0]), (i32)a[1]); return 0; }
@@ -99,7 +100,7 @@ static u64 w_badFile(u64 *a) { (void)a; return 8; }
 
 static const struct { const char *name; u64 (*run)(u64 *); } known[] = {
     {"edu.face", h_face}, {"edu.metrics", h_metrics}, {"edu.width", h_width}, {"edu.ink", h_ink}, {"edu.caret", h_caret}, {"edu.outline", h_outline},
-    {"edu.pixels", h_pixels}, {"edu.convert", h_convert}, {"edu.render", h_render}, {"edu.decode", h_decode}, {"edu.take", h_take}, {"edu.give", h_give},
+    {"edu.pixels", h_pixels}, {"edu.convert", h_convert}, {"edu.render", h_render}, {"edu.decode", h_decode}, {"edu.combine", h_combine}, {"edu.take", h_take}, {"edu.give", h_give},
 #define W "wasi_snapshot_preview1."
     {W "clock_time_get", w_time}, {W "random_get", w_random}, {W "args_sizes_get", w_none}, {W "environ_sizes_get", w_none}, {W "args_get", w_zero}, {W "environ_get", w_zero},
     {W "sched_yield", w_zero}, {W "fd_write", w_write}, {W "proc_exit", w_exit},
@@ -122,7 +123,7 @@ static void run(int (*f)(u64 *), u64 *a) {
 }
 #define FN(n) int core_##n(u64 *)
 FN(w_alloc); FN(w_free); FN(w_host); FN(w_config); FN(w_new); FN(w_open); FN(w_close); FN(w_save); FN(w_saved); FN(w_state); FN(w_output_pages); FN(w_page); FN(w_rects);
-FN(w_drawing_bytes); FN(w_drawing_picture); FN(w_drawing_free); FN(w_command); FN(w_type); FN(w_insert); FN(w_compose); FN(w_click); FN(w_surrounding); FN(w_copy);
+FN(w_drawing_bytes); FN(w_drawing_picture); FN(w_drawing_free); FN(w_command); FN(w_type); FN(w_insert); FN(w_compose); FN(w_click); FN(w_surrounding); FN(w_copy); FN(w_command_state); FN(w_set); FN(w_query); FN(w_snippet); FN(w_picture); FN(w_play_step); FN(w_paper); FN(w_question); FN(w_script); FN(w_script_guide);
 /* 参数最多 8 个，初始化时借用同一个数组，所以先初始化再填 */
 #define CALL(n, ...) u64 a[8] = {0}; { run(core_ready, a); u64 given_[] = {__VA_ARGS__}; for (u64 i_ = 0; i_ < sizeof given_ / 8; ++i_) a[i_] = given_[i_]; run(core_##n, a); }
 static int core_ready(u64 *a) { (void)a; return 0; }
@@ -145,10 +146,40 @@ API void edu_state(EduEditor *e, EduState *out) { u32 s = copied(out, sizeof *ou
 API int32_t edu_output_pages(EduEditor *e) { CALL(w_output_pages, HANDLE(e)) return (i32)a[0]; }
 API EduDrawing *edu_page(EduEditor *e, int32_t page, int32_t options) { CALL(w_page, HANDLE(e), (u32)page, (u32)options) return (EduDrawing *)(u64)(u32)a[0]; }
 API void edu_rects(EduEditor *e, int32_t what, int32_t page, void *sink, EduGive give) { GIVING(sink, give); CALL(w_rects, HANDLE(e), (u32)what, (u32)page) GIVEN; }
+API EduDrawing *edu_play_step(EduEditor *e, int32_t page, int32_t step) { CALL(w_play_step, HANDLE(e), (u32)page, (u32)step) return (EduDrawing *)(u64)(u32)a[0]; }
 API const void *edu_drawing_bytes(const EduDrawing *d, int64_t *n) { i64 zero = 0; u32 s = copied(&zero, 8); CALL(w_drawing_bytes, HANDLE(d), s) *n = *(i64 *)at(s); done(s); return at(a[0]); }
 API void edu_drawing_picture(const EduDrawing *d, int64_t picture, void *sink, EduGive give) { GIVING(sink, give); CALL(w_drawing_picture, HANDLE(d), (u64)picture) GIVEN; }
 API void edu_drawing_free(EduDrawing *d) { CALL(w_drawing_free, HANDLE(d)) }
 API int32_t edu_command(EduEditor *e, const char *name, int32_t extend) { u32 s = word(name); CALL(w_command, HANDLE(e), s, (u32)extend) done(s); return (i32)a[0]; }
+API int32_t edu_command_state(EduEditor *e, const char *name) { u32 s = word(name); CALL(w_command_state, HANDLE(e), s) done(s); return (i32)a[0]; }
+API int32_t edu_set(EduEditor *e, const char *name, const uint16_t *t, int32_t n) { u32 s = word(name), v = copied(t, (u64)n * 2); CALL(w_set, HANDLE(e), s, v, (u32)n) done(s); done(v); return (i32)a[0]; }
+API void edu_query(EduEditor *e, const char *name, void *sink, EduGive give) { u32 s = word(name); GIVING(sink, give); CALL(w_query, HANDLE(e), s) GIVEN; done(s); }
+API EduDrawing *edu_snippet(const uint16_t *t, int32_t n, double size, const char *color, double box[2]) {
+    u32 s = copied(t, (u64)n * 2), c = word(color), b = copied(box, 16);
+    CALL(w_snippet, s, (u32)n, d2l(size), c, b)
+    memcpy(box, at(b), 16); done(s); done(c); done(b);
+    return (EduDrawing *)(u64)(u32)a[0];
+}
+API EduEditor *edu_paper(const void *json, int64_t n, void *sink, EduGive give) { u32 b = copied(json, n); GIVING(sink, give); CALL(w_paper, b, n) GIVEN; done(b); return (EduEditor *)(u64)(u32)a[0]; }
+API EduDrawing *edu_question(const void *json, int64_t n, double box[2]) {
+    u32 s = copied(json, n), b = copied(box, 16);
+    CALL(w_question, s, n, b)
+    memcpy(box, at(b), 16); done(s); done(b);
+    return (EduDrawing *)(u64)(u32)a[0];
+}
+API int32_t edu_script(const void *json, int64_t n, void *sink, EduGive give) {
+    u32 b = (json && n > 0) ? copied(json, n) : 0;
+    GIVING(sink, give); CALL(w_script, b, n) GIVEN;
+    if (b) done(b);
+    return (i32)a[0];
+}
+API void edu_script_guide(void *sink, EduGive give) { GIVING(sink, give); CALL(w_script_guide, 0) GIVEN; }
+API EduDrawing *edu_picture(EduEditor *e, const char *form, int32_t index, double box[2]) {
+    u32 s = word(form), b = copied(box, 16);
+    CALL(w_picture, HANDLE(e), s, (u32)index, b)
+    memcpy(box, at(b), 16); done(s); done(b);
+    return (EduDrawing *)(u64)(u32)a[0];
+}
 API void edu_type(EduEditor *e, const uint16_t *t, int32_t n) { u32 s = copied(t, (u64)n * 2); CALL(w_type, HANDLE(e), s, (u32)n) done(s); }
 API void edu_insert(EduEditor *e, const uint16_t *t, int32_t n) { u32 s = copied(t, (u64)n * 2); CALL(w_insert, HANDLE(e), s, (u32)n) done(s); }
 API void edu_compose(EduEditor *e, const uint16_t *t, int32_t n, int32_t caret) { u32 s = copied(t, (u64)n * 2); CALL(w_compose, HANDLE(e), s, (u32)n, (u32)caret) done(s); }

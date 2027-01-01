@@ -49,7 +49,13 @@ indirect enum WsdToken: Hashable {
 
     static func list(_ content: [Inline], _ style: ParagraphStyle) -> [WsdToken] {
         content.flatMap { inline -> [WsdToken] in
-            if let (text, mode, format) = inline.run { return text.utf16.map { .unit($0, WsdLook($0, mode, style, format)) } }
+            if let (text, mode, format) = inline.run { 
+                // EE 的公式字体里没有宽窄不同的空格，会画成小圈，都写成普通空格
+                return text.utf16.map { unit in
+                    let c = mode == .math && (unit == 0xa0 || (0x2000...0x200a).contains(unit)) ? 0x20 : unit
+                    return .unit(c, WsdLook(c, mode, style, format))
+                }
+            }
             switch inline {
             case .slot: return []
             case .tab: return [.mark(9)]

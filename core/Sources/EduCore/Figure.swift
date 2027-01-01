@@ -60,6 +60,10 @@ public struct Figure: Codable, Hashable, Sendable {
         /// 画在前几个图形的上面，nil 为全部图形的下面
         public var layer: Int?
         public var group: Int?
+        /// 没调过的图在 document.pictures 里的名字
+        public var original: String?
+        /// 裁剪和颜色调整的设置
+        public var look: PictureLook?
         public init(name: String, frame: [Double], transform: [Double]? = nil, layer: Int? = nil, group: Int? = nil) { (self.name, self.frame, self.transform, self.layer, self.group) = (name, frame, transform, layer, group) }
     }
     /// 图中的文本框
@@ -82,8 +86,8 @@ public struct Figure: Codable, Hashable, Sendable {
             (self.anchor, self.group) = (anchor, group)
         }
     }
-    /// 由 GeoSketch 图形算出来的一组：坐标轴、函数图象和从 GeoSketch 拿来的图。
-    /// 组里的线条和文字是算好的结果，改的时候改 sketch 再重算
+    /// 由数据算出来的一组：坐标轴、函数图象和从 GeoSketch 拿来的图，以及部件。
+    /// 组里的线条和文字是算好的结果，改的时候改 sketch 或 part 再重算
     public struct Link: Codable, Hashable, Sendable {
         /// 组号，同 Shape.group
         public var group: Int
@@ -93,8 +97,21 @@ public struct Figure: Codable, Hashable, Sendable {
         public var origin: [Double]
         /// 画板上 1 个单位在图里多长，磅
         public var unit: Double
+        /// 由部件算出来的组记在这里，这时 sketch 是空的
+        public var part: Part?
+        public init(group: Int, part: Part, origin: [Double]) { (self.group, sketch, self.origin, unit, self.part) = (group, "", origin, 1, part) }
         public init(group: Int, sketch: String, origin: [Double], unit: Double) { (self.group, self.sketch, self.origin, self.unit) = (group, sketch, origin, unit) }
     }
+    /// 播放时在这幅图的位置放的视频或声音。文件不放进文档，只记在哪里；找不到时到文档所在的文件夹里找同名的
+    public struct Media: Codable, Hashable, Sendable {
+        /// .wsd 里记在图里的小标记，见 WsdLink
+        static let keyword = "EduEditor-Media"
+        public var file: String, isVideo: Bool
+        /// 翻到这一页自己开始放，放完再从头放
+        public var startsItself: Bool?, loops: Bool?
+        public init(file: String, isVideo: Bool) { (self.file, self.isVideo) = (file, isVideo) }
+    }
+    public var media: Media?
     public var width: Double
     public var height: Double
     public var shapes: [Shape]

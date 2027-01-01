@@ -228,6 +228,7 @@ struct OfficeMath {
         func over(_ c: String) -> String {
             Xml.tag("m:groupChr", [:], Xml.tag("m:groupChrPr", [:], Xml.value("m:chr", c) + Xml.value("m:pos", "top") + Xml.value("m:vertJc", "bot") + control) + e)
         }
+        func under(_ c: String) -> String { Xml.tag("m:groupChr", [:], Xml.tag("m:groupChrPr", [:], Xml.value("m:chr", c) + control) + e) }
         switch kind {
         case .arrow: return mark("\u{20D7}")
         case .leftArrow: return mark("\u{20D6}")
@@ -236,6 +237,15 @@ struct OfficeMath {
         case .tilde: return mark("\u{0303}")
         case .dot: return mark("\u{0307}")
         case .doubleDot: return mark("\u{0308}")
+        case .tripleDot: return mark("\u{20DB}")
+        case .acute: return mark("\u{0301}")
+        case .grave: return mark("\u{0300}")
+        case .breve: return mark("\u{0306}")
+        case .check: return mark("\u{030C}")
+        case .ring: return mark("\u{030A}")
+        case .underArrow: return under("→")
+        case .underLeftArrow: return under("←")
+        case .underDoubleArrow: return under("↔")
         case .bar: return bar("top", e)
         case .underBar: return bar("bot", e)
         case .doubleBar: return bar("top", Xml.tag("m:e", [:], bar("top", e)))

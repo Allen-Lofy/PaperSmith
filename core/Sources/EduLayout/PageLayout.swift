@@ -32,10 +32,14 @@ public struct LaidPage {
     public var lines: [LaidLine] = []
     var panels: [Panel] = []
     var figures: [[Op]] = []
+    /// 页底的脚注、文末的尾注。每行的光标位置指到正文里那个注释的里面
+    public var notes: [LaidLine] = []
     /// 页眉页脚
     var furniture: [Op] = []
     /// 页面背景
     var backdrop: [Op] = []
+    /// 浮动的图最低到哪里
+    public var floatBottom: CGFloat { figures.joined().map { if case .figure(_, let r) = $0 { r.maxY } else { 0 } }.max() ?? 0 }
 }
 
 /// 排版时发现的问题，给样式面板提示用。
@@ -59,10 +63,25 @@ public struct DocumentLayout {
     /// 分栏时先按横向位置定下是哪一栏。
     func line(at point: CGPoint, page: Int) -> LaidLine? {
         guard pages.indices.contains(page), let first = pages[page].lines.first else { return nil }
+        // 点在注文上
+        if let note = pages[page].notes.filter({ $0.origin - 6 <= point.x && point.y >= $0.frame.minY }).max(by: { ($0.origin, $0.frame.minY) < ($1.origin, $1.frame.minY) }) { return note }
         let origins = Set(pages[page].lines.map(\.origin))
         let origin = origins.filter { $0 - 6 <= point.x }.max() ?? origins.min() ?? first.origin
         let lines = pages[page].lines.filter { $0.origin == origin }
         return lines.first { point.y < $0.frame.maxY } ?? lines.last
+    }
+
+    /// 每一页的页码
+    func pageNumbers(_ doc: Document) -> [Int] {
+        var number = 0
+        return pages.enumerated().map { i, page in
+            number = i == 0 || page.startsSection ? (page.section.flatMap { doc.sections[$0] } ?? PageSection()).firstNumber(after: number) : number + 1
+            return number
+        }
+    }
+    /// 每一页的页码写出来的样子，目录用
+    public var pageLabels: [String] {
+        zip(pages, pageNumbers(document)).map { NumberFormat(numerals: $0.section.flatMap { document.sections[$0] }?.number?.numerals ?? .arabic, suffix: "").text($1) }
     }
 
     public func firstLine(of paragraph: Int) -> (page: Int, line: LaidLine)? {
@@ -140,7 +159,7 @@ public struct LayoutEngine {
     /// 跳过不显示的段落，但段落序号不变，光标和题号都还对得上。编辑时全部显示。
     public func layout(_ original: Document, edition: Edition? = nil, editing: Bool = false) -> DocumentLayout {
         let edition = editing ? .all : edition ?? original.edition
-        let doc = original.applyingWsdLayout().applyingSeal()
+        let doc = original.applyingWsdLayout().applyingStamps().numberingNotes { edition.state(of: $0) == .shown }
         let engine = prepared(for: doc, edition: edition)
         var flow = Flow(engine: engine, doc: doc, edition: edition, editing: editing)
         let blocks = flow.blocks()
@@ -207,19 +226,9 @@ public struct LayoutEngine {
         engine.wsdSource = doc.source
         engine.numbers = doc.numbering()
         engine.edition = edition
+        engine.metrics.look = doc.mathLook
         if let source = doc.source {
             engine.metrics.halfPunctuation = source.halvesPunctuation
-            engine.metrics.script = source.scriptScale
-            (engine.metrics.integral, engine.metrics.sum) = (source.integralScale, source.sumScale)
-            (engine.metrics.nestedIntegral, engine.metrics.nestedSum) = (source.nestedIntegralScale, source.nestedSumScale)
-            engine.metrics.subScript = source.subScriptScale
-            engine.metrics.smallFraction = source.smallFractionScale
-            engine.metrics.nestedSmallFraction = source.nestedSmallFractionScale
-            let fsFlags = source.fontSheetFlags
-            engine.metrics.autoShrinkNestedFraction = fsFlags & 0x0800 != 0
-            engine.metrics.autoShrinkRootFraction = fsFlags & 0x2000 != 0
-            engine.metrics.autoShrinkFillFraction = fsFlags & 0x4000 != 0
-            engine.metrics.wideFractionGap = fsFlags & 0x8000 != 0
             (engine.metrics.optionReserve, engine.metrics.optionMargin) = (source.optionReserve, source.optionMargin)
             engine.metrics.optionFontSize = source.optionChoiceFontSize
         }
@@ -227,13 +236,7 @@ public struct LayoutEngine {
     }
 
     /// 「共几页」写的是最后一页的页码，不是张数：从 3 起共 3 页时为 5（在 EE 里看过）
-    func lastNumber(_ doc: Document, _ out: DocumentLayout) -> Int {
-        var number = 0
-        for (i, page) in out.pages.enumerated() {
-            number = i == 0 || page.startsSection ? (page.section.flatMap { doc.sections[$0] } ?? PageSection()).firstNumber(after: number) : number + 1
-        }
-        return number
-    }
+    func lastNumber(_ doc: Document, _ out: DocumentLayout) -> Int { out.pageNumbers(doc).last ?? 0 }
 
     /// 背景、页眉页脚和页码：都不属于正文，每一页按它所在的节来画。
     private func dress(_ doc: Document, _ out: inout DocumentLayout) {
@@ -481,6 +484,7 @@ public struct LayoutEngine {
         var region: Int { (out.pages.count - 1) * columns + column }
 
         private mutating func newPage() {
+            settleNotes()
             out.pages.append(LaidPage())
             column = 0
             setContent()
@@ -488,14 +492,113 @@ public struct LayoutEngine {
             markPage()
         }
 
+        // MARK: 注释
+
+        /// 注文的一行，还没定位置
+        struct NoteLine { var box: Box, paragraph: Int, height: CGFloat, baseline: CGFloat, isEnd: Bool }
+        /// 这一栏页底要放的，和上一栏放不下接着放的
+        var notes: [NoteLine] = [], restNotes: [NoteLine] = []
+        /// 全部尾注，正文排完再放
+        var endNotes: [NoteLine] = []
+        private static func ruleRoom() -> CGFloat { let look = NoteLook.current; return look.above + look.ruleWidth + look.below }
+        /// 页底要留多高
+        private func noteRoom(_ notes: [NoteLine]) -> CGFloat { notes.isEmpty ? 0 : Self.ruleRoom() + notes.reduce(0) { $0 + $1.height } }
+
+        /// 一段里的注释在哪
+        private func marks(in p: Paragraph) -> [(path: [CaretStep], offset: Int, note: Note)] {
+            guard p.content.hasNote else { return [] }
+            var out: [(path: [CaretStep], offset: Int, note: Note)] = []
+            func collect(_ list: [Inline], _ path: [CaretStep]) {
+                var offset = 0
+                for inline in list {
+                    if case .note(let note) = inline { out.append((path, offset, note)) } else {
+                        for (slot, group) in inline.groups.enumerated() { collect(group, path + [CaretStep(offset: offset, slot: slot)]) }
+                    }
+                    offset += inline.length
+                }
+            }
+            collect(p.content, [])
+            return out
+        }
+
+        /// 把一个注释排成几行
+        private func lines(of note: Note, at path: [CaretStep], _ offset: Int, paragraph: Int) -> [NoteLine] {
+            let look = NoteLook.current, style = doc.noteStyle
+            return note.rows.enumerated().flatMap { n, row -> [NoteLine] in
+                var p = Paragraph(kind: .body, content: row, style: style)
+                p.id = Self.noteID
+                if n == 0 { (p.item, p.style.firstLineIndent) = (.number, -look.hang) }
+                let prefix = path + [CaretStep(offset: offset, slot: n)]
+                return engine.cachedLines(p, number: n == 0 ? note.label : nil, room: columnWidth).lines.map { line in
+                    var box = line
+                    for i in box.spots.indices { box.spots[i].path.insert(contentsOf: prefix, at: 0) }
+                    for i in box.zones.indices { box.zones[i].path.insert(contentsOf: prefix, at: 0) }
+                    let place = line.placement(in: p.style)
+                    return NoteLine(box: box, paragraph: paragraph, height: place.height, baseline: place.baseline, isEnd: note.isEnd)
+                }
+            }
+        }
+        /// 排好的行按段落记着，编号固定才找得到
+        private static let noteID = UUID(uuidString: "4E4F5445-0000-4000-8000-000000000001")!
+
+        private mutating func add(_ line: NoteLine, at y: CGFloat) {
+            let baseline = y + line.baseline
+            out.pages[out.pages.count - 1].notes.append(LaidLine(
+                paragraph: line.paragraph, frame: CGRect(x: minX, y: y, width: line.box.width, height: line.height), baseline: baseline, isParagraphEnd: false,
+                limit: minX + columnWidth, origin: minX, spots: line.box.spots.map { $0.moved(minX, baseline) }, ops: line.box.ops.map { $0.moved(minX, baseline) }, zones: line.box.zones.map { $0.moved(minX, baseline) }))
+        }
+        private mutating func rule(at y: CGFloat) {
+            let look = NoteLook.current, path = DrawPath()
+            path.addLines(between: [CGPoint(x: minX, y: y), CGPoint(x: minX + columnWidth * look.rule, y: y)])
+            out.pages[out.pages.count - 1].figures.append([.stroke(path, look.ruleWidth, Ink("#000000"), dashed: false)])
+        }
+
+        /// 这一栏排完了，把注文放到页底。只有一行正文带着很长的注文时会放不下，剩下的放到下一栏
+        private mutating func settleNotes() {
+            guard !notes.isEmpty else { return }
+            let space = content.maxY - y - Self.ruleRoom()
+            var fits: [NoteLine] = [], used: CGFloat = 0
+            for line in notes {
+                // 整栏都给注文时，至少放一行，免得没完没了
+                guard used + line.height <= space + 0.01 || fits.isEmpty && isFresh else { break }
+                fits.append(line)
+                used += line.height
+            }
+            restNotes = Array(notes.dropFirst(fits.count))
+            notes = []
+            guard !fits.isEmpty else { return }
+            var at = content.maxY - used
+            rule(at: at - NoteLook.current.below)
+            for line in fits { add(line, at: at); at += line.height }
+        }
+
+        /// 尾注接在正文后面
+        private mutating func placeEndNotes() {
+            guard !endNotes.isEmpty else { return }
+            let all = endNotes, look = NoteLook.current
+            endNotes = []
+            if y + Self.ruleRoom() + all[0].height > content.maxY - noteRoom(notes) { newRegion() }
+            y += look.above + bodyOffset
+            rule(at: y)
+            y += look.ruleWidth + look.below
+            for line in all {
+                if y + line.height > content.maxY - noteRoom(notes) + 0.01, !isFresh { newRegion() }
+                add(line, at: y)
+                y += line.height
+                isFresh = false
+            }
+        }
+
         /// 换到下一栏，没有了才换页
         private mutating func newRegion() {
+            settleNotes()
             guard column + 1 < columns else { return newPage() }
             column += 1
             start()
         }
 
         private mutating func start() {
+            (notes, restNotes) = (restNotes, [])
             y = content.minY
             taken = Obstacles()
             columnFloats = []
@@ -510,7 +613,12 @@ public struct LayoutEngine {
         }
 
         /// 最后一页放不下的图另起一页
-        mutating func finish() { if !carried.isEmpty { newRegion() } }
+        mutating func finish() {
+            if !carried.isEmpty { newRegion() }
+            placeEndNotes()
+            settleNotes()
+            while !restNotes.isEmpty { newRegion(); settleNotes() }
+        }
 
         /// 按 400 单位（1 毫米）取整，带正负号，和 EE 一致：
         /// `if (v % 400 > 200) v += 200; return (v / 400) * 400;`
@@ -524,7 +632,7 @@ public struct LayoutEngine {
         /// 图放到版心下边以外时：伸出去不到一半就往上推，超过一半就挪到下一页，超出多少就从版心顶端往下多少
         /// （和 EE 一致）
         private func settled(_ top: CGFloat, height: CGFloat) -> (top: CGFloat, isCarried: Bool) {
-            let over = top + height - content.maxY
+            let over = top + height - (content.maxY - noteRoom(notes))
             guard over > 0.5, top > content.minY + 0.5 else { return (top, false) }
             guard over > height / 2, height < content.height else { return (max(content.maxY - height, content.minY), false) }
             return (content.minY + max(top - content.maxY, bodyOffset), true)
@@ -709,9 +817,14 @@ public struct LayoutEngine {
         private mutating func put(_ i: Int) {
             let p = filled(doc.paragraphs[i]), previous = before[i], next = after[i], isBlank = edition.state(of: p) == .blank
             let boxed = p.style.fill != nil || p.style.frame != nil
-            let pad = boxed ? LayoutEngine.gridded((p.style.paddingY ?? p.style.padding) + (p.style.frame?.width ?? 0)) : 0
+            // 边线穿过文字时，它自己的粗细不占高度
+            func pad(_ isInLine: Bool?) -> CGFloat { boxed ? LayoutEngine.gridded((p.style.paddingY ?? p.style.padding) + (isInLine == true ? 0 : p.style.frame?.width ?? 0)) : 0 }
+            let padTop = pad(p.style.frame?.startsInLine), padBottom = pad(p.style.frame?.endsInLine)
+            /// 首行、末行的中间：基线往上 0.3 个字高（在 EE 里换字号、行距、线宽量的）
+            let middle = 0.3 * p.style.size
+            var lastBase = y
             y += LayoutEngine.gridded(p.style.before)
-            if boxed, !sameBox(previous, i) { y += pad }
+            if boxed, !sameBox(previous, i) { y += padTop }
             // 选项的上下多空一些，连着的几段选项之间不空（在 EE 里看过）
             func isOptions(_ i: Int?) -> Bool { i.map { doc.paragraphs[$0].kind == .options } ?? false }
             // EE 的试题间距只作用在题内的选项段。正文里的独立选项没有这段空。
@@ -815,18 +928,23 @@ public struct LayoutEngine {
             if let notice = laid.notice { out.notices.append(LayoutNotice(paragraph: i, text: notice)) }
 
             var panelTop: CGFloat?
-            var n = 0
+            var n = 0, marks = isBlank ? [] : marks(in: p)
             while n < laid.lines.count {
                 defer { n += 1 }
                 y += laid.clearance[n] ?? 0
                 var line = laid.lines[n], (height, base, blank) = line.fullPlacement(in: p.style)
                 // 不超过半页的表格行不拆开
                 let need = line.tableRow.map { $0.height <= content.height / 2 ? max($0.height, height) : height } ?? height
+                // 这一行里的注释，页底要给它们留地方
+                let own = marks.isEmpty ? [] : marks.filter { mark in line.spots.contains { $0.offset == mark.offset && $0.path == mark.path && !$0.isLineEnd } }
+                marks.removeAll { mark in own.contains { $0.offset == mark.offset && $0.path == mark.path } }
+                let added = own.flatMap { lines(of: $0.note, at: $0.path, $0.offset, paragraph: i) }, foot = added.filter { !$0.isEnd }
+                let bottom = foot.isEmpty && notes.isEmpty ? content.maxY : content.maxY - noteRoom(notes + foot)
                 // 严格判断：这一行自己的内容底边不能超出栏底，不留余量。
                 let isOver = if line.tableRow == nil {
-                    y + bodyOffset + need - blank > content.maxY - CGFloat(doc.source?.cellPadding.bottom ?? 0)
+                    y + bodyOffset + need - blank > bottom - CGFloat(doc.source?.cellPadding.bottom ?? 0)
                 } else {
-                    y + need > content.maxY + 0.01
+                    y + need > bottom + 0.01
                 }
                 if isOver, y > content.minY {
                     if let panelTop { closePanel(i, from: panelTop, to: y) }
@@ -834,7 +952,7 @@ public struct LayoutEngine {
                     newRegion()
                     // 因“与下段同页”挪到页首的，EE 仍留段前距；自然换页的不留（出书模板第 3、5、8 页）
                     if n == 0, p.keepsNext { y += LayoutEngine.gridded(p.style.before) }
-                    if boxed { y += pad }
+                    if boxed { y += padTop }
                     // 重复的表头只是画出来，点它不会选中
                     if let header = line.tableRow?.header, header.height < content.height / 2 {
                         if !isBlank { out.pages[out.pages.count - 1].figures.append(header.ops.map { $0.moved(minX + room(at: y).left, y + bodyOffset) }) }
@@ -854,7 +972,8 @@ public struct LayoutEngine {
                     line.tucked = 0
                     (height, base, blank) = line.fullPlacement(in: p.style)
                 }
-                if panelTop == nil { panelTop = y - (n > 0 || !sameBox(previous, i) ? pad : 0) }
+                if panelTop == nil { panelTop = n == 0 && p.style.frame?.startsInLine == true && !sameBox(previous, i) ? y + base - middle : y - (n > 0 || !sameBox(previous, i) ? padTop : 0) }
+                lastBase = y + base
                 let free = room(at: y), left = minX + free.left, limit = minX + free.right
                 let baseline = y + bodyOffset + base
                 out.pages[out.pages.count - 1].lines.append(LaidLine(
@@ -881,11 +1000,13 @@ public struct LayoutEngine {
                 }
                 y += height
                 isFresh = false
+                notes += foot
+                endNotes += added.filter(\.isEnd)
             }
             if isOptions(i), !isOptions(next) { y += optionMargin }
             let isBoxEnd = boxed && !sameBox(i, next)
-            if let panelTop { closePanel(i, from: panelTop, to: y + (isBoxEnd ? pad : 0)) }
-            if isBoxEnd { y += pad }
+            if let panelTop { closePanel(i, from: panelTop, to: isBoxEnd && p.style.frame?.endsInLine == true ? max(lastBase - middle, panelTop) : y + (isBoxEnd ? padBottom : 0)) }
+            if isBoxEnd { y += padBottom }
             y += LayoutEngine.gridded(p.style.after)
 
             // 题末
@@ -899,7 +1020,8 @@ public struct LayoutEngine {
     }
 
     func setter(for style: ParagraphStyle, hex: String) -> MathTypesetter {
-        var setter = MathTypesetter(fonts: style.mathFont.flatMap { mathFamilies[$0] } ?? fonts, metrics: metrics, style: style, hex: hex)
+        var setter = MathTypesetter(fonts: (style.mathFont ?? metrics.look.family).flatMap { mathFamilies[$0] } ?? fonts, metrics: metrics, style: style, hex: hex)
+        setter.families = mathFamilies
         setter.edition = edition
         setter.object = { inline in
             switch inline {
@@ -1021,6 +1143,7 @@ public struct LayoutEngine {
                 for n in rows.indices {
                     var line = Box()
                     line.add(rows[n], x: shift)
+                    line.mark(.table)
                     line.tableRow = rows[n].tableRow
                     line.floats = rows[n].floats.map { f in
                         var f = f
@@ -1699,6 +1822,7 @@ public struct LayoutEngine {
                 // EE 在图的两侧各留 0.05 个字
                 box.ops = box.ops.map { $0.moved(size * 0.05, 0) }
                 box.width += size * 0.1
+                box.mark(.figure)
                 box.spots = [MathTypesetter.spot(offset, x: 0, size: size)]
                 var atom = MathTypesetter.Atom(box: box, kind: .cjk, isMath: false, isFigure: true)
                 if case .atom(let previous)? = out.last?.kind { atom.lead = gap(beside: previous, previous.tail) }

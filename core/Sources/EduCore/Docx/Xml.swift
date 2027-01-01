@@ -58,7 +58,11 @@ final class XmlNode {
     /// 正常文件不会嵌套这么深
     private static let depth = 400
 
-    /// 只认 Word 文件里会有的写法：元素、属性、文字、CDATA；说明、注释跳过，不读外部实体。写错的返回 nil
+    func add(_ child: XmlNode) { children.append(child) }
+    /// 换个名字当作一组，内容不变
+    static func group(_ node: XmlNode) -> XmlNode { let new = XmlNode("g", node.attributes); new.children = node.children; return new }
+
+    /// 只认 Word、SVG 文件里会有的写法：元素、属性、文字、CDATA；说明、注释跳过，不读外部实体。写错的返回 nil
     static func parse(_ data: Data) -> XmlNode? {
         guard let bytes = utf8(data) else { return nil }
         let s = bytes[...]
@@ -72,7 +76,7 @@ final class XmlNode {
         func isSpace(_ b: UInt8) -> Bool { b == 32 || b == 9 || b == 10 || b == 13 }
         // 只有这几种标签里的文字有用，其余是排版用的空白
         func note(_ text: String) {
-            guard let last = stack.last, ["w:t", "m:t", "w:instrText", "wp:posOffset", "wp:align"].contains(last.name) else { return }
+            guard let last = stack.last, ["w:t", "m:t", "w:instrText", "wp:posOffset", "wp:align", "text", "tspan"].contains(last.name) else { return }
             last.text += text
         }
         while at < s.endIndex {

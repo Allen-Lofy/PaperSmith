@@ -5,7 +5,7 @@ import EduCore
 public extension LayoutEngine {
     func docx(_ original: Document, edition: Edition? = nil, map: WordMap = WordMap()) -> (data: Data, notes: [String]) {
         let edition = edition ?? original.edition
-        var doc = original.applyingWsdLayout().applyingSeal()
+        var doc = original.applyingWsdLayout().applyingStamps()
         let layout = layout(original, edition: edition), engine = prepared(for: doc, edition: edition)
         // 只留位置的段落换成同样高的空段，答案不写进文件
         for i in doc.paragraphs.indices where edition.state(of: doc.paragraphs[i]) == .blank {

@@ -316,10 +316,18 @@ public extension Document {
         }
     }
 
-    /// 光标所在的段落，在表格里就是格里的那一段。
+    /// 光标所在的段落，在表格里就是格里的那一段，在注释里就是那一行注文。
     func innerParagraph(at caret: Caret) -> Paragraph {
+        if let place = notePlace(at: caret) { return Paragraph(kind: .body, content: place.note.rows[place.row], style: noteStyle) }
         guard let place = tablePlace(at: caret), let table = table(at: place) else { return paragraphs[caret.paragraph] }
         return table.cells[place.cell].paragraphs[place.line]
+    }
+
+    /// 选区涉及的段落，范围和 updateParagraphs 一样
+    func innerParagraphs(in selection: CaretSelection) -> [Paragraph] {
+        var copy = self, out: [Paragraph] = []
+        copy.updateParagraphs(in: selection) { out.append($0) }
+        return out
     }
 
     /// 改选区涉及的段落；光标或选区在表格里时改格里的段落。

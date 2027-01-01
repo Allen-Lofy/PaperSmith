@@ -1,0 +1,6 @@
+{
+  "foot": "circled", "end": "smallRoman",
+  "size": 9, "lineSpacing": 1.25, "hang": 1.5,
+  "markSize": 0.7, "markRise": 0.3,
+  "rule": 0.33, "ruleWidth": 0.5, "above": 6, "below": 4
+}

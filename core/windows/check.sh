@@ -29,6 +29,6 @@ for i in 0 1 2 3 4 5; do ./probe config list$i mac$i & "$EDU_WINE" probe.exe con
 cat mac? | sort > mac.txt; cat win? | sort > win.txt
 echo "Mac $(wc -l < mac.txt | tr -d ' ') 份，Windows $(wc -l < win.txt | tr -d ' ') 份"
 diff mac.txt win.txt > 不同.txt && { echo "结果：全部相同"; exit 0; }
-# 两边的三角函数最后一位不同，有旋转图形的几份画图指令会差约 1e-11 磅（2026-12-30 逐个数核对过），所以这一项只比长度。其余仍要逐字节相同
-plain() { sed -E 's/( 画 [0-9]+):[0-9]+/\1/g' "$1"; }
+# 两边的三角函数最后一位不同，有旋转图形的几份画图指令会差约 1e-11 磅（2026-12-30 逐个数核对过），所以这两项（画、窗口里的小图）只比长度。其余仍要逐字节相同
+plain() { sed -E 's/( (画|窗口) [0-9]+):[0-9]+/\1/g' "$1"; }
 diff <(plain mac.txt) <(plain win.txt) > 不同.txt && echo "结果：相同；$(diff mac.txt win.txt | grep -c '^<') 份的画图坐标末位不同" || { echo "结果：有不同，见 $out/不同.txt"; exit 1; }

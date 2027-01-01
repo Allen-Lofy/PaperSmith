@@ -16,10 +16,10 @@ fetch qtsvg 6a7157a9a0556a129ae6582c7fbe57a0d6c0b83083cfcbd38d5d4a93b30c46e1
 # 改动说明见补丁开头；打过的不再打
 (cd "src/qtbase-everywhere-src-$V" && if ! patch -p1 -R -s -f --dry-run < "$here/platform/qt.patch" > /dev/null 2>&1; then patch -p1 -N < "$here/platform/qt.patch"; fi)
 
-# 不要的：数据库、并发、XML、OpenGL、D-Bus、ICU、OpenSSL、glib、压缩库，和用不上的控件、文档格式、系统样式（界面用 Fusion；style-windows 是样式表要用的，不能关）
+# 不要的：数据库、并发、XML、OpenGL、D-Bus、ICU、OpenSSL、glib、压缩库，和用不上的控件、文档格式、系统样式（界面用 Fusion；style-windows 是样式表要用的，不能关；calendarwidget、tableview 是系统打印对话框要用的，也不能关；treewidget 题库的目录在用）
 off=(sql concurrent xml androiddeployqt zstd brotli system-proxies cups gssapi ssl topleveldomain
      textmarkdownreader textmarkdownwriter textodfwriter
-     wizard mdiarea calendarwidget dial lcdnumber fontcombobox splashscreen undoview keysequenceedit errormessage tableview treewidget tablewidget columnview
+     wizard mdiarea dial lcdnumber fontcombobox splashscreen undoview keysequenceedit errormessage tablewidget columnview
      style-mac style-windowsvista style-windows11
      sessionmanager vulkan freetype)
 flags=(-release -shared -optimize-size -nomake tests -nomake examples -no-icu -no-glib -no-openssl -no-dbus -no-opengl -no-freetype -no-fontconfig
