@@ -128,7 +128,7 @@ extension Editor {
         return Settings.shared.starts.contains { fresh($0)?.paragraphs.map(\.plainText) == text }
     }
     /// 一道空白题，选项、小问、答案、解析的位置都留好
-    private static func fresh(_ start: Settings.Start) -> Document.Fragment? {
+    static func fresh(_ start: Settings.Start) -> Document.Fragment? {
         guard var out = fragment(BankPaper(sections: [.init(questions: [.init(body: start.body, number: 1)])], isEditing: true)) else { return nil }
         for i in out.paragraphs.indices { out.paragraphs[i].optionColumns = nil }
         let more = (start.lines ?? []).map { line in

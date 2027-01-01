@@ -211,4 +211,36 @@ final class QuestionScanTests: CoreTestCase {
         XCTAssertEqual(one.paragraphs.map(\.kind), [.questionTitle, .options])
         XCTAssertEqual(one.numbering().count, 1)
     }
+
+    /// 选项是图，字母写在图下面
+    func testLabelsUnderPictures() throws {
+        func scan(_ lines: [[Inline]]) throws -> QuestionScan {
+            var d = try document(lines.map { _ in "" })
+            for (i, content) in lines.enumerated() { d.paragraphs[i].content = content }
+            return QuestionScan(d, rules: try load("recognize"))
+        }
+        func text(_ s: String) -> [Inline] { [.text(s, .normal)] }
+        func row(_ names: String...) -> [Inline] { names.flatMap { [.figure($0), .text("　", .normal)] } }
+        func pictures(_ work: QuestionScan) -> [[Inline]] { work.result().filter { $0.kind == .options }.map(\.content) }
+        let four: [Inline] = [.option, .figure("甲"), .option, .figure("乙"), .option, .figure("丙"), .option, .figure("丁")]
+        // 一排四个，字母的几种写法
+        for labels in ["A　　B　　C　　D", "A．\tB．\tC．\tD．", "（A） （B） （C） （D）"] {
+            let work = try scan([text("1．图象大致是（　　）"), row("甲", "乙", "丙", "丁"), text(labels), text("【答案】B"), text("2．下一题____"), text("【答案】1")])
+            XCTAssertEqual(pictures(work), [four], labels)
+            XCTAssertEqual(work.questions.map(\.optionCount), [4, 0], labels)
+            XCTAssertEqual(work.questions.flatMap(\.concerns), [], labels)
+        }
+        // 两排，中间有空行；一个图一个字母
+        XCTAssertEqual(pictures(try scan([text("1．图象大致是（　　）"), row("甲", "乙"), [], text("A　B"), row("丙", "丁"), text("C　D")])), [four])
+        XCTAssertEqual(pictures(try scan([text("1．图象大致是（　　）"), row("甲"), text("A"), row("乙"), text("B"), row("丙"), text("C"), row("丁"), text("D")])), [four])
+        // 题干的图在前，选项的图在后
+        let both = try scan([text("1．如图（　　）"), row("题"), text("则图象是"), row("甲", "乙", "丙", "丁"), text("A　B　C　D")])
+        XCTAssertEqual(pictures(both), [four])
+        XCTAssertEqual(both.result().filter { $0.content.contains(.figure("题")) }.count, 1)
+        // 个数对不上、不是题、字母不从 A 起的，原样留着，一张图也不少
+        for lines in [[text("1．图象大致是（　　）"), row("甲", "乙", "丙"), text("A　B　C　D")], [text("说明"), row("甲", "乙"), text("A　B")], [text("1．图（　　）"), row("甲", "乙"), text("B　C")]] {
+            let names = try scan(lines).result().flatMap(\.content).filter { if case .figure = $0 { true } else { false } }
+            XCTAssertEqual(names.count, lines.flatMap { $0 }.filter { if case .figure = $0 { true } else { false } }.count)
+        }
+    }
 }

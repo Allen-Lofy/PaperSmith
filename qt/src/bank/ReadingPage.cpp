@@ -11,7 +11,11 @@
 #include <QBuffer>
 #include <QCheckBox>
 #include <QClipboard>
-#include <QCollator>
+#include <QComboBox>
+#include <QItemSelectionModel>
+#include <QListView>
+#include <QStyledItemDelegate>
+#include <QSignalBlocker>
 #include <QDateTime>
 #include <QDragEnterEvent>
 #include <QFileDialog>
@@ -21,15 +25,11 @@
 #include <QMimeData>
 #include <QMouseEvent>
 #include <QPainter>
-#include <QPdfWriter>
 #include <QScrollBar>
 #include <QShortcut>
 #include <QStyle>
-#include <QTemporaryDir>
 #include <QThreadPool>
 
-static const char *kinds = "pdf docx wsd edudoc jpg jpeg png heic webp bmp tif tiff";
-static bool canRead(const QString &path) { return QString(kinds).split(' ').contains(QFileInfo(path).suffix().toLower()); }
 static QRectF rectOf(const QJsonValue &v) { const auto a = v.toArray(); return QRectF(QPointF(a[0].toDouble(), a[1].toDouble()), QPointF(a[2].toDouble(), a[3].toDouble())); }
 static QJsonArray arrayOf(const QRectF &r) { auto f = [](double v) { return std::round(v * 10000) / 10000; }; return {f(r.left()), f(r.top()), f(r.right()), f(r.bottom())}; }
 
@@ -90,6 +90,58 @@ protected:
     void contextMenuEvent(QContextMenuEvent *e) override { pick(); menu(e->globalPos()); }
 };
 
+class ReadingJobs : public QAbstractListModel {
+public:
+    explicit ReadingJobs(QObject *parent) : QAbstractListModel(parent) {}
+    int rowCount(const QModelIndex &parent = {}) const override { return parent.isValid() ? 0 : int(rows.size()); }
+    QVariant data(const QModelIndex &index, int role) const override {
+        if (!index.isValid()) return {};
+        const auto row = rows.at(index.row());
+        if (role == Qt::DisplayRole) return row["title"].toString();
+        if (role == Qt::UserRole) return row["note"].toString();
+        if (role == Qt::ToolTipRole) return row["title"].toString() + "\n" + row["note"].toString();
+        return {};
+    }
+    qint64 job(int row) const { return rows.at(row)["id"].toInteger(); }
+    qint64 batch(int row) const { return rows.at(row)["batch"].toInteger(); }
+    void show(QList<QJsonObject> next) {
+        if (rows == next) return;
+        if (rows.size() == next.size() && std::equal(rows.cbegin(), rows.cend(), next.cbegin(),
+            [](const auto &a, const auto &b) { return a["id"] == b["id"]; })) {
+            rows = std::move(next);
+            if (!rows.isEmpty()) emit dataChanged(index(0), index(rowCount() - 1));
+        } else {
+            beginResetModel();
+            rows = std::move(next);
+            endResetModel();
+        }
+    }
+private:
+    QList<QJsonObject> rows;
+};
+
+class ReadingJobRow : public QStyledItemDelegate {
+public:
+    using QStyledItemDelegate::QStyledItemDelegate;
+    QSize sizeHint(const QStyleOptionViewItem &, const QModelIndex &) const override { return {180, 42}; }
+    void paint(QPainter *p, const QStyleOptionViewItem &o, const QModelIndex &index) const override {
+        const bool on = o.state & QStyle::State_Selected;
+        if (on || o.state & QStyle::State_MouseOver)
+            p->fillRect(o.rect, Theme::color(on ? "accentSoft" : "hover"));
+        const auto title = o.rect.adjusted(9, 3, -6, -20), note = o.rect.adjusted(9, 21, -6, -3);
+        p->save();
+        p->setFont(o.font);
+        p->setPen(Theme::color(on ? "accent" : "ink"));
+        p->drawText(title, Qt::AlignVCenter, p->fontMetrics().elidedText(index.data().toString(), Qt::ElideRight, title.width()));
+        auto small = o.font;
+        small.setPixelSize(11);
+        p->setFont(small);
+        p->setPen(Theme::color("inkSoft"));
+        p->drawText(note, Qt::AlignVCenter, p->fontMetrics().elidedText(index.data(Qt::UserRole).toString(), Qt::ElideRight, note.width()));
+        p->restore();
+    }
+};
+
 ReadingPage::ReadingPage(QWidget *parent) : QWidget(parent) {
     setAcceptDrops(true);
     auto across = Parts::row(this, 0);
@@ -103,12 +155,102 @@ ReadingPage::ReadingPage(QWidget *parent) : QWidget(parent) {
     auto pick = Parts::button("选卷子…", true, true);
     pick->setToolTip("PDF、Word、照片、截图都行；几张照片会合成一份。也可以直接拖进来，或者粘贴截图");
     connect(pick, &QToolButton::clicked, this, &ReadingPage::choose);
-    head->addWidget(pick);
+    auto pickFolder = Parts::button("选文件夹…", false, true);
+    connect(pickFolder, &QToolButton::clicked, this, &ReadingPage::chooseFolder);
+    auto choices = Parts::row();
+    choices->addWidget(pick);
+    choices->addWidget(pickFolder);
+    head->addLayout(choices);
+    totalProgress = Parts::label("", "caption");
+    head->addWidget(totalProgress);
+    readingNow = Parts::label("", "caption");
+    readingNow->setTextFormat(Qt::PlainText);
+    readingNow->hide();
+    head->addWidget(readingNow);
+    copyProgress = Parts::label("", "caption");
+    copyProgress->hide();
+    head->addWidget(copyProgress);
+    auto actions = Parts::row();
+    batchReport = Parts::link("导入汇总…");
+    connect(batchReport, &QToolButton::clicked, this, [this] { report(); });
+    actions->addWidget(batchReport);
+    stopCopy = Parts::link("停止复制");
+    connect(stopCopy, &QToolButton::clicked, this, &ReadingPage::stopCopying);
+    stopCopy->hide();
+    actions->addWidget(stopCopy);
+    actions->addStretch();
+    head->addLayout(actions);
+    saveAll = Parts::button("把没有疑问的全部入库", false, true);
+    connect(saveAll, &QToolButton::clicked, this, &ReadingPage::acceptBatch);
+    head->addWidget(saveAll);
+    stopSave = Parts::link("停止入库");
+    connect(stopSave, &QToolButton::clicked, this, [this] { saveFinished(true); });
+    stopSave->hide();
+    head->addWidget(stopSave);
+    filter = new QComboBox;
+    filter->addItems({"全部卷子", "只看有疑问的", "只看没成的"});
+    connect(filter, &QComboBox::currentIndexChanged, this, [this] { refresh(); });
+    head->addWidget(filter);
     side->addLayout(head);
-    auto inside = new QWidget;
-    list = Parts::column(inside, 0, 1);
-    list->setContentsMargins(8, 0, 8, 8);
-    side->addWidget(Parts::scroller(inside), 1);
+    list = new QListView;
+    list->setObjectName("readingJobs");
+    list->setFrameShape(QFrame::NoFrame);
+    list->setStyleSheet("QListView { background: transparent; }");
+    list->setUniformItemSizes(true);
+    list->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
+    list->setMouseTracking(true);
+    jobModel = new ReadingJobs(list);
+    list->setModel(jobModel);
+    list->setItemDelegate(new ReadingJobRow(list));
+    connect(list, &QListView::clicked, this, [this](const QModelIndex &i) {
+        if (const auto id = jobModel->job(i.row()); id > 0) showJob(id);
+        else report(jobModel->batch(i.row()));
+    });
+    connect(list->selectionModel(), &QItemSelectionModel::currentChanged, this, [this](const QModelIndex &i) {
+        if (i.isValid() && jobModel->job(i.row()) > 0) showJob(jobModel->job(i.row()));
+    });
+    list->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(list, &QListView::customContextMenuRequested, this, [this](QPoint where) {
+        const auto i = list->indexAt(where);
+        if (!i.isValid()) return;
+        const auto id = jobModel->job(i.row());
+        auto m = new QMenu(list);
+        m->setAttribute(Qt::WA_DeleteOnClose);
+        if (id < 0) m->addAction("查看原因或再试一次", this, [this, batch = jobModel->batch(i.row())] { report(batch); });
+        else {
+            m->addAction("再试一次", this, [this, id] { retryJob(id); });
+            m->addAction("从列表拿掉", this, [this, id] {
+                tried([&] {
+                    const auto j = imports->job(id);
+                    const auto todo = j["drafts"].toInt();
+                    if (todo && asked != id) {
+                        asked = id;
+                        emit said(QString("“%1”还有 %2 道没校对。再点一次“从列表拿掉”确认").arg(j["title"].toString()).arg(todo), true);
+                        return;
+                    }
+                    queue->stop(id);
+                    helper->stop(id);
+                    imports->remove(id);
+                    queue->wake();
+                    refresh();
+                });
+            });
+        }
+        m->popup(list->viewport()->mapToGlobal(where));
+    });
+    side->addWidget(list, 1);
+    selectedTools = new QWidget;
+    auto details = Parts::column(selectedTools, 8, 3);
+    cells = new PageCells;
+    cells->go = [this](int p) { showPage(p); };
+    details->addWidget(cells);
+    auto pageLine = Parts::row(nullptr, 4);
+    selectedStatus = Parts::label("", "caption");
+    pageLine->addWidget(selectedStatus, 1);
+    pause = Parts::link("暂停");
+    pageLine->addWidget(pause);
+    details->addLayout(pageLine);
+    side->addWidget(selectedTools);
     auto foot = Parts::panel("paneFoot");
     auto footLine = Parts::row(foot, 4);
     footLine->setContentsMargins(10, 5, 8, 5);
@@ -232,9 +374,6 @@ ReadingPage::ReadingPage(QWidget *parent) : QWidget(parent) {
     down->addLayout(middle, 1);
     across->addWidget(work, 1);
 
-    cells = new PageCells;
-    cells->go = [this](int p) { showPage(p); };
-    pause = Parts::link("暂停");
     connect(pause, &QToolButton::clicked, this, [this] {
         tried([&] { const bool isOn = !imports->job(current)["isPaused"].toBool(); imports->setPaused(current, isOn); if (isOn) { queue->stop(current); helper->stop(current); } queue->wake(); helper->wake(); });
         refresh();
@@ -275,21 +414,36 @@ ReadingPage::ReadingPage(QWidget *parent) : QWidget(parent) {
     later.setSingleShot(true);
     later.setInterval(60);
     connect(&later, &QTimer::timeout, this, &ReadingPage::refresh);
+    copyUpdates.setInterval(75);
+    connect(&copyUpdates, &QTimer::timeout, this, &ReadingPage::updateCopyProgress);
+    saving.setSingleShot(true);
+    saving.setInterval(1);
+    connect(&saving, &QTimer::timeout, this, &ReadingPage::acceptNext);
     work->hide();
     notice->hide();
+    selectedTools->hide();
+    batchReport->setEnabled(false);
+    saveAll->setEnabled(false);
 }
-ReadingPage::~ReadingPage() { helper.reset(); queue.reset(); }
+ReadingPage::~ReadingPage() { finishCopying(); helper.reset(); queue.reset(); }
 
 bool ReadingPage::tried(const std::function<void()> &f) { try { f(); return true; } catch (const BankError &e) { emit said(e.text, true); return false; } }
 
 /// 整页入库时能一起存的：识别和 AI 写的解析都没有疑问，题库里也没有同一道
-static bool isReady(const QJsonObject &d) {
+bool ReadingPage::isReady(const QJsonObject &d) {
     const auto solved = d["help"]["solve"];
     return d["status"] == "waiting" && d["layout"]["unsure"].toString().isEmpty() && d["level"] != "same" && !(solved["status"] == "done" && (solved["differs"].toBool() || !solved["note"].toString().isEmpty()));
 }
 void ReadingPage::setBank(Bank *b, const QString &s, const QString &settings) {
     subject = s;
     if (b == bank) return refresh();
+    finishCopying();
+    saving.stop();
+    toSave.clear();
+    readyToSave.clear();
+    stopSave->hide();
+    readingNow->hide();
+    announced.clear();
     helper.reset();
     queue.reset();
     imports.reset();
@@ -306,106 +460,54 @@ void ReadingPage::setBank(Bank *b, const QString &s, const QString &settings) {
         queue = std::make_unique<ReadingQueue>(*bank, *files, *imports);
         helper = std::make_unique<DraftHelper>(*bank, *files, *imports);
         // 一份认完了接着写解析、重绘配图
-        connect(queue.get(), &ReadingQueue::changed, this, [this](qint64, int) { helper->wake(); later.start(); });
-        connect(helper.get(), &DraftHelper::changed, this, [this](qint64, qint64) { later.start(); });
-        connect(helper.get(), &DraftHelper::stateChanged, this, [this] { later.start(); });
-        connect(queue.get(), &ReadingQueue::stateChanged, this, [this] { later.start(); });
+        connect(queue.get(), &ReadingQueue::changed, this, [this](qint64, int) { helper->wake(); refreshSoon(); });
+        connect(helper.get(), &DraftHelper::changed, this, [this](qint64, qint64) { refreshSoon(); });
+        connect(helper.get(), &DraftHelper::stateChanged, this, [this] { refreshSoon(); });
+        connect(queue.get(), &ReadingQueue::stateChanged, this, [this] { refreshSoon(); });
+        connect(queue.get(), &ReadingQueue::documentStarted, this, [this](const QString &name) {
+            if (!name.isEmpty()) readingNow->setText("正在读《" + name + "》");
+            readingNow->setVisible(!name.isEmpty());
+        });
         queue->setSettings(Ai::Settings::load(file));
         helper->setSettings(Ai::Settings::load(file));
         if (const auto all = imports->list(); !all.isEmpty()) current = all[0]["id"].toInteger();
         queue->wake();
+        copyPending();
     });
     refresh();
 }
 
-// ---- 放卷子 ----
-
-void ReadingPage::choose() { add(QFileDialog::getOpenFileNames(this, "选卷子", {}, "卷子 (*." + QString(kinds).replace(" ", " *.") + ")")); }
-void ReadingPage::dragEnterEvent(QDragEnterEvent *e) { for (const auto &u : e->mimeData()->urls()) if (canRead(u.toLocalFile())) return e->acceptProposedAction(); }
-void ReadingPage::dropEvent(QDropEvent *e) { QStringList paths; for (const auto &u : e->mimeData()->urls()) paths << u.toLocalFile(); add(paths); }
-void ReadingPage::paste() {
-    const auto data = QApplication::clipboard()->mimeData();
-    QStringList paths;
-    for (const auto &u : data->urls()) if (canRead(u.toLocalFile())) paths << u.toLocalFile();
-    if (!paths.isEmpty()) return add(paths);
-    const auto image = qvariant_cast<QImage>(data->imageData());
-    if (image.isNull()) return emit said("剪贴板里没有图片", true);
-    QTemporaryDir folder;
-    const auto path = folder.filePath("截图 " + QDateTime::currentDateTime().toString("yyyy-MM-dd HH.mm.ss") + ".png");
-    if (image.save(path)) add({path});
-}
-void ReadingPage::add(const QStringList &given) {
-    if (!bank) return emit said("先准备一个题库", true);
-    QStringList pdfs, pictures;
-    for (const auto &p : given) if (canRead(p)) (p.endsWith(".pdf", Qt::CaseInsensitive) || DocIntake::handles(p) ? pdfs : pictures) << p;
-    if (pdfs.isEmpty() && pictures.isEmpty()) { if (!given.isEmpty()) emit said(std::any_of(given.begin(), given.end(), [](auto &p) { return p.endsWith(".doc", Qt::CaseInsensitive); }) ? "旧的 .doc 先在 Word 里另存为 .docx" : "能认 PDF、图片、Word（.docx）、.wsd 和 .edudoc", true); return; }
-    QTemporaryDir folder;
-    if (pictures.size() > 1) {
-        // 几张照片是一份卷子的几页：合成一个 PDF，按名字排
-        QCollator byName;
-        byName.setNumericMode(true);
-        std::sort(pictures.begin(), pictures.end(), byName);
-        const auto path = folder.filePath(QFileInfo(pictures[0]).completeBaseName() + QString(" 等 %1 张.pdf").arg(pictures.size()));
-        QPdfWriter pdf(path);
-        pdf.setResolution(300);
-        pdf.setPageMargins({});
-        QPainter painter;
-        for (const auto &p : pictures) {
-            const auto image = ReadingQueue::picture(p, 1, 4300);
-            if (image.isNull()) return emit said("打不开“" + QFileInfo(p).fileName() + "”", true);
-            pdf.setPageSize(QPageSize(QSizeF(image.size()) * 72 / 300, QPageSize::Point));
-            if (!painter.isActive()) painter.begin(&pdf); else pdf.newPage();
-            painter.drawImage(QRect(0, 0, pdf.width(), pdf.height()), image);
-        }
-        painter.end();
-        pictures = {path};
-    }
-    tried([&] {
-        const auto root = QDir(files->root());
-        for (const auto &p : pdfs + pictures) {
-            auto inside = root.relativeFilePath(QFileInfo(p).canonicalFilePath());
-            if (inside.startsWith("..") || QDir::isAbsolutePath(inside)) {
-                const auto folderName = files->makeFolder("", "入库的卷子");
-                const auto done = files->copyIn({p}, folderName);
-                // 已经有一模一样的时候不再放一份，用原来那份
-                inside = folderName + "/" + QFileInfo(p).fileName();
-                if (const auto added = done["added"].toArray(); !added.isEmpty()) inside = files->file(added[0].toInteger())["path"].toString();
-            }
-            files->scan();
-            for (const QJsonValue f : files->list()) if (f["path"] == inside) begin(f["id"].toInteger());
-        }
-    });
-}
-void ReadingPage::begin(qint64 id) {
-    tried([&] {
-        const auto f = files->file(id);
-        QString error;
-        const int pages = ReadingQueue::count(files->place(f["path"].toString()), &error);
-        if (!pages) fail(error.isEmpty() ? "打不开“" + f["name"].toString() + "”" : error);
-        current = imports->start(id, pages);
-        const bool isNew = imports->defaults(current)["subject"].toString().isEmpty();
-        imports->setDefaults(current, {{"subject", subject}});
-        // 新放进来的照“AI 服务”里的设置，以后各改各的
-        if (const auto s = Ai::Settings::load(file); isNew) imports->setDefaults(current, {{"reading", QJsonObject{{"solves", s.solves}, {"redraws", s.redraws}}}});
-        at = 1;
-        on = 0;
-        queue->wake();
-    });
-    refresh();
-}
 QString ReadingPage::place() const { return files->place(imports->job(current)["path"].toString()); }
 
 // ---- 显示 ----
 
+void ReadingPage::refreshSoon() { if (!later.isActive()) later.start(); }
+
 void ReadingPage::refresh() {
     later.stop();
-    if (!bank || !imports) { work->hide(); empty->show(); return; }
+    if (!bank || !imports) {
+        jobModel->show({});
+        work->hide();
+        empty->show();
+        selectedTools->hide();
+        totalProgress->clear();
+        saveAll->setEnabled(false);
+        batchReport->setEnabled(false);
+        return;
+    }
     tried([&] {
         const auto all = imports->list();
-        if (std::none_of(all.begin(), all.end(), [&](const QJsonValue &j) { return j["id"].toInteger() == current; })) { current = all.isEmpty() ? 0 : all[0]["id"].toInteger(); at = 1; }
+        if (std::none_of(all.begin(), all.end(), [&](const QJsonValue &j) { return j["id"].toInteger() == current; })) {
+            current = on = 0;
+            at = 1;
+            // 先停在有题可校对的一份；都读过了还没有，才停在没认成的
+            const bool opening = std::any_of(all.begin(), all.end(), [](const QJsonValue &j) { return j["needsOpen"].toBool() && j["waiting"].toInt() && !j["isMissing"].toBool(); });
+            for (const QJsonValue j : all) if (j["drafts"].toInt()) { current = j["id"].toInteger(); break; }
+            if (!current && !copier && !opening && !all.isEmpty()) current = all[0]["id"].toInteger();
+        }
         work->setVisible(current);
         empty->setVisible(!current);
-        jobs();
+        jobs(all);
         state();
         if (!current) return;
         const auto how = imports->defaults(current);
@@ -427,36 +529,85 @@ void ReadingPage::refresh() {
         acceptAll->setEnabled(ready);
     });
 }
-void ReadingPage::jobs() {
-    cells->setParent(nullptr);
-    pause->setParent(nullptr);
-    Parts::empty(list);
-    for (const QJsonValue j : imports->list()) {
+void ReadingPage::jobs(QJsonArray all) {
+    QList<QJsonObject> rows;
+    int done = 0, todo = 0, count = int(all.size());
+    selectedTools->setVisible(current);
+    for (const QJsonValue value : all) {
+        auto j = value.toObject();
         const auto id = j["id"].toInteger();
-        const int left = j["waiting"].toInt(), failed = j["failed"].toInt(), pages = j["pages"].toInt(), todo = j["drafts"].toInt();
+        const int left = j["waiting"].toInt(), pages = j["pages"].toInt(), drafts = j["drafts"].toInt();
+        const bool failed = j["isMissing"].toBool() || j["failed"].toInt() || (!left && pages && !j["done"].toInt());
         const bool isPaused = j["isPaused"].toBool();
-        const auto text = j["isMissing"].toBool() ? QString("原文件找不到了") : left ? QString("%1/%2 页").arg(pages - left).arg(pages) + (isPaused ? "，停着" : "") : todo ? QString("%1 道待校对").arg(todo) : failed ? QString("%1 页没认成").arg(failed) : QString("校对完了");
-        auto row = new Parts::LinkRow(j["title"].toString(), text, id == current);
-        row->go = [this, id] { showJob(id); };
-        row->canCut([this, id, t = j["title"].toString(), todo] {
-            // 还有没校对的，先问一句：第二次点才真的拿掉
-            static qint64 asked = 0;
-            if (todo && asked != id) { asked = id; emit said(QString("“%1”还有 %2 道没校对。再点一次叉就拿掉，已经入库的题和原卷都留着").arg(t).arg(todo), true); return; }
-            tried([&] { queue->stop(id); helper->stop(id); imports->remove(id); queue->wake(); });
-            refresh();
-        });
-        list->addWidget(row);
-        if (id != current) continue;
-        auto in = new QWidget;
-        auto column = Parts::column(in, 0, 5);
-        column->setContentsMargins(10, 4, 4, 8);
-        cells->show(imports->pages(id), at);
-        column->addWidget(cells);
-        if (left) { auto line = Parts::row(nullptr, 4); line->addWidget(Parts::label(isPaused ? "停着" : queue->running() ? QString("正在认 %1 页").arg(queue->running()) : "等着", "caption")); pause->setText(isPaused ? "接着认" : "暂停"); line->addWidget(pause); line->addStretch(); column->addLayout(line); pause->show(); }
-        list->addWidget(in);
-        cells->QWidget::show();
+        done += !left || j["isMissing"].toBool();
+        todo += drafts;
+        const auto text = j["isMissing"].toBool() ? QString("原文件找不到了") :
+            left ? (j["needsOpen"].toBool() ? QString("等着读") : QString("%1/%2 页").arg(pages - left).arg(pages)) + (isPaused ? "，停着" : "") :
+            failed ? (drafts ? QString("%1 道待校对，部分没认成").arg(drafts) : "没认成，右键可重试") :
+            drafts ? QString("%1 道待校对").arg(drafts) : QString("校对完了");
+        if (id == current) {
+            cells->show(imports->pages(id), at);
+            selectedStatus->setText(text);
+            pause->setText(isPaused ? "接着认" : "暂停");
+            pause->setVisible(left != 0);
+        }
+        if ((filter->currentIndex() == 1 && !j["concerns"].toInt()) || (filter->currentIndex() == 2 && !failed)) continue;
+        j["note"] = text;
+        rows << j;
     }
-    list->addStretch();
+    const auto batches = imports->batches();
+    QHash<qint64, QJsonObject> byId;
+    for (const QJsonValue j : all) byId.insert(j["id"].toInteger(), j.toObject());
+    for (const QJsonValue batch : batches) {
+        const auto batchId = batch["id"].toInteger();
+        bool pending = false, failed = false, waitingForService = false;
+        int good = 0, questions = 0, errors = 0;
+        QSet<qint64> accounted;
+        for (const QJsonValue item : imports->batchItems(batchId)) {
+            const auto id = item["job"].toInteger();
+            if (id) {
+                if (accounted.contains(id)) continue;
+                accounted.insert(id);
+                const auto j = byId.value(id);
+                if (j["waiting"].toInt() && !j["isMissing"].toBool()) {
+                    const auto path = j["path"].toString();
+                    if (queue->problem().isEmpty() || DocIntake::handles(path)) pending = true;
+                    else waitingForService = true;
+                }
+                if (j["done"].toInt()) {
+                    good += !j["waiting"].toInt() && !j["failed"].toInt() && !j["isMissing"].toBool();
+                    questions += j["drafts"].toInt() + j["saved"].toInt() + j["skipped"].toInt();
+                }
+                if (j["failed"].toInt() || j["isMissing"].toBool() || (!j["done"].toInt() && !j["waiting"].toInt())) ++errors;
+                continue;
+            }
+            if (!item["pending"].toBool() && item["error"].toString().isEmpty()) continue;
+            ++count;
+            if (item["pending"].toBool()) { pending = true; continue; }
+            ++done;
+            ++errors;
+            failed = true;
+            if (filter->currentIndex() != 1)
+                rows << QJsonObject{{"id", -item["id"].toInteger()}, {"batch", batchId}, {"title", item["name"]},
+                                    {"note", item["error"].toString("已从入库列表拿掉")}, {"drafts", 0}};
+        }
+        if (!pending && !announced.contains(batchId) && batchId == batches[0]["id"].toInteger()) {
+            announced.insert(batchId);
+            emit said(QString("导入汇总：认成 %1 份，已认出 %2 道，%3 份有失败%4").arg(good).arg(questions).arg(errors)
+                .arg(waitingForService ? "，还有卷子等 AI 服务" : ""), failed || errors);
+        }
+    }
+    std::stable_sort(rows.begin(), rows.end(), [](const auto &a, const auto &b) { return (a["drafts"].toInt() > 0) > (b["drafts"].toInt() > 0); });
+    totalProgress->setText(QString("认完 %1/%2 份，%3 道待校对").arg(done).arg(count).arg(todo));
+    batchReport->setEnabled(!batches.isEmpty());
+    if (toSave.isEmpty()) saveAll->setEnabled(todo != 0);
+    const QSignalBlocker blocked(list->selectionModel());
+    jobModel->show(rows);
+    for (int i = 0; i < rows.size(); ++i) if (rows[i]["id"].toInteger() == current) {
+        list->selectionModel()->setCurrentIndex(jobModel->index(i), QItemSelectionModel::ClearAndSelect);
+        return;
+    }
+    list->selectionModel()->clear();
 }
 void ReadingPage::state() {
     const auto &s = queue->current();
@@ -465,7 +616,7 @@ void ReadingPage::state() {
     aiText->setText(s.isReady() ? name + " · " + s.model : "还没填 AI 服务");
     QString text = queue->problem();
     if (text.isEmpty()) text = helper->problem();
-    if (text.isEmpty() && current && !s.isReady() && imports->job(current)["waiting"].toInt()) text = "识别要用 AI 服务，先填一下密钥";
+    if (text.isEmpty() && current && !s.isReady() && !DocIntake::handles(place()) && imports->job(current)["waiting"].toInt()) text = "识别要用 AI 服务，先填一下密钥";
     problem->setText(text);
     notice->setVisible(!text.isEmpty());
 }
@@ -494,6 +645,13 @@ void ReadingPage::picture() {
     options.hidesName = how["hidesName"].toBool(true);
     const auto path = place(), key = path + QString("|%1|%2%3").arg(at).arg(options.isMarked).arg(options.hidesName);
     if (pictured == key) return;
+    if (imports->job(current)["needsOpen"].toBool()) {
+        pictured.clear();
+        view->setPicture({});
+        view->setNameBar({});
+        view->setNote(imports->job(current)["waiting"].toInt() ? "等读完卷子就能看原卷" : "这份卷子打不开");
+        return;
+    }
     pictured = key;
     view->setPicture({});
     view->setNameBar({});
@@ -660,6 +818,8 @@ void ReadingPage::collected(const Bank::Ids &ids) { if (asPaper->isChecked()) im
 void ReadingPage::act(const QString &what) {
     if (!imports) return;
     if (what == "service") return service();
+    if (what == "batch.accept") return acceptBatch();
+    if (what == "batch.report") return report();
     if (what == "page.accept") {
         Bank::Ids ids;
         int left = 0;

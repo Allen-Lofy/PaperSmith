@@ -8,6 +8,8 @@ public struct RenderOptions {
     public var guides = false
     /// 题里空着的地方写什么提示
     public var prompts: [Document.Blank.Name: String] = [:]
+    /// 模板里空着的段写什么提示，按第几段。这些段不画回车符，免得和字叠在一起
+    public var writingHints: [Int: String] = [:]
     public var slot = Color(hex: "#8F98A8")
     public var categoryColors: [QuestionClass: Color] = [:]
     public var answerGuide = Color.gray
@@ -31,7 +33,7 @@ public struct Renderer {
         for line in page.notes { draw(line.ops, in: context) }
         draw(page.furniture, in: context)
         if options.guides { drawGuides(page, layout, in: context) }
-        if !options.prompts.isEmpty { drawPrompts(page, layout.document, in: context) }
+        if !options.prompts.isEmpty || !options.writingHints.isEmpty { drawPrompts(page, layout.document, in: context) }
         if let color = options.marks { drawParagraphEnds(page, color, in: context) }
     }
 
@@ -231,6 +233,14 @@ public struct Renderer {
     private func drawPrompts(_ page: LaidPage, _ document: Document, in context: Canvas) {
         for line in page.lines {
             let style = document.paragraphs[line.paragraph].style
+            if let hint = options.writingHints[line.paragraph], line.isParagraphEnd {
+                let text = FontCache.shared.line(hint, FontCache.shared.font(style.cjkFont, style.size * 0.85))
+                let at = line.spots.first { $0.path.isEmpty && $0.offset == 0 }?.x ?? line.frame.minX
+                let width = FontCache.shared.width(text)
+                let shift = style.align == .center ? width / 2 : style.align == .right ? width : 0
+                let x = max(line.origin, at - shift)
+                self.text(text, CGPoint(x: x, y: line.baseline), options.slot, context)
+            }
             for blank in document.blanks(in: line.paragraph) {
                 guard let words = options.prompts[blank.name], let spot = line.spots.first(where: { $0.path.isEmpty && $0.offset == blank.offset && !$0.isLineEnd }) else { continue }
                 let text = FontCache.shared.line(words, FontCache.shared.font(style.cjkFont, style.size * 0.85)), width = FontCache.shared.width(text)
@@ -247,7 +257,7 @@ public struct Renderer {
         context.saveGState()
         context.setStrokeColor(color)
         context.setLineWidth(0.6)
-        for line in page.lines where line.isParagraphEnd {
+        for line in page.lines where line.isParagraphEnd && options.writingHints[line.paragraph] == nil {
             let x = line.frame.maxX + 3, y = line.baseline
             context.strokeLineSegments(between: [
                 CGPoint(x: x + 5, y: y - 5), CGPoint(x: x + 5, y: y - 1.5),

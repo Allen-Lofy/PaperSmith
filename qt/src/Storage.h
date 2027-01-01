@@ -1,6 +1,7 @@
 #pragma once
 #include "Core.h"
 #include <QStringList>
+#include <functional>
 
 /// 程序自己的文件夹：用户存的模板和收藏、盖掉原件前的备份、没保存内容的自动备份
 namespace Storage {
@@ -12,6 +13,7 @@ QString path(const QString &name);
 void load();
 /// 把核心里改过的写回磁盘。写不了时返回原因
 QString write(Core &core);
+extern std::function<bool(const QString &)> toTrash;
 
 /// 自动备份的一份，恢复后按保存仍写回 origin
 struct Draft { QString id, origin, name; QByteArray bytes; };

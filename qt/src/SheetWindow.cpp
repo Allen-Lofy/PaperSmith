@@ -115,11 +115,12 @@ void SheetWindow::refresh(Core *core) {
         const int width = std::min(shown["width"].toInt(420), room.width() - 40);
         main->setProperty("room", width - 40);
         mainArea->setFixedWidth(hasPages ? 290 : left.isEmpty() ? width : width - 300);
-        sideArea->setFixedWidth(300);
+        sideArea->setFixedWidth(hasPages && right.isEmpty() ? std::min(250, width / 2) : 300);
         setFixedWidth(width);
     }
     sideArea->setVisible(!left.isEmpty());
     pageArea->setVisible(hasPages);
+    mainArea->setVisible(!hasPages || !right.isEmpty());
     side->update(core, left);
     main->update(core, right);
     pages->show(core, shown["pages"].toObject());

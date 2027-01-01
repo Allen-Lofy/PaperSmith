@@ -14,7 +14,33 @@ public:
 
     /// 开始一份，pages 是页数。同一个文件（按内容认）已经在识别的，返回原来那份
     qint64 start(qint64 file, int pages);
-    /// [{id, file, path, title, pages, waiting, done, empty, failed 各几页, drafts 待校对几道, saved, skipped, isPaused, isMissing 原文件找不到}]，新的在前
+    /// 先排上队，页数等轮到它、打开了再补（opened）。已经有的返回原来那份，不改它的默认值
+    qint64 startPending(qint64 file, const QJsonObject &defaults);
+    void opened(qint64 job, int pages);
+    /// 下一份要在本机读的文档 {id, path, needsOpen}，没有就是空的
+    QJsonObject nextDocument() const;
+    /// 还没打开数过页数的扫描件
+    QList<qint64> needsOpening(int limit) const;
+
+    // ---- 一批卷子 ----
+    // 先把要复制的全记下来，再一份份复制、登记；中途退出，重新打开题库接着做
+
+    /// items 是 [{sources: 原来的位置（几张照片合成一份时有几个）, target: 放到资料里的哪里}]，skipped 是 [{path, why}]
+    qint64 startBatch(const QString &title, const QJsonObject &defaults, const QJsonArray &items, const QJsonArray &skipped);
+    /// [{id, title, skipped}]，新的在前
+    QJsonArray batches() const;
+    /// [{id, name, job, error, pending}]
+    QJsonArray batchItems(qint64 batch) const;
+    QJsonObject nextCopy() const;
+    /// 复制好了、还没改成正式名字时记一笔，断在这里也找得回来
+    void preparedCopy(qint64 item, const QString &path, const QByteArray &hash);
+    /// 同样几张照片以前合成过，就用那份；没有返回 0
+    qint64 assembledPhotos(qint64 item, const QByteArray &photos);
+    /// file 为 0 表示没成，error 是原因
+    void finishCopy(qint64 item, qint64 file, const QJsonObject &defaults, const QString &error = {});
+    void cancelCopies();
+    void retryCopy(qint64 item);
+    /// [{id, file, path, title, pages, waiting, done, empty, failed 各几页, drafts 待校对几道, saved, skipped, isPaused, isMissing 原文件找不到, needsOpen 还没打开过, batch 哪一批, concerns 有疑问几道}]。新的在前，同一批的照放进来的次序
     QJsonArray list() const;
     QJsonObject job(qint64 id) const;
     void setPaused(qint64 id, bool isOn);
@@ -29,7 +55,7 @@ public:
 
     struct Page { qint64 job = 0; int page = 0; };
     /// 接下来要识别的几页：没暂停、文件还在的，先开始的那份先来，按页码。程序上次退出时正在识别的页算没识别过
-    QList<Page> waiting(int limit) const;
+    QList<Page> waiting(int limit, bool scansOnly = false) const;
     /// [{page, status: waiting | reading | done | empty | failed, error, drafts}]
     QJsonArray pages(qint64 id) const;
     void setReading(Page page);
@@ -39,6 +65,8 @@ public:
     /// 识别好了。drafts 是 [{question, layout}]，写法见 drafts()。layout.goesOn 为真表示接着前一页没写完的那道。
     /// 先后次序不定（几页同时识别）；这一页原来没校对的草稿换成新的，已经存进题库、跳过的留着。没有题的记成 empty
     void store(Page page, const QJsonArray &drafts);
+    /// 整份文档一次存好，键是页码
+    void storeDocument(qint64 job, const QMap<int, QJsonArray> &drafts);
     void fail(Page page, const QString &why);
     /// 再识别一遍
     void retry(Page page);
@@ -54,8 +82,9 @@ public:
     QJsonObject draft(qint64 id) const;
     /// 校对时改过的题目和题框，随改随存
     void change(qint64 draft, const QJsonObject &question, const QJsonObject &layout);
-    /// 存成题目，返回编号。默认值（setDefaults）补进没填的项；origin 是 recognized；记下从哪个文件来（Files::link）。要么全存下，要么一道不存
-    Ids accept(const Ids &drafts);
+    /// 存成题目，返回编号。默认值（setDefaults）补进没填的项；origin 是 recognized；记下从哪个文件来（Files::link）。要么全存下，要么一道不存。
+    /// asPaper 为真时顺便收成一份卷，和存题是同一步；只能是同一份卷子里的题
+    Ids accept(const Ids &drafts, bool asPaper = false);
     /// 题库里已经有这一道：不再存第二份，草稿记成就是它
     void reuse(qint64 draft, qint64 question);
     /// 已经存进题库的这几道，按卷头上的名字收成一份份卷（没有就新建，有了就补进去）：大题照原卷分，题按题号排。返回卷的编号
@@ -85,6 +114,7 @@ public:
 
 private:
     void rebuild(qint64 job);
+    Ids gather(const Ids &drafts, qint64 wholeJob);
     void mark(const Ids &drafts, const QString &status);
     mutable quint64 checkedRevision = 0;
     mutable qint64 checkedVersion = -1;

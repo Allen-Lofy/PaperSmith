@@ -87,13 +87,36 @@ private slots:
             write(materials.place("学案.wsd"));
             QCOMPARE(materials.scan()["added"].toArray().size(), 1);
         }
-        QCOMPARE(Bank::version(old), 9);
+        QCOMPARE(Bank::version(old), 10);
         sql(old + "/library.sqlite", [](auto db) {
             Query q(db, "SELECT file, hash FROM documents");
             QVERIFY(q.next());
             QCOMPARE(q.text(0), "原卷.pdf");
             QCOMPARE(q.text(1), "旧");
         });
+    }
+
+    void readingCopies() {
+        const auto source = dir->filePath("甲.docx"), another = dir->filePath("乙.docx");
+        write(source, QByteArray(800000, 'a'));
+        write(another, QByteArray(800000, 'b'));
+        auto copy = [&](const QString &from, const QString &to, qint64 item, const Files::Progress &progress = {}) {
+            return files->copyForReading(from, to, item, {}, {}, [](const auto &, const auto &) {}, progress);
+        };
+        const auto id = copy(source, "入库的卷子/期末/上/甲.docx", 1);
+        QCOMPARE(files->file(id)["path"].toString(), "入库的卷子/期末/上/甲.docx");
+        QCOMPARE(copy(source, "入库的卷子/另一个文件夹/重命名.docx", 2), id);
+        QCOMPARE(files->list().size(), 1);
+        bool began = false;
+        QCOMPARE(copy(another, "入库的卷子/期末/上/乙.docx", 3, [&](qint64 done, qint64) {
+            began |= done > 0;
+            return !began;
+        }), 0);
+        QVERIFY(began);
+        QCOMPARE(QDir(path("入库的卷子/期末/上")).entryList(QDir::Files | QDir::Hidden), QStringList{"甲.docx"});
+        const auto renamed = copy(another, "入库的卷子/期末/上/甲.docx", 4);
+        QCOMPARE(files->file(renamed)["path"].toString(), "入库的卷子/期末/上/甲 (2).docx");
+        QCOMPARE(files->list().size(), 2);
     }
 
     void catalogue() {

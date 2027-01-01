@@ -59,6 +59,12 @@ public extension Document {
     /// 一段的字，公式、图这些各占一个位置，和光标的位置对得上
     private func flat(_ i: Int) -> String { paragraphs[i].content.map { $0.run?.text ?? "\u{FFFC}" }.joined() }
 
+    func scoreLeadLength(at i: Int) -> Int {
+        let text = flat(i)
+        guard let lead = ScoreText.ownLead.whole(in: text) else { return 0 }
+        return String(decoding: text.utf16.prefix(lead.upperBound), as: UTF16.self).count
+    }
+
     /// 卷面上写着的分值，按题
     func scores() -> [UUID: Double] {
         var out: [UUID: Double] = [:]

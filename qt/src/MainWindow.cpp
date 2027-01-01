@@ -697,6 +697,7 @@ BankWindow *MainWindow::bank() {
         works->addWidget(library);
         connect(library, &BankWindow::documentReady, this, [this](std::shared_ptr<Core> made, const QString &name) { add({made, {}, name}); go("go.edit"); left->turn(2); flush(); });
         connect(library, &BankWindow::fileOpened, this, [this](const QString &file) { if (open(file)) go("go.edit"); });
+        connect(library, &BankWindow::lessonCreated, this, [this](const QString &file) { if (open(file)) run("file.lesson"); });
         connect(library, &BankWindow::fileMoved, this, &MainWindow::follow);
         connect(library, &BankWindow::documentAsked, this, [this] { go("go.edit"); });
         connect(library, &BankWindow::questionsWanted, this, [this](const Bank::Ids &ids) { insertQuestions(library->sheetOf(ids), int(ids.size())); });

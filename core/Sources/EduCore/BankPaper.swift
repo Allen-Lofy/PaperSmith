@@ -87,10 +87,10 @@ public struct BankKit {
 /// 题目文字和行内内容互相转换
 extension BankKit {
     /// 空一行分段。表格单独一段
-    func paragraphs(_ text: String) -> [[Inline]] {
-        text.swapping("\r\n", for: "\n").pieces(between: "\n\n").map { inlines($0.trimmed()) }.filter { !$0.isEmpty }
+    func paragraphs(_ text: String, fullwidthBlanks: Bool = false) -> [[Inline]] {
+        text.swapping("\r\n", for: "\n").pieces(between: "\n\n").map { inlines($0.trimmed(), fullwidthBlanks: fullwidthBlanks) }.filter { !$0.isEmpty }
     }
-    func inlines(_ text: String) -> [Inline] {
+    func inlines(_ text: String, fullwidthBlanks: Bool = false) -> [Inline] {
         var out: [Inline] = [], table: [[String]] = []
         func flush() { if !table.isEmpty { out.append(.table(Self.table(table, self))); table = [] } }
         for (n, line) in text.pieces(between: "\n").enumerated() {
@@ -102,10 +102,22 @@ extension BankKit {
                 continue
             }
             if !table.isEmpty { flush() } else if n > 0, !out.isEmpty { out.append(.softBreak) }
-            out += pieces(line)
+            out += pieces(line, fullwidthBlanks: fullwidthBlanks)
         }
         flush()
         return out
+    }
+    /// 正文里的填空跟题库用同样的横线和答案写法。
+    public func textWithBlanks(_ text: String, answers: [String?]) -> [[Inline]] {
+        var index = 0
+        return paragraphs(text, fullwidthBlanks: true).map { list in
+            list.map { inline in
+                guard case .blank(let width) = inline else { return inline }
+                defer { index += 1 }
+                guard answers.indices.contains(index), let answer = answers[index], !answer.isEmpty else { return inline }
+                return .fill(width, inlines(answer))
+            }
+        }
     }
     /// 公式里的竖线不算分格
     private static func cells(_ line: String) -> [String] {
@@ -132,13 +144,20 @@ extension BankKit {
     }
 
     /// 一行里的粗体、空和图
-    func pieces(_ text: String) -> [Inline] {
+    func pieces(_ text: String, fullwidthBlanks: Bool = false) -> [Inline] {
         var out: [Inline] = [], plain = "", rest = text[...], isMath = false
         func flush() { if !plain.isEmpty { out += markup.parse(plain); plain = "" } }
         while let c = rest.first {
             if c == "\\" { plain.append(c); rest.removeFirst(); if let next = rest.first { plain.append(next); rest.removeFirst() }; continue }
             if c == "$" { isMath.toggle() }
             if !isMath {
+                if fullwidthBlanks, c == "＿" {
+                    flush()
+                    let count = rest.prefix { $0 == "＿" }.count
+                    out.append(.blank(Double(max(6, count))))
+                    rest = rest.dropFirst(count)
+                    continue
+                }
                 if rest.hasPrefix("{{blank:"), let end = rest.firstRange(of: "}}") { flush(); out.append(.blank(6)); rest = rest[end.upperBound...]; continue }
                 if rest.hasPrefix("![](asset:"), let end = rest.firstIndex(of: ")") { flush(); out.append(.figure(String(rest[..<end].dropFirst(10)).trimmed())); rest = rest[rest.index(after: end)...]; continue }
                 if rest.hasPrefix("**"), let end = rest.dropFirst(2).firstRange(of: "**") {

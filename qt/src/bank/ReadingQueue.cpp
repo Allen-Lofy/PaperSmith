@@ -160,7 +160,6 @@ void ReadingQueue::stopAll() {
 }
 
 void ReadingQueue::halt(const QString &error) {
-    enabled = false;
     trouble = error;
     const auto stopped = cancel([](Page) { return true; });
     notify(stopped);
@@ -172,7 +171,7 @@ void ReadingQueue::schedule() {
     scheduled = true;
     QTimer::singleShot(0, this, [this] {
         scheduled = false;
-        if (!enabled || !trouble.isEmpty()) return;
+        if (!enabled) return;
         try { fill(); }
         catch (const BankError &e) { halt(e.text); }
     });
@@ -180,15 +179,33 @@ void ReadingQueue::schedule() {
 
 void ReadingQueue::fill() {
     notify(cancel([this](Page page) { return !imports.isReading({page.first, page.second}); }));
-    if (!enabled || cooldown.isActive() || !trouble.isEmpty()) return;
-    // Word 这类文档在本机整份认完，不用联网，也不用填密钥，所以不排在扫描件后面
-    QSet<qint64> looked;
-    for (const auto &p : imports.waiting(INT_MAX)) {
-        if (looked.contains(p.job)) continue;
-        looked << p.job;
-        if (const auto path = files.place(imports.job(p.job)["path"].toString()); DocIntake::handles(path)) readDocument(p.job, path);
+    if (!enabled) return;
+    // 先把提示画出来，再在界面线程里认一份 Word。
+    if (!openingDocument) {
+        const auto next = imports.nextDocument();
+        if (!next.isEmpty()) {
+            openingDocument = true;
+            const auto path = files.place(next["path"].toString());
+            const auto id = next["id"].toInteger();
+            emit documentStarted(QFileInfo(path).fileName());
+            QTimer::singleShot(12, this, [this, id, path] {
+                openingDocument = false;
+                try {
+                    const auto next = imports.nextDocument();
+                    if (enabled && next["id"].toInteger() == id) readDocument(id, path);
+                } catch (const BankError &e) { halt(e.text); }
+                emit documentStarted({});
+                schedule();
+            });
+        }
     }
-    const auto waiting = imports.waiting(limit - running());
+    // 打不开的扫描件也要有自己的结果，即使还没填 AI 服务。
+    if (const auto scans = imports.needsOpening(1); !scans.isEmpty()) {
+        openScan(scans.first());
+        schedule();
+    }
+    if (cooldown.isActive() || !trouble.isEmpty()) return;
+    const auto waiting = imports.waiting(limit - running(), true);
     if (!waiting.isEmpty() && !startHook)
         if (const auto error = QueueRetry::settingsProblem(settings, true); !error.isEmpty()) return halt(error);
 
@@ -210,17 +227,31 @@ void ReadingQueue::fill() {
 }
 
 void ReadingQueue::readDocument(qint64 job, const QString &path) {
-    QString error;
-    const auto doc = DocIntake::open(path, &error);
-    const auto drafts = doc ? doc->drafts(bank) : QMap<int, QJsonArray>();
-    QList<Page> pages;
-    for (const QJsonValue p : imports.pages(job)) {
-        if (p["status"] != "waiting") continue;
-        const int page = p["page"].toInt();
-        if (doc) imports.store({job, page}, drafts.value(page)); else imports.fail({job, page}, error);
-        pages << Page{job, page};
+    try {
+        QString error;
+        const auto doc = DocIntake::handles(path) ? DocIntake::open(path, &error) : nullptr;
+        if (!doc || !doc->pages()) {
+            if (error.isEmpty()) error = "打不开这份卷子";
+            fail(error);
+        }
+        const auto drafts = doc->drafts(bank);
+        if (drafts.isEmpty()) fail("没有认出试题，请检查卷子里的题号");
+        imports.opened(job, doc->pages());
+        imports.storeDocument(job, drafts);
+    } catch (const BankError &e) {
+        for (const QJsonValue p : imports.pages(job))
+            if (p["status"] == "waiting") imports.fail({job, p["page"].toInt()}, e.text);
     }
-    notify(pages);
+    emit changed(job, 1);
+    emit stateChanged();
+}
+
+void ReadingQueue::openScan(qint64 job) {
+    QString error;
+    const int pages = count(files.place(imports.job(job)["path"].toString()), &error);
+    if (pages > 0) imports.opened(job, pages);
+    else imports.fail({job, 1}, error.isEmpty() ? "打不开这份卷子" : error);
+    emit changed(job, 1);
 }
 
 void ReadingQueue::renderNext() {

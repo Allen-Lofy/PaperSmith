@@ -8,6 +8,7 @@
 #include <QSaveFile>
 
 static QString root;
+std::function<bool(const QString &)> Storage::toTrash = [](const QString &path) { return QFile::moveToTrash(path); };
 static QByteArray read(const QString &path) { QFile f(path); return f.open(QFile::ReadOnly) ? f.readAll() : QByteArray(); }
 /// 成功时返回空
 static QString save(const QString &path, const QByteArray &bytes) {
@@ -23,7 +24,7 @@ QString Storage::path(const QString &name) { return root + "/" + name; }
 void Storage::load() {
     if (!isOn()) return;
     // 每个文件夹放一类，文件名就是名字，直接复制文件就能分享
-    for (const auto &folder : {"模板", "标题装饰", "样式", "查找"}) for (const auto &file : QDir(path(folder)).entryInfoList({"*.json"}, QDir::Files)) {
+    for (const auto &folder : {"模板", "标题装饰", "样式", "查找", "学案和试卷"}) for (const auto &file : QDir(path(folder)).entryInfoList({"*.json"}, QDir::Files)) {
         const auto json = read(file.filePath());
         edu_config(("user/" + QString(folder) + "/" + file.completeBaseName()).toUtf8().constData(), json.constData(), json.size());
     }
@@ -35,7 +36,7 @@ QString Storage::write(Core &core) {
         const auto file = path(w["path"].toString() + ".json");
         if (w["text"].isString()) problem = save(file, w["text"].toString().toUtf8());
         // 删掉的移到废纸篓，还能找回来
-        else if (QFile::exists(file) && !QFile::moveToTrash(file)) problem = "没能移到废纸篓";
+        else if (QFile::exists(file) && !toTrash(file)) problem = "没能移到废纸篓";
     }
     return problem;
 }

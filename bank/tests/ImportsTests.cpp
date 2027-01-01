@@ -101,7 +101,7 @@ private slots:
                 QCOMPARE(upgraded.similar(question("旧题", "judge")).at(0)["id"].toInteger(), 12);
                 if (version == 7) QCOMPARE(reading.job(reading.start(9, 1))["file"].toInteger(), 9);
             }
-            QCOMPARE(Bank::version(old), 9);
+            QCOMPARE(Bank::version(old), 10);
             sql(old + "/library.sqlite", [](auto db) {
                 Query q(db, "SELECT f.hash, p.status, d.question FROM documents f JOIN import_pages p ON p.document_id = f.id "
                             "JOIN import_drafts d ON d.document_id = f.id");
@@ -137,7 +137,7 @@ private slots:
             QCOMPARE(reading.defaults(1).value("reading")["redraws"], QJsonValue(false));
             QVERIFY(reading.helps(4).isEmpty());
         }
-        QCOMPARE(Bank::version(old), 9);
+        QCOMPARE(Bank::version(old), 10);
     }
 
     void abruptHelpExit() {
@@ -490,6 +490,61 @@ private slots:
         FAILS(imports->reuse(at(job, 0), 999999), "");
     }
 
+    void batchAfterExit() {
+        const auto source = dir->filePath("上册.docx"), second = dir->filePath("下册.docx");
+        for (const auto &path : {source, second}) {
+            QFile f(path);
+            QVERIFY(f.open(QFile::WriteOnly));
+            QCOMPARE(f.write(path.toUtf8()), path.toUtf8().size());
+        }
+        const QJsonArray items{
+            QJsonObject{{"sources", QJsonArray{source}}, {"target", "入库的卷子/教材/上册.docx"}},
+            QJsonObject{{"sources", QJsonArray{second}}, {"target", "入库的卷子/教材/下册.docx"}}
+        };
+        const auto batch = imports->startBatch("教材", {{"subject", "数学"}}, items, {});
+        close();
+        QProcess child;
+        child.start(QCoreApplication::applicationFilePath(), {"--复制后退出", folder()});
+        QVERIFY(child.waitForFinished());
+        QCOMPARE(child.exitCode(), 0);
+        QVERIFY(QFile::remove(source));
+        open();
+        const auto item = imports->nextCopy();
+        const auto id = item["id"].toInteger();
+        QVERIFY(!item["prepared"].toString().isEmpty());
+        const auto file = files->copyForReading({}, item["target"].toString(), id, item["prepared"].toString(),
+            QByteArray::fromHex(item["hash"].toString().toLatin1()), {});
+        imports->finishCopy(id, file, item["defaults"].toObject());
+        const auto job = imports->nextDocument()["id"].toInteger();
+        QVERIFY(job);
+        QCOMPARE(imports->defaults(job)["subject"].toString(), "数学");
+        QVERIFY(imports->job(job)["needsOpen"].toBool());
+        imports->cancelCopies();
+        QVERIFY(imports->nextCopy().isEmpty());
+        QCOMPARE(imports->batchItems(batch).at(1)["error"].toString(), "已停止复制");
+        close();
+        open();
+        QCOMPARE(imports->nextDocument()["id"].toInteger(), job);
+        QCOMPARE(imports->batchItems(batch).at(0)["job"].toInteger(), job);
+        QVERIFY(imports->nextCopy().isEmpty());
+        imports->retryCopy(imports->batchItems(batch).at(1)["id"].toInteger());
+        QCOMPARE(imports->nextCopy()["sources"][0].toString(), second);
+    }
+
+    void batchAcceptAtomic() {
+        const auto job = imports->start(material(), 1);
+        auto bad = question("未填类型");
+        bad.remove("type_id");
+        imports->store({job, 1}, {text("一道正常的题"), recognized(bad)});
+        FAILS(imports->accept({at(job, 0), at(job, 1)}, true), "草稿");
+        QCOMPARE(bank->list().size(), 0);
+        QVERIFY(bank->papers().isEmpty());
+        QCOMPARE(imports->job(job)["drafts"].toInt(), 2);
+        imports->accept({at(job, 0)}, true);
+        QCOMPARE(bank->list().size(), 1);
+        QCOMPARE(bank->papers().size(), 1);
+    }
+
     void duplicates() {
         const auto known = bank->save(question("求 35 个盒子里的苹果总数"))["id"].toInteger();
         const auto job = imports->start(material(), 1);
@@ -567,6 +622,16 @@ int main(int argc, char **argv) {
             Query(db, "UPDATE reading_pages SET status = 'done' WHERE page = 2").run();
             std::_Exit(0);
         });
+    }
+    if (args.size() == 3 && args[1] == "--复制后退出") {
+        Bank bank(args[2]);
+        Files files(bank);
+        Imports imports(bank, files);
+        const auto item = imports.nextCopy();
+        const auto id = item["id"].toInteger();
+        const auto copied = files.copyForReading(item["sources"][0].toString(), item["target"].toString(), id, {}, {},
+            [&](const QString &path, const QByteArray &hash) { imports.preparedCopy(id, path, hash); });
+        std::_Exit(copied ? 0 : 1);
     }
     ImportsTests tests;
     return QTest::qExec(&tests, argc, argv);

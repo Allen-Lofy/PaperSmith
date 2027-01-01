@@ -52,6 +52,10 @@
 
 第 9 版的 `draft_help` 记每道草稿的写解析（`solve`）和重绘配图（`redraw`）：排队、进行中、做完、失败，以及得到的结果。`want` 排一项，`helps` 列要做的，`helped` 写回结果，`helpFailed` 记原因，`undoHelp` 去掉结果。已有解析的题不自动写，印着的答案不改。结果另存，显示和入库时才和草稿合起来；人改过的那几处会锁住，不再被盖掉。
 
+一批卷子记在 `reading_batches`、`reading_batch_items`：先把要复制的全记下（`startBatch`），后台一份份取（`nextCopy`）、复制（`Files::copyForReading`）、登记（`finishCopy`）。复制好、还没改成正式名字时用 `preparedCopy` 记一笔，中途断掉重开接着做。排队时先不打开文件（`startPending`），轮到了再补页数（`opened`）。`accept` 带 `asPaper` 时，存题和收成卷是同一步。
+
+后台复制另开一个数据库连接，所以要写的步骤一开始就占住写锁（`Transaction` 的第二个参数），免得两边读完再写时撞上。
+
 ## 测试
 
 在仓库根目录编译和测试题库、资料、识别入库。资料测试使用临时目录和模拟废纸篓。

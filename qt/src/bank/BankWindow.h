@@ -65,6 +65,7 @@ signals:
     void documentReady(std::shared_ptr<Core> core, const QString &name);
     /// 在编辑器里打开资料里的一份；资料里的文件换了位置，打开着的要跟着换
     void fileOpened(const QString &file);
+    void lessonCreated(const QString &file);
     void fileMoved(const QString &from, const QString &to);
 protected:
     void changeEvent(QEvent *) override;

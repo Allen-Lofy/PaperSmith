@@ -9,6 +9,8 @@ public struct RecognizeRules: Codable, Sendable {
     public var question: String, labeledQuestion: String, subquestion: String
     /// 选项字母，第一组是字母
     public var option: String
+    /// 整段只有选项字母，写在一排图的下面。没写这一条就不认
+    public var optionLabels: String?
     public var answer: String, reply: String, analysis: String
     /// 单独成段、把前后题目分开的小标题
     public var boundary: String
@@ -118,11 +120,13 @@ public struct QuestionScan {
 
     private struct Rules {
         let section, needs, question, labeled, sub, option, answer, reply, analysis, boundary, area, bare, mark, pair, run, choice, blank, letters: Pattern
+        let labels: Pattern?
         let rows: [Pattern], categories: [(Pattern, QuestionClass)], titleLimit: Int
         init(_ r: RecognizeRules) {
             (section, needs, question, labeled, sub, option) = (Pattern(r.section), Pattern(r.sectionNeeds), Pattern(r.question), Pattern(r.labeledQuestion), Pattern(r.subquestion), Pattern(r.option))
             (answer, reply, analysis, boundary, area, bare) = (Pattern(r.answer), Pattern(r.reply), Pattern(r.analysis), Pattern(r.boundary), Pattern(r.answerArea), Pattern(r.answerNumber))
             (mark, pair, run, choice, blank, letters) = (Pattern(r.answerMark), Pattern(r.answerPair), Pattern(r.answerRun), Pattern(r.choice), Pattern(r.blank), Pattern(r.answerText))
+            labels = r.optionLabels.map(Pattern.init)
             rows = r.answerRow.map(Pattern.init)
             categories = r.categories.map { (Pattern($0.pattern), $0.category) }
             titleLimit = r.titleLimit
@@ -158,7 +162,45 @@ public struct QuestionScan {
         self.rules = Rules(rules)
         guard !paragraphs.isEmpty else { return }
         lines = Array(range ?? 0...(paragraphs.count - 1)).map { Line(id: $0, source: $0, content: paragraphs[$0].content, role: .outside) }
+        let original = lines, paired = pairPictures()
         scan(mergesAnswers, isPart: range != nil)
+        // 没当成选项的放回原样，图不能丢
+        if lines.contains(where: { paired.contains($0.id) && $0.role != .options }) {
+            (lines, mergedAnswers) = (original, nil)
+            scan(mergesAnswers, isPart: range != nil)
+        }
+    }
+
+    /// 选项是图、字母写在图下面：一排图接一排同样多的字母时，把图分给各个字母，写成“A．图　B．图”。可以分几排，字母要从 A 起连着。
+    /// 返回改过的段落
+    private mutating func pairPictures() -> Set<Int> {
+        guard let labels = rules.labels else { return [] }
+        /// 除了空白只有图
+        func pictures(_ content: [Inline]) -> [Inline]? {
+            var out: [Inline] = []
+            for inline in content {
+                if case .figure = inline { out.append(inline) } else if inline != .tab, inline != .softBreak, inline.run?.text.allSatisfy(\.isWhitespace) != true { return nil }
+            }
+            return out.isEmpty ? nil : out
+        }
+        var done: Set<Int> = [], group: [(pictures: Int, labels: Int, content: [Inline])] = [], next = 65, i = 0
+        func commit(_ lines: inout [Line]) {
+            if next > 66 { for pair in group { (lines[pair.pictures].content, lines[pair.labels].content) = ([], pair.content); done.insert(lines[pair.labels].id) } }
+            (group, next) = ([], 65)
+        }
+        while i < lines.count {
+            if Plain(lines[i].content).isEmpty { i += 1; continue }
+            let below = lines.indices[(i + 1)...].first { !Plain(lines[$0].content).isEmpty }
+            guard let found = pictures(lines[i].content), let below, labels.matches(Plain(lines[below].content)) else { commit(&lines); i += 1; continue }
+            let letters = Plain(lines[below].content).string.filter { ("A"..."H").contains($0) }.map { Int($0.asciiValue!) }
+            if letters.first == 65 { commit(&lines) }
+            guard letters.count == found.count, letters == Array(next..<(next + letters.count)) else { commit(&lines); i += 1; continue }
+            group.append((i, below, zip(letters, found).flatMap { [.text(String(UnicodeScalar(UInt8($0))) + "．", .normal), $1, .tab] }))
+            next += letters.count
+            i = below + 1
+        }
+        commit(&lines)
+        return done
     }
 
     private mutating func scan(_ mergesAnswers: Bool, isPart: Bool) {

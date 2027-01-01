@@ -15,8 +15,21 @@
 #include "ReadingPage.h"
 #include "ReadingQueue.h"
 #include "ScanView.h"
+#include "SheetWindow.h"
 #include "Text.h"
 #include <QApplication>
+#include <QBuffer>
+#include <QDialog>
+#include <QDragEnterEvent>
+#include <QListView>
+#include <QMimeData>
+#include <QPdfWriter>
+#include <QPlainTextEdit>
+#include <QProcess>
+#include <QSignalSpy>
+#ifdef Q_OS_UNIX
+#include <sys/resource.h>
+#endif
 #include <QComboBox>
 #include <QLabel>
 #include <QScrollBar>
@@ -26,6 +39,64 @@
 #include <QtTest>
 #include <sqlite3.h>
 #include "Wine.h"
+
+static bool put(const QString &path, const QByteArray &bytes) {
+    QFile file(path);
+    return !bytes.isEmpty() && file.open(QFile::WriteOnly | QFile::Truncate) && file.write(bytes) == bytes.size();
+}
+
+static QByteArray word(const QStringList &paragraphs) {
+    const auto core = Core::blank();
+    if (!core->set("paste.marked", paragraphs.join('\n'))) return {};
+    QString error;
+    return core->save(EDU_WORD, &error);
+}
+
+static qint64 measureLargeImport(const QString &source, const QString &folder) {
+    Core::start();
+    Bank bank(folder);
+    ReadingPage page;
+    page.setAttribute(Qt::WA_DontShowOnScreen);
+    page.resize(1360, 840);
+    page.show();
+    page.setBank(&bank, "数学", folder + "/AI.json");
+    QElapsedTimer time;
+    time.start();
+    page.add({source});
+    QEventLoop loop;
+    QTimer deadline;
+    deadline.setSingleShot(true);
+    QObject::connect(&deadline, &QTimer::timeout, &loop, &QEventLoop::quit);
+    auto ready = [&] {
+        const auto rows = page.data()->list();
+        if (rows.size() == 1 && !rows.at(0)["waiting"].toInt()) loop.quit();
+    };
+    auto model = page.findChild<QListView *>("readingJobs")->model();
+    QObject::connect(model, &QAbstractItemModel::modelReset, &loop, ready);
+    QObject::connect(model, &QAbstractItemModel::dataChanged, &loop, ready);
+    deadline.start(120000);
+    loop.exec();
+    const auto elapsed = time.elapsed();
+    const auto all = page.data()->list();
+    if (all.size() != 1 || all[0]["waiting"].toInt()) return 1;
+    const auto drafts = page.data()->drafts(all[0]["id"].toInteger());
+    int illustrations = 0;
+    for (const QJsonValue d : drafts) illustrations += d["question"]["body"]["figures"].toArray().size();
+    qint64 peak = 0;
+#ifdef Q_OS_UNIX
+    rusage usage{};
+    if (getrusage(RUSAGE_SELF, &usage) == 0) {
+#ifdef Q_OS_MACOS
+        peak = usage.ru_maxrss;
+#else
+        peak = usage.ru_maxrss * 1024;
+#endif
+    }
+#endif
+    qInfo().noquote() << QString("大卷：%1 题，%2 张图，导入 %3 毫秒，峰值常驻内存 %4 字节")
+        .arg(drafts.size()).arg(illustrations).arg(elapsed).arg(peak);
+    return drafts.size() == 500 && illustrations == 200 && peak <= 500000000 ? 0 : 2;
+}
 
 /// 只比字和公式的内容，不比空格、公式写法
 static QString plainText(const QString &s) { return searchText(QJsonObject{{"stem", s}}).remove(QRegularExpression("\\s+|_{3,}")); }
@@ -203,7 +274,7 @@ private slots:
         QCOMPARE(page->shown().size(), 3);
         QCOMPARE(opened, 3);
         // 新建的学案交给编辑器打开
-        QSignalSpy open(w.get(), &BankWindow::fileOpened);
+        QSignalSpy open(w.get(), &BankWindow::lessonCreated);
         click("新建学案");
         QCOMPARE(open.size(), 1);
         QVERIFY(open[0][0].toString().endsWith("/新的学案.edudoc"));
@@ -546,10 +617,12 @@ private slots:
             return box;
         };
         // 两张照片合成一份，按数字排；原件不动，资料里留一份
+        r->sheetHook = [](QDialog &sheet) { sheet.accept(); };
         r->add({from.filePath("10.png"), from.filePath("2.png")});
-        QCOMPARE(r->data()->list().size(), 1);
-        const auto job = r->job();
-        QCOMPARE(r->data()->job(job)["pages"].toInt(), 2);
+        QTRY_COMPARE(r->data()->list().size(), 1);
+        const auto job = r->data()->list().at(0)["id"].toInteger();
+        QTRY_COMPARE(r->data()->job(job)["pages"].toInt(), 2);
+        r->showJob(job);
         QVERIFY(r->data()->job(job)["path"].toString().startsWith("入库的卷子/2 等 2 张"));
         QTRY_COMPARE(r->data()->drafts(job).size(), 6);
         r->showPage(1);
@@ -620,7 +693,237 @@ private slots:
         QCOMPARE(w->reading()->data()->drafts(job).size(), left);
         // 服务没填时说清楚
         QVERIFY(!w->reading()->reading()->current().isReady());
+        r = w->reading();
+        r->sheetHook = [](QDialog &sheet) { sheet.accept(); };
+        r->add({from.filePath("2.png"), from.filePath("10.png")});
+        QTRY_VERIFY(r->data()->nextCopy().isEmpty());
+        QCOMPARE(r->data()->list().size(), 1);
+        Files files(bank());
+        QCOMPARE(files.list().size(), 1);
     }
+    void folderIntake() {
+        if (isWine()) QSKIP("Wine 打不开 PDF");
+        QTemporaryDir incoming;
+        const QDir source(incoming.filePath("期末卷"));
+        QVERIFY(source.mkpath("下册/照片"));
+        const auto good = word({"自造的期末卷", "一、解答题", "1．证明这样的蓝色风筝大小相等。", "3．试说明橙色灯笼为什么会摆动。", "答案：因为受到风力。"});
+        const auto other = word({"另一张期末卷", "一、解答题", "1．给台阶上的纸盒编排顺序。"});
+        QVERIFY(put(source.filePath("甲.docx"), good));
+        QVERIFY(put(source.filePath("下册/同内容.docx"), good));
+        QVERIFY(put(source.filePath("下册/乙.docx"), other));
+        QVERIFY(put(source.filePath("下册/坏卷.docx"), "坏卷"));
+        QVERIFY(put(source.filePath("下册/没题.docx"), word({"没有试题的封面"})));
+        QVERIFY(put(source.filePath("旧卷.doc"), "旧卷"));
+        QVERIFY(put(source.filePath("~$甲.docx"), good));
+        QVERIFY(put(source.filePath(".隐藏.docx"), good));
+        QVERIFY(put(source.filePath("说明.txt"), "说明"));
+        QImage image(80, 140, QImage::Format_RGB32);
+        image.fill(Qt::white);
+        QVERIFY(image.save(source.filePath("混放.png")));
+        QVERIFY(image.save(source.filePath("下册/照片/2.png")));
+        image.fill(Qt::lightGray);
+        QVERIFY(image.save(source.filePath("下册/照片/10.png")));
+        {
+            QPdfWriter pdf(source.filePath("占位.pdf"));
+            QPainter painter(&pdf);
+            painter.drawText(1000, 1000, "占位");
+        }
+        w->turn(BankWindow::Import);
+        auto page = w->reading();
+        QSignalSpy summaries(page, &ReadingPage::said);
+        bool scanFails = true;
+        page->reading()->startHook = [&](const QImage &image, const Reader::Options &, Reading::Done done) {
+            Reading::Result result;
+            if (image.width() > 2000 && scanFails) result.error = "假服务读不了占位页";
+            else result.isEmpty = true;
+            auto task = std::make_unique<QObject>();
+            QTimer::singleShot(0, task.get(), [done, result] { done(result); });
+            return task;
+        };
+        auto plain = [](QDialog &dialog) {
+            QStringList text;
+            for (auto label : dialog.findChildren<QLabel *>()) text << label->text();
+            for (auto edit : dialog.findChildren<QPlainTextEdit *>()) text << edit->toPlainText();
+            return text.join('\n');
+        };
+        QString beforeCopy;
+        page->sheetHook = [&](QDialog &sheet) { beforeCopy = plain(sheet); sheet.accept(); };
+        QMimeData data;
+        data.setUrls({QUrl::fromLocalFile(source.path())});
+        QDragEnterEvent enter(QPoint(2, 2), Qt::CopyAction, &data, Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(page, &enter);
+        QVERIFY(enter.isAccepted());
+        QDropEvent drop({2, 2}, Qt::CopyAction, &data, Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(page, &drop);
+        QVERIFY(drop.isAccepted());
+        QVERIFY(beforeCopy.contains("找到 7 份"));
+        for (const auto &word : {"先在 Word 里另存为 .docx", "Word 临时文件", "隐藏文件", "和文档放在同一文件夹", "这种文件不能识别"})
+            QVERIFY2(beforeCopy.contains(word), qPrintable(beforeCopy));
+        auto allDone = [&] {
+            const auto rows = page->data()->list();
+            for (const QJsonValue j : rows) if (j["waiting"].toInt()) return false;
+            return rows.size() == 6;
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(allDone(), 15000);
+        QTRY_VERIFY(!summaries.isEmpty());
+        Files files(bank());
+        QCOMPARE(files.list().size(), 6);
+        QVERIFY(QFileInfo::exists(files.place("入库的卷子/期末卷/下册/乙.docx")));
+        QVERIFY(!QFileInfo::exists(files.place("入库的卷子/期末卷/混放.png")));
+        auto findJob = [&](const QString &name) {
+            for (const QJsonValue j : page->data()->list()) if (j["title"].toString() == name) return j["id"].toInteger();
+            return qint64(0);
+        };
+        const auto a = findJob("甲") ? findJob("甲") : findJob("同内容");
+        const auto b = findJob("乙");
+        QVERIFY(a && b);
+        QCOMPARE(page->data()->drafts(a).size(), 2);
+        QVERIFY(!page->data()->drafts(a).at(1)["layout"]["unsure"].toString().isEmpty());
+        auto list = page->findChild<QListView *>("readingJobs");
+        QVERIFY(list);
+        const auto filters = page->findChildren<QComboBox *>();
+        auto filter = *std::find_if(filters.begin(), filters.end(), [](auto c) { return c->findText("只看没成的") >= 0; });
+        filter->setCurrentIndex(1);
+        QCOMPARE(list->model()->rowCount(), 1);
+        filter->setCurrentIndex(2);
+        QVERIFY(list->model()->rowCount() >= 3);
+        const auto before = bank().list().size();
+        const auto duplicate = page->data()->drafts(b).at(0)["question"].toObject();
+        auto existing = duplicate;
+        existing["subject"] = "数学";
+        bank().save(existing);
+        QString confirmed;
+        page->sheetHook = [&](QDialog &sheet) { confirmed = plain(sheet); sheet.accept(); };
+        page->act("batch.accept");
+        QTRY_COMPARE(bank().list().size(), before + 2);
+        QVERIFY(confirmed.contains("1 道没有疑问") && confirmed.contains("剩下 2 道"));
+        QCOMPARE(page->data()->job(a)["saved"].toInt(), 1);
+        QCOMPARE(page->data()->job(b)["saved"].toInt(), 0);
+        QVERIFY(paper("自造的期末卷") || paper("甲") || paper("同内容"));
+        QString report;
+        page->sheetHook = [&](QDialog &sheet) { report = plain(sheet); sheet.accept(); };
+        scanFails = false;
+        const auto broken = findJob("坏卷");
+        QVERIFY(broken);
+        const auto badPath = files.place(page->data()->job(broken)["path"].toString());
+        QVERIFY(put(badPath, word({"修好后的卷子", "一、解答题", "1．说明小鸟为什么飞到树上。"})));
+        page->act("batch.report");
+        QVERIFY(report.contains("坏卷.docx") && report.contains("占位.pdf") && report.contains("没题.docx"));
+        QTRY_COMPARE(page->data()->job(broken)["drafts"].toInt(), 1);
+    }
+
+    void folderThreeHundred() {
+        QTemporaryDir incoming;
+        for (int i = 1; i <= 300; ++i)
+            QVERIFY(put(incoming.filePath(QString("卷 %1.docx").arg(i)), word({"自造的卷", "一、解答题", QString("1．说明数字 %1 的意义。").arg(i)})));
+        w->turn(BankWindow::Import);
+        auto page = w->reading();
+        page->sheetHook = [](QDialog &sheet) { sheet.accept(); };
+        QElapsedTimer clock;
+        QTimer pulse;
+        pulse.setTimerType(Qt::PreciseTimer);
+        qint64 maxGap = 0, previous = 0;
+        int pulses = 0;
+        connect(&pulse, &QTimer::timeout, page, [&] {
+            const auto now = clock.nsecsElapsed();
+            maxGap = std::max(maxGap, now - previous);
+            previous = now;
+            ++pulses;
+        });
+        int documents = 0;
+        QEventLoop loop;
+        QTimer deadline;
+        deadline.setSingleShot(true);
+        connect(&deadline, &QTimer::timeout, &loop, &QEventLoop::quit);
+        connect(page->reading(), &ReadingQueue::changed, &loop, [&](qint64, int) {
+            if (++documents == 300) loop.quit();
+        });
+        clock.start();
+        pulse.start(2);
+        deadline.start(60000);
+        page->add({incoming.path()});
+        loop.exec();
+        pulse.stop();
+        QCOMPARE(documents, 300);
+        const auto total = clock.elapsed();
+        auto list = page->findChild<QListView *>("readingJobs");
+        QTRY_COMPARE(list->model()->rowCount(), 300);
+        auto filter = page->findChild<QComboBox *>();
+        QVERIFY(filter && filter->findText("只看没成的") == 2);
+        filter->setCurrentIndex(2);
+        QCOMPARE(list->model()->rowCount(), 0);
+        clock.restart();
+        filter->setCurrentIndex(0);
+        const auto refresh = clock.nsecsElapsed();
+        QCOMPARE(list->model()->rowCount(), 300);
+        QVERIFY(pulses > 300);
+        QVERIFY(list->viewport()->findChildren<QWidget *>().isEmpty());
+        qInfo().noquote() << QString("300 份：导入 %1 毫秒，列表刷新 %2 毫秒，2 毫秒心跳最长间隔 %3 毫秒，心跳 %4 次")
+            .arg(total).arg(refresh / 1e6, 0, 'f', 2).arg(maxGap / 1e6, 0, 'f', 2).arg(pulses);
+    }
+
+    void fourDigitYear() {
+        QFile file(":/config/recognize.json");
+        QVERIFY(file.open(QFile::ReadOnly));
+        const auto original = file.readAll();
+        auto rules = QJsonDocument::fromJson(original).object();
+        rules["question"] = rules["question"].toString().replace("{0,2}", "{0,3}");
+        const auto wider = QJsonDocument(rules).toJson(QJsonDocument::Compact);
+        auto recognize = [] {
+            const auto core = Core::blank();
+            core->set("paste.marked", "一、解答题\n1．说明纸盒的摆法。\n2024．高考数学（　　）");
+            core->set("question.recognize", "");
+            const auto recognized = QJsonDocument::fromJson(core->query("recognized")).array();
+            QList<int> numbers;
+            for (const QJsonValue q : recognized) numbers << q["number"].toInt();
+            return numbers;
+        };
+        const auto before = recognize();
+        const bool loaded = edu_config("recognize", wider.constData(), wider.size());
+        const auto after = recognize();
+        const bool restored = edu_config("recognize", original.constData(), original.size());
+        QVERIFY(loaded && restored);
+        QVERIFY(!before.contains(2024));
+        QVERIFY(after.contains(2024));
+        qInfo().noquote() << "三位规则识别题号：" << before << "，四位规则识别题号：" << after;
+    }
+
+    void largeWord() {
+        QTemporaryDir temp;
+        QByteArray file;
+        {
+            Bank seed(temp.filePath("制卷"));
+            Bank::Ids ids;
+            for (int i = 1; i <= 500; ++i) {
+                QJsonObject body{{"kind", "solution"}, {"stem", QString("说明第 %1 个纸盒的摆法。").arg(i)}};
+                if (i <= 200) {
+                    QImage image(420, 270, QImage::Format_RGB32);
+                    image.fill(QColor::fromHsv(i, 150, 210));
+                    { QPainter draw(&image); draw.drawEllipse(30, 30, 220, 200); draw.drawText(100, 130, QString::number(i)); }
+                    QByteArray png;
+                    QBuffer buffer(&png);
+                    QVERIFY(buffer.open(QIODevice::WriteOnly) && image.save(&buffer, "PNG"));
+                    const auto asset = seed.addPicture(png)["key"].toString();
+                    body["figures"] = QJsonArray{QJsonObject{{"asset", asset}, {"width", 0.35}, {"wrap", "none"}}};
+                }
+                ids << seed.save({{"subject", "数学"}, {"type_id", "solution"}, {"body", body}})["id"].toInteger();
+            }
+            QString error;
+            const auto core = Core::paper(Parts::text(seed.sheet(seed.grouped({{"title", "五百题测试卷"}}, ids), {{"place", "each"}}, false)), &error);
+            QVERIFY2(core, qPrintable(error));
+            file = core->save(EDU_WORD, &error);
+            QVERIFY2(!file.isEmpty(), qPrintable(error));
+        }
+        const auto source = temp.filePath("五百题.docx");
+        QVERIFY(put(source, file));
+        QProcess child;
+        child.start(QCoreApplication::applicationFilePath(), {"--只测大卷", source, temp.filePath("入库")});
+        QVERIFY(child.waitForFinished(150000));
+        const auto output = child.readAllStandardError();
+        qInfo().noquote() << QString::fromUtf8(output).trimmed();
+        QCOMPARE(child.exitCode(), 0);
+    }
+
     /// 主窗口的入口。没有题库时只显示引导，不自己建
     void entrance() {
         MainWindow m;
@@ -657,6 +960,18 @@ private slots:
         QCOMPARE(m.documents(), n); // 没动过的空白文档不留
         QCOMPARE(m.view()->core(), made.get());
         QVERIFY(m.isEditing());
+        m.trigger("bank.files");
+        QToolButton *lesson = nullptr;
+        for (auto b : m.bank()->materials()->findChildren<QToolButton *>()) if (b->text() == "新建学案") lesson = b;
+        QVERIFY(lesson);
+        lesson->click();
+        QVERIFY(m.isEditing());
+        auto sheet = m.sheetWindow();
+        QTRY_VERIFY(sheet->isVisible());
+        QCOMPARE(sheet->windowTitle(), QString("学案和试卷"));
+        for (auto b : sheet->findChildren<QToolButton *>()) if (b->text() == "从空白开始") b->click();
+        QTRY_VERIFY(!sheet->isVisible());
+        QVERIFY(!m.view()->core()->query("blank").isEmpty());
     }
     /// 题库里选中的题放进正在编辑的文档；左侧“组卷”列出来，能挪、能拿掉，出过的提一句
     void composing() {
@@ -753,5 +1068,11 @@ private slots:
     }
 };
 
-QTEST_MAIN(LibraryTests)
+int main(int argc, char **argv) {
+    QApplication app(argc, argv);
+    const auto args = app.arguments();
+    if (args.size() == 4 && args[1] == "--只测大卷") return int(measureLargeImport(args[2], args[3]));
+    LibraryTests tests;
+    return QTest::qExec(&tests, argc, argv);
+}
 #include "LibraryTests.moc"

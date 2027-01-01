@@ -762,7 +762,7 @@ void FilesPage::newLesson() {
             if (tree->kind() == "topic") files->setTopic({id.toInteger()}, tree->topic(), true);
             select({id.toInteger()});
         }
-        emit openAsked(path);
+        emit lessonCreated(path);
     });
     refresh();
 }

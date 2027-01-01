@@ -42,9 +42,12 @@ extension Editor {
         }
         if mode == .math { return Tip(at: "math") }
         if looksLikeFormula { return Tip(at: "formula") }
-        guard document.paragraphs[head.paragraph].question != nil else { return Tip(at: "body") }
+        guard document.paragraphs[head.paragraph].question != nil else {
+            return Tip(at: nextWritingBlank(after: head) == nil ? "body" : "lesson")
+        }
         if let gap = document.gapAnswer(at: head) { return gap.isWritten ? Tip(at: "blank", next: "gap", letter: String(gap.number + 1)) : Tip(at: "gap", letter: String(gap.number)) }
-        guard let next = document.nextBlank(after: head), let blank = document.blanks(in: next.paragraph).first(where: { $0.offset == next.offset }) else { return Tip(at: "question") }
+        guard let next = nextWritingBlank(after: head) else { return Tip(at: "question") }
+        guard let blank = document.blanks(in: next.paragraph).first(where: { $0.offset == next.offset }) else { return Tip(at: "lesson") }
         var letter: String?
         if blank.name == .option {
             var at = 0, count = 0

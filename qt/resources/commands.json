@@ -1,7 +1,7 @@
 {
   "说明": "菜单、快捷键和工具栏。快捷键里的 Ctrl 在 Mac 上是 ⌘。commands 里是界面自己处理的，或者要改名字、图标的；其余命令交给核心，名字取自 ribbon.json。spaceKeys 是按着空格再按的字母，keymap.json 里的 space+ 也算。rail 是最左边切换页面的一条。anywhere 是不在“编辑”页时也能用的，别的那时都关掉。templates 表示列出 ribbon.json 里的公式模板，快捷键在 keymap.json",
   "menus": [
-    { "title": "文件", "items": ["file.new", "file.open", "-", "file.save", "file.saveAs", "file.close", "-", "file.pdf", "file.word", "file.wsd", "file.print", "-", "file.backups"] },
+    { "title": "文件", "items": ["file.new", "file.open", "file.lesson", "-", "file.save", "file.saveAs", "file.lesson.save", "file.close", "-", "file.pdf", "file.word", "file.wsd", "file.print", "-", "file.backups"] },
     { "title": "题库", "items": ["go.edit", "bank.open", "bank.files", "bank.import", "-", "bank.collect", "-", "bank.settings"] },
     { "title": "编辑", "items": ["edit.undo", "edit.redo", "-", "edit.cut", "edit.copy", "edit.copyLatex", "edit.paste", "edit.pasteOriginal", "edit.pasteText", "edit.pasteMarked", "-", "edit.selectAll", "-", "edit.find", "edit.replace", "edit.findNext", "edit.findPrevious", "-", "edit.formatPainter", "mode.toggle", "-", "edit.fixPunctuation", "edit.fixMath", "edit.removeSpaces", "edit.joinLines", "edit.vector", "-", "dict.add", "dict.pane", "dict.manager", "insert.specialSymbol"] },
     { "title": "插入", "items": ["insert.textPage", "insert.tablePage", "insert.drawPage", "insert.section", "-", "insert.toc", "insert.toc.update", "-", "insert.bookmark", "-", "insert.footnote", "insert.endnote"] },
@@ -44,7 +44,7 @@
     "title": "从哪里开始？",
     "cards": [
       { "title": "出一道题", "note": "位置都排好了，按 Tab 依次填", "items": [ { "id": "question.new.choice", "title": "选择题" }, { "id": "question.new.fill", "title": "填空题" }, { "id": "question.new.solution", "title": "解答题" } ] },
-      { "title": "组一份卷", "note": "从题库里挑题，自动分大题、编题号", "items": [ { "id": "file.sample", "title": "看看示例卷" }, { "id": "bank.open", "title": "去题库选题" } ] },
+      { "title": "写学案或组卷", "note": "照着结构填，或从题库挑题", "items": [ { "id": "file.sample", "title": "看看示例卷" }, { "id": "file.lesson", "title": "套用模板" }, { "id": "bank.open", "title": "去题库选题" } ] },
       { "title": "识别一份卷子", "note": "把 Word、PDF、照片里的题收进题库", "items": [ { "id": "bank.import", "title": "选卷子" } ] },
       { "title": "打开已有的文件", "note": "EE 的 .wsd、Word、.edudoc 都能直接打开", "items": [ { "id": "guide.ee", "title": "用惯 EE 的先看" }, { "id": "file.open", "title": "打开…" } ] } ],
     "foot": "也可以直接打字"
@@ -62,6 +62,8 @@
     "letter.vector": { "title": "往前逐字写成向量（空格＋V）" },
     "dict.add": { "title": "添加到词典…", "key": "Ctrl+D" },
     "file.new": { "title": "新建", "key": "Ctrl+N", "icon": "new" },
+    "file.lesson": { "title": "学案和试卷…" },
+    "file.lesson.save": { "title": "存成学案模板…" },
     "file.sample": { "title": "看看示例卷" },
     "guide.start": { "title": "出题、组卷教程", "page": "组卷教程" },
     "guide.ee": { "title": "从 EE 过来先看这页", "page": "从EE过来" },

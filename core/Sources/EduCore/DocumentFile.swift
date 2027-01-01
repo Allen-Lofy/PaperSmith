@@ -12,7 +12,7 @@ public struct DocumentFile: Codable {
         case notDocument, newerVersion(Int), damaged(String)
         public var errorDescription: String? {
             switch self {
-            case .notDocument: "这不是 PaperSmith 文档"
+            case .notDocument: "文件坏了，或者不是能打开的文档"
             case .damaged(let place): "文件内容有误，位置：\(place)"
             case .newerVersion(let v): "文件由更新的版本创建（格式 \(v)），请先更新 PaperSmith"
             }

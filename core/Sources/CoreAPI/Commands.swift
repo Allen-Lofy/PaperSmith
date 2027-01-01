@@ -107,7 +107,7 @@ enum Commands {
             if !head.path.isEmpty { return e.move(e.document.nextSlot(from: head), extend: false) }
             // 有几个空的填空题，写完一个空的答案就补上分号，接着写下一个空的
             if e.text.isEmpty, let gap = e.document.gapAnswer(at: head), gap.isWritten { e.mode = .normal; e.type(gap.mark); return true }
-            if e.text.isEmpty, let next = e.document.nextBlank(after: head) { return e.move(next, extend: false) }
+            if e.text.isEmpty, let next = e.nextWritingBlank(after: head) { return e.move(next, extend: false) }
             if p.kind == .options || (p.kind == .stem && head.offset == 0 && e.text.isEmpty) {
                 e.edit { d, s in let caret = d.clear(s); return CaretSelection(d.insertOption(at: caret) ?? caret) }
             } else { e.replaceSelection(with: [.tab]) }

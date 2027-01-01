@@ -1,0 +1,135 @@
+{
+  "说明": "在 templates 里加一项就能选用。heading 是大标题灰字，subtitle 留空就不放副标题。块可以有现成文字、空正文和试题；文字里 $…$ 是公式，＿＿＿ 或 {{blank:1}} 是填空横线，blanks 里的 answer 按横线顺序填写。试题的 kind 用 questions.json 的 id。",
+  "templates": [
+    {
+      "id": "new-lesson", "title": "新授课学案", "group": "学案",
+      "note": "预习、梳理、例题、检测到作业，一课时",
+      "heading": "写本节课题名称（建议注明年级和章节）", "subtitle": "班级：＿＿＿＿　姓名：＿＿＿＿　日期：＿＿＿＿",
+      "blocks": [
+        {"title": "学习目标", "hint": "写 2～3 条可检测目标，用“会求、能判断”等动词", "lines": 2},
+        {"title": "课前预习", "hint": "放 2～3 个旧知回顾或教材思考题，5 分钟内能答完", "lines": 3},
+        {"title": "知识梳理", "hint": "把核心定义、公式和成立条件挖空，留给学生边学边填", "lines": 4},
+        {"title": "例题", "questions": [{"kind": "solution", "count": 2}]},
+        {"title": "变式", "questions": [{"kind": "solution", "count": 2}]},
+        {"title": "课堂检测", "questions": [{"kind": "choice", "count": 2}, {"kind": "fill", "count": 1}, {"kind": "solution", "count": 1}]},
+        {"title": "课堂小结", "hint": "留给学生概括本节核心公式和 1～2 个易错点", "lines": 2},
+        {"title": "课后作业", "questions": [{"kind": "choice", "count": 3}, {"kind": "fill", "count": 2}, {"kind": "solution", "count": 2}]}
+      ]
+    },
+    {
+      "id": "review-lesson", "title": "复习课学案", "group": "学案",
+      "note": "知识网络、易错点，再按题型练",
+      "heading": "写复习单元或章节名称（如：第×章 单元复习）", "subtitle": "班级：＿＿＿＿　姓名：＿＿＿＿　日期：＿＿＿＿",
+      "blocks": [
+        {"title": "复习目标", "hint": "写清本节要打通的 2～3 个核心考点和高频方法", "lines": 2},
+        {"title": "知识网络", "hint": "按主线列出本章概念与公式联系，关键处挖空补全", "lines": 4},
+        {"title": "易错提醒", "hint": "列 3～4 个常踩坑点，如定义域、符号、分类遗漏", "lines": 3},
+        {"title": "题型分类", "questions": [{"kind": "solution", "count": 3}]},
+        {"title": "变式", "questions": [{"kind": "choice", "count": 1}, {"kind": "fill", "count": 1}, {"kind": "solution", "count": 1}]},
+        {"title": "复习小结", "hint": "用 2～3 句话总结题型识别标志和首选切入方法", "lines": 2},
+        {"title": "课后巩固", "questions": [{"kind": "choice", "count": 2}, {"kind": "fill", "count": 2}, {"kind": "solution", "count": 2}]}
+      ]
+    },
+    {
+      "id": "paper-review", "title": "试卷讲评课", "group": "学案",
+      "note": "考情、错因，精讲错题再变式订正",
+      "heading": "写讲评考试名称（如：第×次月考数学讲评）", "subtitle": "班级：＿＿＿＿　姓名：＿＿＿＿　日期：＿＿＿＿",
+      "blocks": [
+        {"title": "考情", "text": "本次得分：{{blank:1}} 分　班级均分：{{blank:2}} 分　最高分：{{blank:3}} 分\n高频失分题号：{{blank:4}}。"},
+        {"title": "错因", "hint": "按概念、审题、计算、思路归类错因，写 3～4 条", "lines": 3},
+        {"title": "典型题", "questions": [{"kind": "choice", "count": 2}, {"kind": "fill", "count": 1}, {"kind": "solution", "count": 2}]},
+        {"title": "变式", "questions": [{"kind": "choice", "count": 1}, {"kind": "fill", "count": 1}, {"kind": "solution", "count": 1}]},
+        {"title": "订正", "hint": "写明错题订正要求与提交时间，留足学生改错空间", "text": "错题题号：{{blank:1}}　错因：{{blank:2}}（概念 / 审题 / 计算 / 思路）\n正确解答与反思：", "lines": 3}
+      ]
+    },
+    {
+      "id": "topic-breakthrough", "title": "专题突破", "group": "学案",
+      "note": "只讲一个方法，讲透再分层练",
+      "heading": "写专题名称（如：专题× 重难点突破）", "subtitle": "班级：＿＿＿＿　姓名：＿＿＿＿　日期：＿＿＿＿",
+      "blocks": [
+        {"title": "专题目标", "hint": "写 1～2 条本专题要攻克的具体题型或核心方法", "lines": 2},
+        {"title": "方法提炼", "hint": "写清题型特征、解题步骤与二级结论，3～4 条为宜", "lines": 3},
+        {"title": "例题", "questions": [{"kind": "solution", "count": 3}]},
+        {"title": "变式", "questions": [{"kind": "choice", "count": 1}, {"kind": "fill", "count": 1}, {"kind": "solution", "count": 2}]},
+        {"title": "方法小结", "hint": "归纳“见何条件想何法”和最易漏掉的边界情况", "lines": 2},
+        {"title": "专题训练", "questions": [{"kind": "choice", "count": 2}, {"kind": "fill", "count": 2}, {"kind": "solution", "count": 2}]}
+      ]
+    },
+    {
+      "id": "exercise-lesson", "title": "习题课", "group": "学案",
+      "note": "基础过关、例题规范、能力提升",
+      "heading": "写习题课课题（如：第×节 习题课）", "subtitle": "班级：＿＿＿＿　姓名：＿＿＿＿　日期：＿＿＿＿",
+      "blocks": [
+        {"title": "热身回顾", "hint": "列 2～3 条本节用到的公式或性质，开课 3 分钟速过", "lines": 2},
+        {"title": "基础过关", "questions": [{"kind": "choice", "count": 3}, {"kind": "fill", "count": 2}]},
+        {"title": "例题", "questions": [{"kind": "solution", "count": 2}]},
+        {"title": "变式", "questions": [{"kind": "solution", "count": 2}]},
+        {"title": "能力提升", "questions": [{"kind": "choice", "count": 1}, {"kind": "fill", "count": 1}, {"kind": "solution", "count": 1}]},
+        {"title": "解题反思", "hint": "写 2 条本节课反复出现的失分习惯或提速技巧", "lines": 2},
+        {"title": "课后作业", "questions": [{"kind": "choice", "count": 2}, {"kind": "fill", "count": 2}, {"kind": "solution", "count": 2}]}
+      ]
+    },
+    {
+      "id": "one-page-handout", "title": "一页纸小讲义", "group": "学案",
+      "note": "一道例题加几道小练，A4 一面",
+      "heading": "写小讲义主题（一句话说清核心考点）", "subtitle": "班级：＿＿＿＿　姓名：＿＿＿＿",
+      "blocks": [
+        {"title": "核心要点", "hint": "精炼写 3～4 行核心结论或解题口诀，切忌大段抄书", "lines": 3},
+        {"title": "例题", "questions": [{"kind": "solution", "count": 1}]},
+        {"title": "变式", "questions": [{"kind": "fill", "count": 1}, {"kind": "solution", "count": 1}]},
+        {"title": "即时小练", "questions": [{"kind": "choice", "count": 2}, {"kind": "fill", "count": 1}]}
+      ]
+    },
+    {
+      "id": "gaokao-19", "title": "新高考 19 题卷", "group": "试卷",
+      "note": "8、3、3、5 道，共 150 分",
+      "heading": "写试卷名称（如：高三数学模拟测试卷）", "subtitle": "本试卷满分 150 分，考试用时 120 分钟",
+      "blocks": [
+        {"title": "单选题", "questions": [{"kind": "choice", "count": 8, "points": 5}]},
+        {"title": "多选题", "questions": [{"kind": "multi", "count": 3, "points": 6}]},
+        {"title": "填空题", "questions": [{"kind": "fill", "count": 3, "points": 5}]},
+        {"title": "解答题", "questions": [{"kind": "solution", "count": 1, "points": 13}, {"kind": "solution", "count": 2, "points": 15}, {"kind": "solution", "count": 2, "points": 17}]}
+      ]
+    },
+    {
+      "id": "unit-test-100", "title": "单元检测卷", "group": "试卷",
+      "note": "16 题，100 分，45～60 分钟",
+      "heading": "写单元名称（如：第×章 单元检测卷）", "subtitle": "本试卷满分 100 分，建议用时 45～60 分钟",
+      "blocks": [
+        {"title": "单选题", "questions": [{"kind": "choice", "count": 8, "points": 4}]},
+        {"title": "填空题", "questions": [{"kind": "fill", "count": 4, "points": 4}]},
+        {"title": "解答题", "questions": [{"kind": "solution", "count": 1, "points": 10}, {"kind": "solution", "count": 1, "points": 12}, {"kind": "solution", "count": 1, "points": 14}, {"kind": "solution", "count": 1, "points": 16}]}
+      ]
+    },
+    {
+      "id": "weekend-homework", "title": "周末作业", "group": "试卷",
+      "note": "13 题，80 分，约 40 分钟",
+      "heading": "写周次与主题（如：第×周数学周末作业）", "subtitle": "满分 80 分　建议用时 40 分钟",
+      "blocks": [
+        {"title": "单选题", "questions": [{"kind": "choice", "count": 6, "points": 5}]},
+        {"title": "填空题", "questions": [{"kind": "fill", "count": 4, "points": 5}]},
+        {"title": "解答题", "questions": [{"kind": "solution", "count": 1, "points": 8}, {"kind": "solution", "count": 1, "points": 10}, {"kind": "solution", "count": 1, "points": 12}]}
+      ]
+    },
+    {
+      "id": "class-quiz", "title": "随堂小测", "group": "试卷",
+      "note": "5 题，30 分，10 分钟",
+      "heading": "写小测主题（如：第×节 随堂小测）", "subtitle": "满分 30 分　建议用时 10 分钟",
+      "blocks": [
+        {"title": "单选题", "questions": [{"kind": "choice", "count": 2, "points": 5}]},
+        {"title": "填空题", "questions": [{"kind": "fill", "count": 2, "points": 5}]},
+        {"title": "解答题", "questions": [{"kind": "solution", "count": 1, "points": 10}]}
+      ]
+    },
+    {
+      "id": "zhongkao-120", "title": "初中中考样式卷", "group": "试卷",
+      "note": "23 题，120 分；各地不同，按本地改",
+      "heading": "写试卷名称（如：九年级数学中考模拟卷）", "subtitle": "本试卷满分 120 分，考试用时 120 分钟",
+      "blocks": [
+        {"title": "单选题", "questions": [{"kind": "choice", "count": 10, "points": 3}]},
+        {"title": "填空题", "questions": [{"kind": "fill", "count": 5, "points": 3}]},
+        {"title": "解答题", "questions": [{"kind": "solution", "count": 1, "points": 8}, {"kind": "solution", "count": 4, "points": 9}, {"kind": "solution", "count": 2, "points": 10}, {"kind": "solution", "count": 1, "points": 11}]}
+      ]
+    }
+  ]
+}

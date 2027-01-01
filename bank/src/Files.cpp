@@ -105,14 +105,17 @@ QJsonObject Files::scan(const Progress &progress) {
     for (qsizetype i = 0; i < seen.size(); ++i) {
         auto &now = seen[i];
         const auto &info = now.entry.info;
+        auto hashFile = [&] {
+            return digest(info, progress ? std::function<bool()>([&] { return progress(i, seen.size()); }) : std::function<bool()>{});
+        };
         if (now.old >= 0) {
             const auto &old = before[now.old];
             if (old.size == now.size && old.time == now.time) now.hash = old.hash;
             // 正在写、读不了的先照旧，下次再看，别的文件不受影响
-            else try { now.hash = digest(info); } catch (const BankError &) { busy << now.entry.path; std::tie(now.size, now.time, now.hash) = std::tuple(old.size, old.time, old.hash); }
+            else try { now.hash = hashFile(); } catch (const BankError &) { busy << now.entry.path; std::tie(now.size, now.time, now.hash) = std::tuple(old.size, old.time, old.hash); }
         } else {
             // 找回原路径也要核对内容，免得同名的新文件继承旧关联。
-            try { now.hash = digest(info); } catch (const BankError &) { busy << now.entry.path; now.isBusy = true; report(i + 1); continue; }
+            try { now.hash = hashFile(); } catch (const BankError &) { busy << now.entry.path; now.isBusy = true; report(i + 1); continue; }
             const auto matches = missing.values(now.entry.path);
             for (const auto at : matches) {
                 if (before[at].hash != now.hash) continue;
@@ -120,6 +123,7 @@ QJsonObject Files::scan(const Progress &progress) {
                 now.old = at;
             }
         }
+        if (now.hash.isEmpty()) fail("已取消扫描资料");
         if (now.old >= 0) used[now.old] = true;
         else remember(newByHash, now.hash, i);
         report(i + 1);
@@ -135,7 +139,7 @@ QJsonObject Files::scan(const Progress &progress) {
 
     QJsonArray added, removed, moved, changed;
     bool didChange = madeRoot;
-    Transaction step(db);
+    Transaction step(db, true);
     Query newest(db, "SELECT coalesce(max(scan_group), 0) + 1 FROM material_files");
     newest.next();
     const auto group = newest.number(0);

@@ -511,6 +511,8 @@ extension Commands {
         add("question.boxes") { $0.sheet = AnswerBoxesSheet() }
         add("insert.answers") { $0.sheet = AnswerSheetSheet() }
         add("show.hidden") { $0.sheet = HiddenKindsSheet() }
+        add("file.lesson", isEnabled: { !$0.isDrawing }) { $0.sheet = LessonSheet() }
+        add("file.lesson.save", isEnabled: { !$0.isDrawing && $0.query("blank") == nil }) { $0.sheet = SaveLessonSheet($0) }
         add("file.print") { $0.sheet = ImpositionSheet($0) }
         add("search.organize") { $0.sheet = PresetSheet() }
         if let rules = settings.recognize { add("question.batch") { $0.sheet = RecognizeSheet($0, rules) } }

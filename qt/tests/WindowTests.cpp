@@ -1056,6 +1056,66 @@ private slots:
             QVERIFY2(!text.isEmpty() && !text.contains('{'), at);
         }
     }
+    void lessonTemplates() {
+        auto start = window->findChild<StartPanel *>();
+        QTRY_VERIFY(start && start->isVisible());
+        press(start, "套用模板");
+        auto sheet = window->sheetWindow();
+        QTRY_VERIFY(sheet->isVisible());
+        QCOMPARE(sheet->windowTitle(), QString("学案和试卷"));
+        QCOMPARE(sheet->pageCount(), 1);
+        press(sheet, "从空白开始");
+        QVERIFY(!sheet->isVisible());
+        QVERIFY(!core()->query("blank").isEmpty());
+
+        press(start, "套用模板");
+        press(sheet, "用这个");
+        QCOMPARE(ask("questions")["questions"].toArray().size(), 15);
+        // 大标题、11 处正文、15 道题里的空，一处不漏
+        const int spaces = 91;
+        for (int i = 0; i < spaces; ++i) {
+            view()->insert(QString("填写%1处").arg(i));
+            if (i < spaces - 1) QTest::keyClick(view(), Qt::Key_Tab);
+        }
+        const auto filled = plain();
+        qsizetype place = -1;
+        for (int i = 0; i < spaces; ++i) {
+            const auto at = filled.indexOf(QString("填写%1处").arg(i));
+            QVERIFY2(at > place, qPrintable(filled));
+            place = at;
+        }
+        QVERIFY(filled.startsWith("填写0处"));
+        QVERIFY(filled.endsWith(QString("【解析】填写%1处").arg(spaces - 1)));
+
+        window->run("file.lesson.save");
+        QTRY_COMPARE(sheet->windowTitle(), QString("存成学案模板"));
+        window->change("form.sheet./名称", "窗口测试学案");
+        press(sheet, "保存");
+        const auto saved = Storage::path("学案和试卷/窗口测试学案.json");
+        QVERIFY(QFile::exists(saved));
+        Storage::load();
+        window->run("file.new");
+        window->run("file.lesson");
+        QTRY_COMPARE(sheet->windowTitle(), QString("学案和试卷"));
+        QLabel *card = nullptr;
+        for (auto label : sheet->findChildren<QLabel *>("cardTitle")) if (label->text() == "窗口测试学案") card = label;
+        QVERIFY(card);
+        QTest::mouseClick(card->parentWidget(), Qt::LeftButton);
+        press(sheet, "用这个");
+        QCOMPARE(plain(), filled);
+
+        window->run("file.lesson");
+        const auto trash = folder.filePath("废纸篓中的学案.json");
+        const auto move = Storage::toTrash;
+        Storage::toTrash = [&](const QString &path) { return QFile::rename(path, trash); };
+        auto remove = named(sheet, "删除");
+        if (remove) remove->click();
+        Storage::toTrash = move;
+        QVERIFY(remove);
+        QVERIFY(QFile::exists(trash));
+        QVERIFY(!QFile::exists(saved));
+        QVERIFY(!named(sheet, "删除"));
+    }
     void samplePaper() {
         window->trigger("file.sample");
         const auto text = plain();

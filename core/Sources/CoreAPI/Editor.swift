@@ -56,6 +56,8 @@ public final class Editor {
     var exported: Data?
     /// 画布、画笔、工具，见 Drawing/Board.swift
     var session = DrawSession()
+    /// 这次套用的模板从哪一段到哪一段，Tab 只在里面走
+    var lessonRanges: [UUID: UUID] = [:]
     /// 接下来画的表格线
     var tableLine = Table.Cell.Line.standard
     /// 上下移动时保持的横向位置
@@ -131,6 +133,7 @@ public final class Editor {
         options.marks = marks ? settings.color("mark") : nil
         options.guides = guides
         options.prompts = guides ? settings.prompts : [:]
+        if guides { options.writingHints = settings.lessonFields(in: layout.document).hints }
         options.categoryColors = [.one: settings.color("class1"), .two: settings.color("class2"), .three: settings.color("class3")]
         options.answerGuide = settings.color("class1")
         options.analysisGuide = settings.color("redPen")

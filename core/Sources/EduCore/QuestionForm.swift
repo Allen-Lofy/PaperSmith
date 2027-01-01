@@ -36,7 +36,8 @@ public extension Document {
         if isUnanswered(index) { return [Blank(name: p.kind == .stem ? .part : p.kind == .analysis ? .analysis : gapCount(of: index) > 1 ? .answers : .answer, offset: labelLength(of: index))] }
         if p.kind == .questionTitle {
             // 除了答题括号、横线和句号，什么都还没写
-            let words = p.content.compactMap(\.run?.text).joined().filter { !$0.isWhitespace }, boxes = p.content.filter { $0.run == nil }
+            let content = p.content.slice(scoreLeadLength(at: index)..<p.content.length)
+            let words = content.compactMap(\.run?.text).joined().filter { !$0.isWhitespace }, boxes = content.filter { $0.run == nil }
             let isFill = boxes.allSatisfy { if case .blank = $0 { true } else if case .fill = $0 { true } else { false } }
             guard ["", "。", Self.manyMark, Self.manyMark + "。"].contains(words) || isFill && words.allSatisfy({ "，、；。".contains($0) }), boxes.count <= 1 || isFill else { return [] }
             switch boxes.first {

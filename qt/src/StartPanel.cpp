@@ -1,4 +1,5 @@
 #include "StartPanel.h"
+#include "Help.h"
 #include <QHBoxLayout>
 #include <QJsonArray>
 #include <QLabel>
@@ -38,7 +39,9 @@ StartPanel::StartPanel(const QJsonObject &config, QWidget *parent) : QWidget(par
         row->addLayout(words, 1);
         for (const QJsonValue item : card["items"].toArray()) {
             auto b = button(item["title"].toString(), "startButton");
-            connect(b, &QToolButton::clicked, this, [this, id = item["id"].toString()] { emit triggered(id); });
+            const auto id = item["id"].toString();
+            b->setToolTip(Help::say(id));
+            connect(b, &QToolButton::clicked, this, [this, id] { emit triggered(id); });
             row->addWidget(b);
         }
         column->addWidget(box);

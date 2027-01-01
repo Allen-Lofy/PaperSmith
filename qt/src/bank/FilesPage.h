@@ -101,6 +101,7 @@ public:
     std::function<void(QDialog &)> sheetHook;
 signals:
     void said(const QString &text, bool isProblem);
+    void lessonCreated(const QString &path);
     void openAsked(const QString &file);
     void collectAsked(qint64 file, const QString &path);
     /// 识别 PDF、图片里的题

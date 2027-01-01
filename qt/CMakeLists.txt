@@ -72,7 +72,7 @@ qt_add_library(ui STATIC
   src/bank/FilesPage.cpp src/bank/FilesPage.h src/bank/SystemFile.cpp src/bank/SystemFile.h src/bank/SystemFileParts.h
   src/bank/CollectSheet.cpp src/bank/CollectSheet.h src/bank/PaperPane.cpp src/bank/PaperPane.h src/bank/BankSettings.cpp src/bank/BankSettings.h src/bank/BankWindow.cpp src/bank/BankWindow.h
   src/bank/ReadingQueue.cpp src/bank/ReadingQueue.h src/bank/DocIntake.cpp src/bank/DocIntake.h
-  src/bank/DraftHelper.cpp src/bank/DraftHelper.h src/bank/DraftAnswers.cpp src/bank/DraftAnswers.h src/bank/Solving.cpp src/bank/Solving.h src/bank/QuestionSolver.cpp src/bank/QuestionSolver.h src/bank/QueueRetry.h src/bank/AiSheet.cpp src/bank/AiSheet.h src/bank/ReadingPage.cpp src/bank/ReadingPage.h src/bank/ScanView.cpp src/bank/ScanView.h)
+  src/bank/DraftHelper.cpp src/bank/DraftHelper.h src/bank/DraftAnswers.cpp src/bank/DraftAnswers.h src/bank/Solving.cpp src/bank/Solving.h src/bank/QuestionSolver.cpp src/bank/QuestionSolver.h src/bank/QueueRetry.h src/bank/AiSheet.cpp src/bank/AiSheet.h src/bank/ReadingPage.cpp src/bank/ReadingPage.h src/bank/ReadingBatch.cpp src/bank/ScanView.cpp src/bank/ScanView.h)
 target_include_directories(ui PUBLIC src src/bank src/play)
 target_link_libraries(ui PUBLIC core bank scan Qt6::Widgets Qt6::Svg Qt6::PrintSupport)
 if(APPLE)
@@ -99,7 +99,7 @@ foreach(icon ${ICONS})
   string(REPLACE resources/ "" file ${icon})
   set_source_files_properties(${icon} PROPERTIES QT_RESOURCE_ALIAS ${file})
 endforeach()
-foreach(name play mathlook hints questions)
+foreach(name play mathlook hints questions lessons)
   set_source_files_properties(resources/${name}.json PROPERTIES QT_RESOURCE_ALIAS config/${name}.json)
   list(APPEND CONFIG resources/${name}.json)
 endforeach()

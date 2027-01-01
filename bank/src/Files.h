@@ -1,6 +1,8 @@
 #pragma once
 #include "Bank.h"
 #include <QObject>
+#include <QHash>
+#include <QSet>
 #include <functional>
 
 /// 资料：题库文件夹里的“资料/”，老师自己的学案、原卷、课件。
@@ -47,6 +49,11 @@ public:
     /// 先写成临时文件，完整了再改名；中途停下已经放好的留着，不留半个文件。返回 {added: [id], skipped: [{path, why}], isStopped}
     QJsonObject copyIn(const QStringList &sources, const QString &folder, const Progress &progress = {});
 
+    /// 放卷子时按内容复用已有资料。落盘前记下完整文件的位置和摘要，重新打开能接着收。
+    qint64 copyForReading(const QString &source, const QString &target, qint64 item, QString prepared,
+                          QByteArray hash, const std::function<void(const QString &, const QByteArray &)> &remember,
+                          const Progress &progress = {});
+
     // ---- 整理 ----
 
     /// 返回新的路径
@@ -82,6 +89,7 @@ private:
     void link(qint64 file, const Bank::Ids &questions, bool notify);
     Bank &bank;
     QString directory;
+    QHash<QString, QSet<QString>> readingNames;
     void relocate(const QString &from, const QString &to, bool tree);
     qint64 record(const QString &path, qint64 size, qint64 modified, const QByteArray &hash);
 };

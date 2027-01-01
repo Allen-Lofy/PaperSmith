@@ -23,6 +23,6 @@ QFileInfoList children(const QString &dir);
 QList<Entry> walk(const QString &root, bool bestEffort = false);
 QString kind(const QString &path);
 qint64 modified(const QFileInfo &info);
-QByteArray digest(const QFileInfo &info);
+QByteArray digest(const QFileInfo &info, const std::function<bool()> &running = {});
 bool nameLess(const QString &a, const QString &b);
 }

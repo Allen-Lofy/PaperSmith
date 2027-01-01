@@ -46,12 +46,12 @@ private:
 /// 要么全做完，要么一点不留。没有 commit 就离开时自动撤回；可以套着用
 class Transaction {
 public:
-    explicit Transaction(sqlite3 *db);
+    explicit Transaction(sqlite3 *db, bool writes = false);
     ~Transaction();
     void commit();
 private:
     sqlite3 *db;
-    bool isDone = false;
+    bool isDone = false, immediate = false;
 };
 
 void execute(sqlite3 *db, const char *sql);

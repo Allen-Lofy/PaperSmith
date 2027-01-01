@@ -145,6 +145,7 @@ void BankWindow::build() {
     shelf = new FilesPage;
     connect(shelf, &FilesPage::said, this, &BankWindow::say);
     connect(shelf, &FilesPage::openAsked, this, &BankWindow::fileOpened);
+    connect(shelf, &FilesPage::lessonCreated, this, &BankWindow::lessonCreated);
     connect(shelf, &FilesPage::moved, this, &BankWindow::fileMoved);
     connect(shelf, &FilesPage::collectAsked, this, [this](qint64, const QString &place) { collectFile(place); });
     connect(shelf, &FilesPage::questionsAsked, this, [this](const Bank::Ids &ids) { turn(Browse); find->clear(); tag.clear(); tree->go("all"); list_(); list->select(ids); });

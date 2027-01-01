@@ -100,7 +100,7 @@ jobs:
           cmake -S qt -B qt/build -G Ninja
           cmake --build qt/build
           cp core/.build/windows/CoreAPI.dll qt/build/
-          mkdir -p qt/build/fonts && cp qt/resources/fonts/* qt/build/fonts/
+          mkdir -p qt/build/fonts && cp qt/resources/fonts/*.* qt/build/fonts/
       - name: 界面测试
         timeout-minutes: 5
         run: |

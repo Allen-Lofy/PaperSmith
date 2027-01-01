@@ -29,6 +29,8 @@ QByteArray Query::bytes(int c) const { const auto b = static_cast<const char *>(
 
 void execute(sqlite3 *db, const char *sql) { check(db, sqlite3_exec(db, sql, nullptr, nullptr, nullptr)); }
 
-Transaction::Transaction(sqlite3 *db) : db(db) { execute(db, "SAVEPOINT step"); }
-Transaction::~Transaction() { if (!isDone) sqlite3_exec(db, "ROLLBACK TO step; RELEASE step", nullptr, nullptr, nullptr); }
-void Transaction::commit() { execute(db, "RELEASE step"); isDone = true; }
+Transaction::Transaction(sqlite3 *db, bool writes) : db(db), immediate(writes && sqlite3_get_autocommit(db)) {
+    execute(db, immediate ? "BEGIN IMMEDIATE" : "SAVEPOINT step");
+}
+Transaction::~Transaction() { if (!isDone) sqlite3_exec(db, immediate ? "ROLLBACK" : "ROLLBACK TO step; RELEASE step", nullptr, nullptr, nullptr); }
+void Transaction::commit() { execute(db, immediate ? "COMMIT" : "RELEASE step"); isDone = true; }

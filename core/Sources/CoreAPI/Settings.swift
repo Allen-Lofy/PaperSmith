@@ -51,6 +51,7 @@ final class Settings {
     struct Start: Decodable { var id: String, title: String, body: BankPaper.Body, lines: [String]? }
     private struct Starts: Decodable { var starts: [Start], prompts: [String: String]? }
     var starts: [Start] = []
+    var lessons: [Lesson] = []
     /// 空着的地方显示的提示字，名字见 Document.Blank
     var prompts: [Document.Blank.Name: String] = [:]
     var ornaments: [Ornament] = [], presets: [SearchPreset] = [], studentCheck: StudentCheck?
@@ -98,6 +99,7 @@ final class Settings {
             case "drawing": (table, drawing) = (try read(TableOnly.self).table, try read(DrawingConfig.self))
             case "input": studentCheck = try read(Input.self).studentCheck
             case "search": presets = try read(Search.self).presets
+            case "lessons": lessons = try read(Lessons.self).templates
             case "questions":
                 let all = try read(Starts.self)
                 starts = all.starts

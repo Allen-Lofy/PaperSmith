@@ -294,6 +294,35 @@ CREATE TABLE draft_help (
     PRIMARY KEY (draft_id, kind)
 );
 )sql",
+        // 第 10 版：整批放卷的清单和已经复制的位置。
+        R"sql(
+CREATE INDEX material_live_hash ON material_files(hash) WHERE missing = 0;
+ALTER TABLE reading_jobs ADD COLUMN needs_open INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE reading_jobs ADD COLUMN collected_paper INTEGER REFERENCES papers(id) ON DELETE SET NULL;
+CREATE TABLE reading_batches (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    title TEXT NOT NULL,
+    defaults TEXT NOT NULL,
+    skipped TEXT NOT NULL
+);
+CREATE TABLE reading_batch_items (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    batch INTEGER NOT NULL REFERENCES reading_batches(id) ON DELETE CASCADE,
+    sources TEXT NOT NULL,
+    target TEXT NOT NULL,
+    prepared TEXT NOT NULL DEFAULT '',
+    hash BLOB,
+    photos BLOB,
+    assembled_hash BLOB,
+    job INTEGER REFERENCES reading_jobs(id) ON DELETE SET NULL,
+    error TEXT NOT NULL DEFAULT '',
+    pending INTEGER NOT NULL DEFAULT 1
+);
+CREATE INDEX reading_batch_pending ON reading_batch_items(pending, id);
+CREATE INDEX reading_batch_items_batch ON reading_batch_items(batch, id);
+CREATE INDEX reading_batch_items_job ON reading_batch_items(job);
+CREATE INDEX reading_batch_photo_set ON reading_batch_items(photos) WHERE photos IS NOT NULL;
+)sql",
     };
     return all;
 }

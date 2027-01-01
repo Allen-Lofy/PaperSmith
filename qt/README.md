@@ -16,7 +16,7 @@
 | `src/MainWindow` | 菜单、工具栏、打开和保存 |
 | `src/Ribbon` | 功能区，页签和按钮全部读 `ribbon.json` |
 | `src/FormView` | 照核心给的说明画一串控件：选项、数字、颜色、卡片、小图、表格。右侧栏和各个窗口都用它 |
-| `src/SheetWindow` | 弹出的窗口，内容是 `FormView`，拼版时左边加纸面预览 |
+| `src/SheetWindow` | 弹出的窗口，内容是 `FormView`，拼版和学案模板时旁边加纸面预览 |
 | `src/Side` | 左侧导航、右侧栏 |
 | `src/StartPanel` | 白纸上的开头，卡片写在 `resources/commands.json` 的 `start` |
 | `src/MathGuide` | 打数学时右下角的小抄，内容在 `resources/help.json` 的 `math` |
@@ -28,7 +28,7 @@
 | `src/Theme` | 读 `theme.json`，生成样式表和图标 |
 | `src/Platform` | 只有某个系统才有的东西，和 GeoSketch 的剪贴板格式、打开方式也在这里 |
 | `src/play/` | 播放：`Player` 全屏窗口和翻页、步骤、滚动，`Effects` 入场和换页的画法，`Ink` 画笔，`MediaView`（`Media_mac.mm`、`Media_win.cpp`）放音视频，`MediaBar` 是控件，`Playing` 把核心给的步骤接过来。效果的名字、画笔、时间都在 `play.json` |
-| `src/bank/` | 题库，嵌在主窗口里，左边那条切换：`BankWindow` 是外壳，`BankTree`、`QuestionList`、`BankSide` 是左中右三栏，`QuestionSheet` 改题，`PaperPane` 是编辑页左侧的“组卷”，`CollectSheet` 从编辑器收题，`FilesPage` 是资料页和加文件的窗口，`SystemFile_*` 靠系统看资料的样子、取文字、打开，`BankSettings` 设置。入库：`ReadingPage` 是入库页，`ScanView` 画原卷、题框和可拖的配图框，`ReadingQueue` 在后台排队识别，`DocIntake` 在本机认 Word、`.wsd`、`.edudoc`，`DraftHelper` 在后台写解析、重绘配图，`Solving` 是写解析要问哪几遍，`DraftAnswers` 读它们的回答，`QuestionSolver` 是编辑页的“AI 写解析”，`AiSheet` 填识别服务和两个开关。规则和数据在 [bank/](../bank/README.md) |
+| `src/bank/` | 题库，嵌在主窗口里，左边那条切换：`BankWindow` 是外壳，`BankTree`、`QuestionList`、`BankSide` 是左中右三栏，`QuestionSheet` 改题，`PaperPane` 是编辑页左侧的“组卷”，`CollectSheet` 从编辑器收题，`FilesPage` 是资料页和加文件的窗口，`SystemFile_*` 靠系统看资料的样子、取文字、打开，`BankSettings` 设置。入库：`ReadingPage` 是入库页（选文件夹、后台复制、导入汇总在 `ReadingBatch.cpp`），`ScanView` 画原卷、题框和可拖的配图框，`ReadingQueue` 在后台排队识别，`DocIntake` 在本机认 Word、`.wsd`、`.edudoc`，`DraftHelper` 在后台写解析、重绘配图，`Solving` 是写解析要问哪几遍，`DraftAnswers` 读它们的回答，`QuestionSolver` 是编辑页的“AI 写解析”，`AiSheet` 填识别服务和两个开关。规则和数据在 [bank/](../bank/README.md) |
 | `src/scan/` | 认卷子，不依赖界面：`PdfPages_*` 把 PDF 画成图，`Layout` 找行和图，`Clean` 分版、盖姓名栏、去彩色笔迹、认答题纸，`Reader` 准备图片、对行、裁配图、比较两遍的结果，`Reading` 是一页的流程，`Reply` 把回答变成题目，`Ai` 和 `Web_*` 发请求。提示词是 `reading.txt`、`closeup.txt`、`judging.txt`、`small.txt`（放大认分数指数），服务商在 `ai.json` |
 | `resources/commands.json` | 命令的名字、快捷键，菜单和工具栏的次序 |
 | `resources/icons/ribbon/` | 功能区的图标，文件名就是 `ribbon.json` 里写的图标名。都是自己画的，20×20 的线条，`currentColor` 随深浅色换 |

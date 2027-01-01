@@ -17,6 +17,7 @@ std::shared_ptr<DocIntake> DocIntake::open(const QString &path, QString *error) 
     const QFileInfo info(path);
     const auto now = path + "|" + QString::number(info.size()) + "|" + QString::number(info.lastModified().toMSecsSinceEpoch());
     if (last && key == now) return last;
+    last.reset();
     auto fail = [&](const QString &why) { if (error) *error = why; return std::shared_ptr<DocIntake>(); };
     QFile f(path);
     if (!f.open(QFile::ReadOnly)) return fail("打不开“" + info.fileName() + "”");

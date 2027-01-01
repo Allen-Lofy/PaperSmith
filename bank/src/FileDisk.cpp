@@ -128,7 +128,7 @@ QString kind(const QString &path) {
     return "other";
 }
 qint64 modified(const QFileInfo &info) { return info.lastModified(QTimeZone::UTC).toMSecsSinceEpoch(); }
-QByteArray digest(const QFileInfo &info) {
+QByteArray digest(const QFileInfo &info, const std::function<bool()> &running) {
     const auto path = info.filePath();
     const QFileInfo before(path);
     if (linked(before) || !before.isFile() || before.size() != info.size() || modified(before) != modified(info))
@@ -136,14 +136,22 @@ QByteArray digest(const QFileInfo &info) {
     QFile in(path);
     if (!in.open(QFile::ReadOnly)) fail("读不了文件：" + path);
     QCryptographicHash hash(QCryptographicHash::Sha256);
-    if (!hash.addData(&in)) fail("读不了文件：" + path);
+    if (running) {
+        QByteArray buffer(256 * 1024, Qt::Uninitialized);
+        while (!in.atEnd()) {
+            if (!running()) return {};
+            const auto n = in.read(buffer.data(), buffer.size());
+            if (n <= 0) fail("读不了文件：" + path);
+            hash.addData(QByteArrayView(buffer.constData(), n));
+        }
+    } else if (!hash.addData(&in)) fail("读不了文件：" + path);
     const QFileInfo after(path);
     if (in.pos() != info.size() || !after.isFile() || linked(after) || after.size() != info.size() || modified(after) != modified(info))
         fail("资料在读取时发生变化，请重新扫描：" + path);
     return hash.result();
 }
 bool nameLess(const QString &a, const QString &b) {
-    static const auto collator = [] {
+    static thread_local const auto collator = [] {
         QCollator c(QLocale(QLocale::Chinese, QLocale::China));
         c.setNumericMode(true);
         c.setCaseSensitivity(Qt::CaseInsensitive);
@@ -274,6 +282,31 @@ CopyPlan planCopy(const Files &files, const QStringList &sources, const QString 
     return plan;
 }
 
+QByteArray copyBytes(const QFileInfo &source, QFileDevice &out, qint64 &done, qint64 total, const Files::Progress &progress) {
+    const QFileInfo before(source.filePath());
+    QFile in(before.filePath());
+    if (linked(before) || !before.isFile() || before.size() != source.size() || modified(before) != modified(source) || !in.open(QFile::ReadOnly))
+        fail("读不了来源文件，或文件已经变动：" + source.filePath());
+    QCryptographicHash hash(QCryptographicHash::Sha256);
+    QByteArray buffer(256 * 1024, Qt::Uninitialized);
+    while (!in.atEnd()) {
+        const auto n = in.read(buffer.data(), buffer.size());
+        if (n <= 0) fail("读取来源文件失败：" + source.filePath());
+        if (out.write(buffer.constData(), n) != n) fail("写入资料失败，请检查磁盘空间：" + source.fileName());
+        hash.addData(QByteArrayView(buffer.constData(), n));
+        done += n;
+        if (progress && !progress(done, total)) return {};
+    }
+    if (source.size() == 0 && progress && !progress(done, total)) return {};
+    const QFileInfo after(source.filePath());
+    if (!after.isFile() || linked(after) || modified(after) != modified(source) || after.size() != source.size() ||
+        !out.flush() || out.size() != source.size())
+        fail("复制后的大小不对，或来源文件已变动：" + source.filePath());
+    if (!out.setFileTime(source.lastModified(), QFileDevice::FileModificationTime))
+        fail("保留不了资料的修改时间：" + source.fileName());
+    return hash.result();
+}
+
 void exactChild(const QString &dir, const QString &name, const QString &except = {}) {
     for (const auto &info : children(dir)) {
         if (nfc(info.fileName()).toCaseFolded() != nfc(name).toCaseFolded()) continue;
@@ -316,7 +349,6 @@ QJsonObject Files::copyIn(const QStringList &sources, const QString &folder, con
     QJsonArray added;
     qint64 done = 0;
     bool stopped = progress && !progress(done, plan.bytes);
-    QByteArray buffer(256 * 1024, Qt::Uninitialized);
     for (const auto &item : plan.items) {
         if (stopped) break;
         const auto &source = item.source;
@@ -330,26 +362,10 @@ QJsonObject Files::copyIn(const QStringList &sources, const QString &folder, con
             Query(bank.db, "INSERT OR IGNORE INTO material_folders VALUES (?)").bind(item.path).run();
             continue;
         }
-        const QFileInfo before(source.filePath());
-        QFile in(before.filePath());
-        if (linked(before) || !before.isFile() || before.size() != source.size() || modified(before) != modified(source) || !in.open(QFile::ReadOnly))
-            fail("读不了来源文件，或文件已经变动：" + source.filePath());
         QTemporaryFile out(join(parent, ".导入-XXXXXX.tmp"));
         if (!out.open()) fail("写不了资料文件夹：" + parent);
-        QCryptographicHash hash(QCryptographicHash::Sha256);
-        while (!in.atEnd()) {
-            const auto n = in.read(buffer.data(), buffer.size());
-            if (n <= 0) fail("读取来源文件失败：" + source.filePath());
-            if (out.write(buffer.constData(), n) != n) fail("写入资料失败，请检查磁盘空间：" + item.path);
-            hash.addData(QByteArrayView(buffer.constData(), n));
-            done += n;
-            if (progress && !progress(done, plan.bytes)) { stopped = true; break; }
-        }
-        if (stopped || (source.size() == 0 && progress && !progress(done, plan.bytes))) { stopped = true; break; }
-        const QFileInfo after(source.filePath());
-        if (!after.isFile() || linked(after) || modified(after) != modified(source) || after.size() != source.size() || !out.flush() || out.size() != source.size())
-            fail("复制后的大小不对，或来源文件已变动：" + source.filePath());
-        if (!out.setFileTime(source.lastModified(), QFileDevice::FileModificationTime)) fail("保留不了资料的修改时间：" + item.path);
+        const auto hash = copyBytes(source, out, done, plan.bytes, progress);
+        if (hash.isEmpty()) { stopped = true; break; }
         out.close();
         if (existingFolder(*this, parentOf(item.path)) != parent) fail("目标文件夹在复制时发生变化");
         const QFileInfo finalTarget(where);
@@ -358,9 +374,95 @@ QJsonObject Files::copyIn(const QStringList &sources, const QString &folder, con
         out.setAutoRemove(false);
         const QFileInfo copied(where);
         if (copied.size() != source.size()) fail("复制后的资料大小不对：" + item.path);
-        added << record(item.path, copied.size(), modified(copied), hash.result());
+        added << record(item.path, copied.size(), modified(copied), hash);
     }
     return {{"added", added}, {"skipped", plan.skipped}, {"isStopped", stopped}};
+}
+
+qint64 Files::copyForReading(const QString &source, const QString &target, qint64 item, QString prepared,
+                             QByteArray hash, const std::function<void(const QString &, const QByteArray &)> &remember,
+                             const Progress &progress) {
+    const auto rel = relative(target);
+    const auto folder = parentOf(rel), parent = place(folder);
+    const auto stage = join(parent, QString(".导入-%1.tmp").arg(item));
+    const QFileInfo staging(stage);
+    if (linked(staging)) fail("临时资料的位置被链接占用：" + stage);
+    auto publish = [&](const QString &path) {
+        const auto where = join(parent, leaf(path));
+        checkLength(where);
+        if (place(folder) != parent) fail("目标文件夹在复制时发生变化");
+        if (!QFile::rename(stage, where)) {
+            QFile::remove(stage);
+            if (remember) remember({}, {});
+            fail("存不了复制好的资料：" + path);
+        }
+        const QFileInfo copied(where);
+        return record(path, copied.size(), modified(copied), hash);
+    };
+    if (!prepared.isEmpty()) {
+        if (parentOf(prepared) != folder || hash.isEmpty()) fail("复制记录的位置不对");
+        const QFileInfo final(place(prepared));
+        if (final.isFile() && digest(final) == hash) {
+            if (staging.exists()) QFile::remove(stage);
+            return record(prepared, final.size(), modified(final), hash);
+        }
+        if (!final.exists() && staging.isFile() && digest(staging) == hash) return publish(prepared);
+        if (remember) remember({}, {});
+    }
+    if (staging.exists() && !QFile::remove(stage)) fail("清理不了上次复制的临时文件：" + stage);
+    if (progress && !progress(0, 0)) return 0;
+    const QFileInfo info(source);
+    const auto actual = info.canonicalFilePath();
+    if (actual.isEmpty() || linked(info) || !info.isFile()) fail("读不了来源文件：" + source);
+    const auto signature = digest(info, [&] { return !progress || progress(0, info.size()); });
+    if (signature.isEmpty()) return 0;
+    if (below(actual, directory)) {
+        const auto inside = fromDisk(directory, actual);
+        if (QFileInfo(place(inside)).canonicalFilePath() != actual) fail("原卷路径已经变动");
+        return record(inside, info.size(), modified(info), signature);
+    }
+    {
+        Query same(bank.db, "SELECT id, path, size, modified FROM material_files WHERE missing = 0 AND hash = ? ORDER BY id");
+        same.bind(signature);
+        while (same.next()) {
+            try {
+                const QFileInfo existing(place(same.text(1)));
+                if (existing.isFile() && existing.size() == same.number(2) && modified(existing) == same.number(3))
+                    return same.number(0);
+            } catch (const BankError &) {}
+        }
+    }
+    if (!QDir().mkpath(parent)) fail("建不了资料文件夹：" + folder);
+    QFile out(stage);
+    if (!out.open(QFile::WriteOnly | QFile::NewOnly)) fail("写不了资料文件夹：" + folder);
+    bool recoverable = false;
+    try {
+        qint64 done = 0;
+        hash = copyBytes(info, out, done, info.size(), progress);
+        out.close();
+        if (hash.isEmpty()) { QFile::remove(stage); return 0; }
+        if (hash != signature) fail("复制时来源文件的内容变了：" + source);
+        QString name = leaf(rel);
+        if (!readingNames.contains(parent)) {
+            auto &names = readingNames[parent];
+            for (const auto &entry : children(parent)) names.insert(nfc(entry.fileName()).toCaseFolded());
+        }
+        auto &occupied = readingNames[parent];
+        for (qint64 n = 2; occupied.contains(name.toCaseFolded()) || QFileInfo::exists(join(parent, name)); ++n)
+            name = otherName(leaf(rel), n, false);
+        occupied.insert(name.toCaseFolded());
+        prepared = join(folder, name);
+        if (item) {
+            if (!remember) fail("缺少复制进度的记录");
+            remember(prepared, hash);
+            recoverable = true;
+        }
+        return publish(prepared);
+    } catch (...) {
+        out.close();
+        if (!recoverable) QFile::remove(stage);
+        throw;
+    }
 }
 
 QString Files::makeFolder(const QString &parent, const QString &name) {

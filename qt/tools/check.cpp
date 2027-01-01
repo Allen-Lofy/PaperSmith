@@ -362,6 +362,7 @@ static int shot(const QString &input, const QString &output, QStringList steps) 
         else if (step.startsWith("@act ")) window.bank()->act(step.mid(5));
         else if (step.startsWith("@paper ")) { for (const QJsonValue p : window.bank()->data()->papers()) if (p["title"] == step.mid(7)) window.bank()->openPaper(p["id"].toInteger()); }
         else if (step.startsWith("@left ")) { for (auto b : window.findChildren<QAbstractButton *>()) if (b->text() == step.mid(6)) { b->click(); break; } window.flush(); window.paper()->check(); }
+        else if (step.startsWith("@intake ")) { auto r = window.bank()->reading(); r->sheetHook = [&](QDialog &d) { d.grab().save(output + ".确认.png"); d.accept(); }; r->add({step.mid(8)}); settle(2500); }
         else if (step == "@wait") settle(900);
         else if (step == "@window") { settle(200); for (auto d : window.findChildren<QDialog *>()) if (d->isVisible()) d->grab().save(output + ".窗口.png"); }
         else if (step.startsWith("@compare ")) { window.paper()->compare(step.mid(9).toInt()); settle(200); for (auto d : window.findChildren<QDialog *>()) if (d->isVisible()) d->grab().save(output + ".比.png"); }

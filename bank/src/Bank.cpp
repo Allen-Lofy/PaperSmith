@@ -9,6 +9,7 @@
 #include <QUuid>
 #include <QtEndian>
 #include <map>
+#include <mutex>
 #include <sqlite3.h>
 
 static const QString file = "library.sqlite";
@@ -38,6 +39,8 @@ int Bank::version(const QString &folder) {
 
 /// 同一个程序里可以开几次（如后台导入），别的程序和别的电脑同时只能有一个
 static std::shared_ptr<QLockFile> locked(const QString &folder) {
+    static std::mutex mutex;
+    const std::lock_guard guard(mutex);
     static std::map<QString, std::weak_ptr<QLockFile>> held;
     const auto key = QDir(folder).canonicalPath();
     if (auto lock = held[key].lock()) return lock;

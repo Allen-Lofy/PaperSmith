@@ -1,4 +1,5 @@
 #include "Imports.h"
+#include "FileDisk.h"
 #include "Text.h"
 #include <QFileInfo>
 #include <QJsonDocument>
@@ -108,14 +109,20 @@ SELECT j.id, f.id, f.path, j.paused, f.missing,
  (SELECT count(*) FROM reading_pages WHERE job_id = j.id AND status = 'failed'),
  (SELECT count(*) FROM reading_drafts WHERE job_id = j.id AND status = 'waiting'),
  (SELECT count(*) FROM reading_drafts WHERE job_id = j.id AND status = 'saved'),
- (SELECT count(*) FROM reading_drafts WHERE job_id = j.id AND status = 'skipped')
+ (SELECT count(*) FROM reading_drafts WHERE job_id = j.id AND status = 'skipped'),
+ j.needs_open,
+ (SELECT min(batch) FROM reading_batch_items WHERE job = j.id),
+ (SELECT count(*) FROM reading_drafts d WHERE d.job_id = j.id AND d.status = 'waiting' AND
+    (coalesce(json_extract(d.layout, '$.unsure'), '') != '' OR EXISTS (
+        SELECT 1 FROM draft_help h WHERE h.draft_id = d.id AND h.kind = 'solve' AND h.status = 'done' AND
+        (json_extract(h.result, '$.differs') = 1 OR coalesce(json_extract(h.result, '$.note'), '') != ''))))
 FROM reading_jobs j JOIN material_files f ON f.id = j.file_id)";
 QJsonObject describeJob(const Query &q) {
     const auto path = q.text(2);
     return {{"id", q.number(0)}, {"file", q.number(1)}, {"path", path}, {"title", QFileInfo(path).completeBaseName()},
             {"isPaused", bool(q.number(3))}, {"isMissing", bool(q.number(4))}, {"pages", q.number(5)},
             {"waiting", q.number(6)}, {"done", q.number(7)}, {"empty", q.number(8)}, {"failed", q.number(9)},
-            {"drafts", q.number(10)}, {"saved", q.number(11)}, {"skipped", q.number(12)}};
+            {"drafts", q.number(10)}, {"saved", q.number(11)}, {"skipped", q.number(12)}, {"needsOpen", bool(q.number(13))}, {"batch", q.number(14)}, {"concerns", q.number(15)}};
 }
 
 void validateBody(const Bank &bank, const QJsonObject &question) {
@@ -474,7 +481,7 @@ Imports::Imports(Bank &bank, Files &files) : bank(bank), files(files) {}
 qint64 Imports::start(qint64 file, int pages) {
     if (pages < 0) ::fail("页数不能小于零");
     auto db = bank.db;
-    Transaction step(db);
+    Transaction step(db, true);
     Query prior(db, "SELECT id FROM reading_jobs WHERE file_id = ?");
     if (prior.bind(file).next()) return prior.number(0);
     if (files.file(file)["isMissing"].toBool()) ::fail("原卷暂时找不到");
@@ -486,10 +493,127 @@ qint64 Imports::start(qint64 file, int pages) {
     bank.touch();
     return id;
 }
+qint64 Imports::startPending(qint64 file, const QJsonObject &fields) {
+    Transaction step(bank.db, true);
+    Query prior(bank.db, "SELECT id FROM reading_jobs WHERE file_id = ?");
+    const bool exists = prior.bind(file).next();
+    const auto id = exists ? prior.number(0) : start(file, 1);
+    if (!exists) {
+        setDefaults(id, fields);
+        Query(bank.db, "UPDATE reading_jobs SET needs_open = 1 WHERE id = ?").bind(id).run();
+    }
+    step.commit();
+    return id;
+}
+void Imports::opened(qint64 job, int pages) {
+    Transaction step(bank.db, true);
+    const auto changed = Query(bank.db, "UPDATE reading_jobs SET needs_open = 0 WHERE id = ? AND needs_open = 1").bind(job).run();
+    if (changed && pages > 1)
+        Query(bank.db, "WITH RECURSIVE nums(n) AS (VALUES(2) UNION ALL SELECT n + 1 FROM nums WHERE n < ?) "
+                       "INSERT INTO reading_pages(job_id, page) SELECT ?, n FROM nums").bind(pages).bind(job).run();
+    step.commit();
+    if (changed) bank.touch();
+}
+QJsonObject Imports::nextDocument() const {
+    Query q(bank.db, "SELECT j.id, f.path, j.needs_open FROM reading_jobs j JOIN material_files f ON f.id = j.file_id "
+                     "WHERE j.paused = 0 AND f.missing = 0 AND f.kind IN ('word', 'lesson') "
+                     "AND EXISTS (SELECT 1 FROM reading_pages WHERE job_id = j.id AND status = 'waiting') ORDER BY j.id LIMIT 1");
+    if (!q.next()) return {};
+    return {{"id", q.number(0)}, {"path", q.text(1)}, {"needsOpen", bool(q.number(2))}};
+}
+QList<qint64> Imports::needsOpening(int limit) const {
+    Query q(bank.db, "SELECT j.id FROM reading_jobs j JOIN material_files f ON f.id = j.file_id "
+                     "WHERE j.needs_open = 1 AND j.paused = 0 AND f.missing = 0 AND f.kind NOT IN ('word', 'lesson') "
+                     "AND EXISTS (SELECT 1 FROM reading_pages WHERE job_id = j.id AND status = 'waiting') ORDER BY j.id LIMIT ?");
+    q.bind(limit);
+    QList<qint64> out;
+    while (q.next()) out << q.number(0);
+    return out;
+}
+
+qint64 Imports::startBatch(const QString &title, const QJsonObject &fields, const QJsonArray &items, const QJsonArray &skipped) {
+    Transaction step(bank.db, true);
+    Query(bank.db, "INSERT INTO reading_batches(title, defaults, skipped) VALUES (?, ?, ?)")
+        .bind(title).bind(json(QJsonDocument(fields))).bind(json(QJsonDocument(skipped))).run();
+    const auto batch = inserted(bank.db);
+    for (const QJsonValue item : items)
+        Query(bank.db, "INSERT INTO reading_batch_items(batch, sources, target) VALUES (?, ?, ?)")
+            .bind(batch).bind(json(QJsonDocument(item["sources"].toArray()))).bind(item["target"].toString()).run();
+    step.commit();
+    return batch;
+}
+QJsonArray Imports::batches() const {
+    Query q(bank.db, "SELECT id, title, skipped FROM reading_batches ORDER BY id DESC");
+    QJsonArray out;
+    while (q.next()) out << QJsonObject{{"id", q.number(0)}, {"title", q.text(1)}, {"skipped", read(q, 2).array()}};
+    return out;
+}
+QJsonArray Imports::batchItems(qint64 batch) const {
+    Query q(bank.db, "SELECT id, target, job, error, pending FROM reading_batch_items WHERE batch = ? ORDER BY id");
+    q.bind(batch);
+    QJsonArray out;
+    while (q.next()) out << QJsonObject{{"id", q.number(0)}, {"name", q.text(1).section('/', 1)}, {"job", q.number(2)},
+                                       {"error", q.text(3)}, {"pending", bool(q.number(4))}};
+    return out;
+}
+QJsonObject Imports::nextCopy() const {
+    Query q(bank.db, "SELECT i.id, i.sources, i.target, i.prepared, hex(i.hash), b.defaults FROM reading_batch_items i "
+                     "JOIN reading_batches b ON b.id = i.batch WHERE i.pending = 1 ORDER BY i.id LIMIT 1");
+    if (!q.next()) return {};
+    return {{"id", q.number(0)}, {"sources", read(q, 1).array()}, {"target", q.text(2)}, {"prepared", q.text(3)},
+            {"hash", q.text(4)}, {"defaults", read(q, 5).object()}};
+}
+void Imports::preparedCopy(qint64 item, const QString &path, const QByteArray &hash) {
+    Query(bank.db, "UPDATE reading_batch_items SET prepared = ?, hash = ? WHERE id = ?").bind(path).bind(hash).bind(item).run();
+}
+qint64 Imports::assembledPhotos(qint64 item, const QByteArray &photos) {
+    Query(bank.db, "UPDATE reading_batch_items SET photos = ? WHERE id = ?").bind(photos).bind(item).run();
+    Query q(bank.db, "SELECT f.id, f.path, f.size, f.modified FROM reading_batch_items i "
+                     "JOIN reading_jobs j ON j.id = i.job JOIN material_files f ON f.id = j.file_id "
+                     "WHERE i.photos = ? AND i.assembled_hash = f.hash AND f.missing = 0 ORDER BY i.id");
+    q.bind(photos);
+    while (q.next()) {
+        try {
+            const QFileInfo info(files.place(q.text(1)));
+            if (info.isFile() && info.size() == q.number(2) && FileDisk::modified(info) == q.number(3)) return q.number(0);
+        } catch (const BankError &) {}
+    }
+    return 0;
+}
+void Imports::finishCopy(qint64 item, qint64 file, const QJsonObject &fields, const QString &error) {
+    Transaction step(bank.db, true);
+    const auto id = file ? startPending(file, fields) : 0;
+    Query q(bank.db, "UPDATE reading_batch_items SET job = ?, error = ?, pending = 0, prepared = '', hash = NULL WHERE id = ?");
+    if (id) q.bind(id); else q.null();
+    q.bind(error).bind(item).run();
+    if (file) Query(bank.db, "UPDATE reading_batch_items SET assembled_hash = (SELECT hash FROM material_files WHERE id = ?) "
+                             "WHERE id = ? AND photos IS NOT NULL").bind(file).bind(item).run();
+    step.commit();
+}
+void Imports::cancelCopies() {
+    Query(bank.db, "UPDATE reading_batch_items SET pending = 0, error = '已停止复制' WHERE pending = 1").run();
+}
+void Imports::retryCopy(qint64 item) {
+    Query(bank.db, "UPDATE reading_batch_items SET pending = 1, error = '' WHERE id = ? AND job IS NULL AND pending = 0").bind(item).run();
+}
+
 QJsonArray Imports::list() const {
     Query q(bank.db, QString(jobColumns) + " ORDER BY j.id DESC");
+    QList<QJsonObject> rows;
+    QHash<qint64, qint64> newest;
+    while (q.next()) {
+        rows << describeJob(q);
+        const auto batch = rows.last()["batch"].toInteger();
+        if (batch && !newest.contains(batch)) newest.insert(batch, rows.last()["id"].toInteger());
+    }
+    // 后放的在前；一起放进来的挨着，照放进来的次序
+    std::stable_sort(rows.begin(), rows.end(), [&](const auto &a, const auto &b) {
+        const auto x = a["id"].toInteger(), y = b["id"].toInteger();
+        const auto p = newest.value(a["batch"].toInteger(), x), q = newest.value(b["batch"].toInteger(), y);
+        return p != q ? p > q : x < y;
+    });
     QJsonArray out;
-    while (q.next()) out << describeJob(q);
+    for (const auto &row : rows) out << row;
     return out;
 }
 QJsonObject Imports::job(qint64 id) const {
@@ -499,7 +623,7 @@ QJsonObject Imports::job(qint64 id) const {
 }
 void Imports::setPaused(qint64 id, bool isOn) {
     auto db = bank.db;
-    Transaction step(db);
+    Transaction step(db, true);
     jobFile(db, id);
     const auto changed = Query(db, "UPDATE reading_jobs SET paused = ? WHERE id = ? AND paused != ?")
         .bind(isOn).bind(id).bind(isOn).run();
@@ -520,7 +644,7 @@ QJsonObject Imports::defaults(qint64 id) const {
 }
 void Imports::setDefaults(qint64 id, const QJsonObject &fields) {
     auto db = bank.db;
-    Transaction step(db);
+    Transaction step(db, true);
     const auto before = defaults(id);
     auto after = before;
     for (auto key : {"subject", "grade", "source_exam", "source_year", "source_region", "topics", "tags", "reading"}) {
@@ -542,18 +666,18 @@ void Imports::setDefaults(qint64 id, const QJsonObject &fields) {
 }
 void Imports::remove(qint64 id) {
     auto db = bank.db;
-    Transaction step(db);
+    Transaction step(db, true);
     jobFile(db, id);
     Query(db, "DELETE FROM reading_jobs WHERE id = ?").bind(id).run();
     step.commit();
     bank.touch();
 }
 
-QList<Imports::Page> Imports::waiting(int limit) const {
+QList<Imports::Page> Imports::waiting(int limit, bool scansOnly) const {
     if (limit <= 0) return {};
-    Query q(bank.db, "SELECT p.job_id, p.page FROM reading_pages p JOIN reading_jobs j ON j.id = p.job_id "
+    Query q(bank.db, QString("SELECT p.job_id, p.page FROM reading_pages p JOIN reading_jobs j ON j.id = p.job_id "
                      "JOIN material_files f ON f.id = j.file_id WHERE p.status = 'waiting' AND j.paused = 0 AND f.missing = 0 "
-                     "ORDER BY p.job_id, p.page LIMIT ?");
+                     "AND j.needs_open = 0 ") + (scansOnly ? "AND f.kind NOT IN ('word', 'lesson') " : "") + "ORDER BY p.job_id, p.page LIMIT ?");
     q.bind(limit);
     QList<Page> out;
     while (q.next()) out << Page{q.number(0), int(q.number(1))};
@@ -580,7 +704,7 @@ void Imports::release(Page page) {
 }
 void Imports::setReading(Page page) {
     auto db = bank.db;
-    Transaction step(db);
+    Transaction step(db, true);
     if (pageStatus(db, page, true, true) != "waiting") ::fail("这一页不在待识别的名单里");
     setPage(db, page, "reading");
     step.commit();
@@ -588,7 +712,7 @@ void Imports::setReading(Page page) {
 }
 void Imports::fail(Page page, const QString &why) {
     auto db = bank.db;
-    Transaction step(db);
+    Transaction step(db, true);
     const auto status = pageStatus(db, page);
     if (status != "waiting" && status != "reading" && status != "failed") ::fail("这一页已经识别或跳过");
     const auto changed = setPage(db, page, "failed", why);
@@ -597,7 +721,7 @@ void Imports::fail(Page page, const QString &why) {
 }
 void Imports::retry(Page page) {
     auto db = bank.db;
-    Transaction step(db);
+    Transaction step(db, true);
     pageStatus(db, page);
     const auto changed = setPage(db, page, "waiting");
     if (changed) releaseJobHelps(db, page.job);
@@ -607,7 +731,7 @@ void Imports::retry(Page page) {
 }
 void Imports::skipPage(Page page) {
     auto db = bank.db;
-    Transaction step(db);
+    Transaction step(db, true);
     pageStatus(db, page);
     const auto changed = Query(db, "UPDATE reading_pages SET raw = '[]', status = 'empty', error = NULL, skipped = 1 "
                                    "WHERE job_id = ? AND page = ? AND skipped = 0")
@@ -616,9 +740,7 @@ void Imports::skipPage(Page page) {
     step.commit();
     if (changed) bank.touch();
 }
-void Imports::store(Page page, const QJsonArray &drafts) {
-    auto db = bank.db;
-    Transaction step(db);
+static bool storeRaw(sqlite3 *db, Imports::Page page, const QJsonArray &drafts) {
     pageStatus(db, page, true);
     Query skipped(db, "SELECT skipped FROM reading_pages WHERE job_id = ? AND page = ?");
     skipped.bind(page.job).bind(page.page).next();
@@ -637,7 +759,26 @@ void Imports::store(Page page, const QJsonArray &drafts) {
     const auto changed = Query(db, "UPDATE reading_pages SET raw = ?, status = ?, error = NULL "
                                    "WHERE job_id = ? AND page = ? AND (status != ? OR raw != ? OR raw IS NULL)")
         .bind(packed).bind(status).bind(page.job).bind(page.page).bind(status).bind(packed).run();
+    return changed;
+}
+
+void Imports::store(Page page, const QJsonArray &drafts) {
+    Transaction step(bank.db, true);
+    const bool changed = storeRaw(bank.db, page, drafts);
     if (changed) rebuild(page.job);
+    step.commit();
+    if (changed) bank.touch();
+}
+
+void Imports::storeDocument(qint64 job, const QMap<int, QJsonArray> &drafts) {
+    Transaction step(bank.db, true);
+    bool changed = false;
+    for (const QJsonValue p : pages(job)) {
+        if (p["status"] != "waiting") continue;
+        const int page = p["page"].toInt();
+        changed |= storeRaw(bank.db, {job, page}, drafts.value(page));
+    }
+    if (changed) rebuild(job);
     step.commit();
     if (changed) bank.touch();
 }
@@ -794,7 +935,7 @@ QJsonArray Imports::drafts(qint64 id) const {
     Query version(db, "PRAGMA data_version");
     version.next();
     const auto dataVersion = version.number(0);
-    if (checkedRevision != bank.revision() || checkedVersion != dataVersion) {
+    if (matches.size() > 2048 || checkedRevision != bank.revision() || checkedVersion != dataVersion) {
         matches.clear();
         checkedRevision = bank.revision();
         checkedVersion = dataVersion;
@@ -855,7 +996,8 @@ QJsonArray Imports::drafts(qint64 id) const {
         if (same.size() > 1) {
             item["level"] = "twin";
             item["twin"] = same.first() == d.id ? same[1] : same.first();
-        } else {
+        }
+        {
             auto question = withDefaults(d.question, fields);
             if (d.saved) question["id"] = d.saved;
             if (!matches.contains(d.id)) {
@@ -863,7 +1005,7 @@ QJsonArray Imports::drafts(qint64 id) const {
                 matches.insert(d.id, bank.similar(question, 1, index ? &*index : nullptr).at(0).toObject());
             }
             const auto match = matches.value(d.id);
-            if (!match.isEmpty()) {
+            if (!match.isEmpty() && (same.size() == 1 || match["level"] == "same")) {
                 item["like"] = match["id"];
                 item["level"] = match["level"];
             }
@@ -875,7 +1017,7 @@ QJsonArray Imports::drafts(qint64 id) const {
 }
 void Imports::change(qint64 id, const QJsonObject &question, const QJsonObject &layout) {
     auto db = bank.db;
-    Transaction step(db);
+    Transaction step(db, true);
     auto d = findDraft(db, id);
     reviewable(d);
     if (!question["body"].isObject()) ::fail("题目内容应该是一个对象");
@@ -892,9 +1034,9 @@ void Imports::change(qint64 id, const QJsonObject &question, const QJsonObject &
     step.commit();
     if (changed || edited) bank.touch();
 }
-Imports::Ids Imports::accept(const Ids &ids) {
+Imports::Ids Imports::accept(const Ids &ids, bool asPaper) {
     auto db = bank.db;
-    Transaction step(db);
+    Transaction step(db, true);
     Ids out;
     bool changed = false;
     QHash<qint64, QJsonObject> fields;
@@ -920,6 +1062,7 @@ Imports::Ids Imports::accept(const Ids &ids) {
         out << saved;
         changed = true;
     }
+    if (asPaper && !ids.isEmpty()) gather(ids, findDraft(db, ids.first()).job);
     step.commit();
     if (changed) bank.touch();
     return out;
@@ -927,7 +1070,7 @@ Imports::Ids Imports::accept(const Ids &ids) {
 void Imports::reuse(qint64 id, qint64 question) {
     bank.question(question); // 没有这道题时抛错
     auto db = bank.db;
-    Transaction step(db);
+    Transaction step(db, true);
     const auto d = findDraft(db, id);
     reviewable(d);
     files.link(jobFile(db, d.job), {question}, false);
@@ -936,35 +1079,63 @@ void Imports::reuse(qint64 id, qint64 question) {
     step.commit();
     bank.touch();
 }
-Imports::Ids Imports::gather(const Ids &ids) {
+Imports::Ids Imports::gather(const Ids &ids) { return gather(ids, 0); }
+Imports::Ids Imports::gather(const Ids &ids, qint64 wholeJob) {
     struct Item { qint64 question; QString section; int number; };
     QStringList titles;
     QHash<QString, QList<Item>> wanted;
     QHash<QString, QString> grades;
+    QHash<QString, qint64> jobsByTitle;
     for (auto id : ids) {
-        const auto d = draft(id);
-        const auto saved = d["saved"].toInteger();
+        const auto d = findDraft(bank.db, id);
+        const auto saved = d.saved;
         if (!saved) continue;
         const auto q = bank.question(saved);
-        const auto where = findDraft(bank.db, id).job;
-        auto title = q["source_exam"].toString().trimmed();
+        const auto where = d.job;
+        if (wholeJob && where != wholeJob) ::fail("要按一份卷子一起入库");
+        auto title = wholeJob && !titles.isEmpty() ? titles.first() : q["source_exam"].toString().trimmed();
         if (title.isEmpty()) title = job(where)["title"].toString();
-        auto section = d["layout"].toObject()["section"].toString().trimmed();
+        auto section = d.layout["section"].toString().trimmed();
         // “一、填空题（每题 4 分）”只留“填空题”
         static const QRegularExpression extra("^[一二三四五六七八九十]+[、.．]\\s*|[（(].*$");
         section.remove(extra);
         if (section.isEmpty()) section = bank.type(q["type_id"].toString())["name"].toString();
-        if (!titles.contains(title)) titles << title;
+        if (!titles.contains(title)) {
+            titles << title;
+            jobsByTitle.insert(title, where);
+        } else if (jobsByTitle.value(title) != where) jobsByTitle[title] = 0;
         grades[title] = q["grade"].toString();
         wanted[title] << Item{saved, section, q["source_number"].toString().toInt()};
     }
     Ids out;
     for (const auto &title : titles) {
         QJsonObject paper;
-        for (const QJsonValue p : bank.papers()) if (p["kind"] == "collected" && p["title"] == title) { paper = bank.paper(p["id"].toInteger()); break; }
+        if (const auto from = jobsByTitle.value(title)) {
+            Query linked(bank.db, "SELECT p.id FROM reading_jobs j JOIN papers p ON p.id = j.collected_paper "
+                                  "WHERE j.id = ? AND (? OR p.title = ?)");
+            if (linked.bind(from).bind(wholeJob != 0).bind(title).next()) paper = bank.paper(linked.number(0));
+        }
+        if (paper.isEmpty()) {
+            if (wholeJob) {
+                Query prior(bank.db, "SELECT p.id FROM papers p JOIN paper_items i ON i.paper_id = p.id "
+                                     "JOIN reading_drafts d ON d.question_id = i.question_id "
+                                     "WHERE p.kind = 'collected' AND p.title = ? AND d.job_id = ? ORDER BY p.id DESC LIMIT 1");
+                if (prior.bind(title).bind(wholeJob).next()) paper = bank.paper(prior.number(0));
+            } else {
+                Query prior(bank.db, "SELECT id FROM papers WHERE kind = 'collected' AND title = ? "
+                                     "ORDER BY ifnull(updated_at, created_at) DESC, id DESC LIMIT 1");
+                if (prior.bind(title).next()) paper = bank.paper(prior.number(0));
+            }
+        }
         if (paper.isEmpty()) paper = {{"title", title}, {"kind", "collected"}, {"grade", grades[title]}, {"sections", QJsonArray()}};
         auto sections = paper["sections"].toArray();
-        auto numberOf = [&](const QJsonValue &item) { return bank.question(item["question_id"].toInteger())["source_number"].toString().toInt(); };
+        QHash<qint64, int> numbers;
+        for (const auto &item : wanted[title]) numbers.insert(item.question, item.number);
+        auto numberOf = [&](const QJsonValue &item) {
+            const auto id = item["question_id"].toInteger();
+            if (!numbers.contains(id)) numbers.insert(id, bank.question(id)["source_number"].toString().toInt());
+            return numbers.value(id);
+        };
         bool isChanged = false;
         for (const auto &item : wanted[title]) {
             int at = -1, before = int(sections.size());
@@ -987,13 +1158,15 @@ Imports::Ids Imports::gather(const Ids &ids) {
             isChanged = true;
         }
         paper["sections"] = sections;
-        out << (isChanged ? bank.savePaper(paper)["id"].toInteger() : paper["id"].toInteger());
+        const auto id = isChanged ? bank.savePaper(paper)["id"].toInteger() : paper["id"].toInteger();
+        if (wholeJob) Query(bank.db, "UPDATE reading_jobs SET collected_paper = ? WHERE id = ?").bind(id).bind(wholeJob).run();
+        out << id;
     }
     return out;
 }
 void Imports::mark(const Ids &ids, const QString &status) {
     auto db = bank.db;
-    Transaction step(db);
+    Transaction step(db, true);
     bool changed = false;
     for (auto id : ids) {
         const auto d = findDraft(db, id);
@@ -1011,7 +1184,7 @@ void Imports::reopen(const Ids &ids) { mark(ids, "waiting"); }
 
 void Imports::joinPrevious(qint64 id) {
     auto db = bank.db;
-    Transaction step(db);
+    Transaction step(db, true);
     const auto d = findDraft(db, id);
     reviewable(d);
     Query q(db, QString(draftColumns) + " WHERE job_id = ? AND (page, idx, seq, id) < (?, ?, ?, ?) ORDER BY page DESC, idx DESC, seq DESC, id DESC LIMIT 1");
@@ -1144,7 +1317,7 @@ QJsonArray slice(const QJsonArray &a, qsizetype first, qsizetype end) {
 
 qint64 Imports::split(qint64 id, int part, int at) {
     auto db = bank.db;
-    Transaction step(db);
+    Transaction step(db, true);
     auto first = findDraft(db, id);
     reviewable(first);
     resetHelps(db, id);
@@ -1252,7 +1425,7 @@ WHERE coalesce(nullif(h.status, ''), 'waiting') = 'waiting' AND )") + helpReady 
 void Imports::want(const Ids &ids, const QString &kind) {
     checkHelpKind(kind);
     auto db = bank.db;
-    Transaction step(db);
+    Transaction step(db, true);
     for (auto id : ids) {
         reviewable(findDraft(db, id));
         Query(db, "INSERT INTO draft_help(draft_id, kind, status, requested) VALUES (?, ?, 'waiting', 1) "
@@ -1265,7 +1438,7 @@ void Imports::want(const Ids &ids, const QString &kind) {
 void Imports::setHelping(Help &help) {
     checkHelpKind(help.kind);
     auto db = bank.db;
-    Transaction step(db);
+    Transaction step(db, true);
     Query ready(db, QString(R"(
 SELECT j.id FROM reading_drafts d JOIN reading_jobs j ON j.id = d.job_id
 CROSS JOIN (SELECT ? AS kind) k
@@ -1298,7 +1471,7 @@ void Imports::releaseHelp(const Help &help) {
 }
 void Imports::helped(const Help &help, const QJsonObject &result) {
     auto db = bank.db;
-    Transaction step(db);
+    Transaction step(db, true);
     if (!isHelping(help)) return;
     const auto d = findDraft(db, help.draft);
     QJsonObject saved;
@@ -1331,7 +1504,7 @@ void Imports::helped(const Help &help, const QJsonObject &result) {
 }
 void Imports::helpFailed(const Help &help, const QString &why) {
     auto db = bank.db;
-    Transaction step(db);
+    Transaction step(db, true);
     if (!isHelping(help)) return;
     Query(db, "UPDATE draft_help SET status = 'failed', error = ? WHERE draft_id = ? AND kind = ?")
         .bind(why).bind(help.draft).bind(help.kind).run();

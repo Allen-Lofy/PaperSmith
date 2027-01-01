@@ -42,6 +42,7 @@ signals:
     void changed(qint64 job, int page);
     /// 同时认的页数、problem 变了
     void stateChanged();
+    void documentStarted(const QString &name);
 private:
     friend class QueueTests;
     static inline auto &retryDelaysMs = QueueRetry::delays;
@@ -60,6 +61,7 @@ private:
     void schedule();
     void fill();
     void readDocument(qint64 job, const QString &path);
+    void openScan(qint64 job);
     void renderNext();
     void rendered(Page page, quint64 ticket, const QImage &image, const QString &error);
     void finished(Page page, quint64 ticket, const Reading::Result &result);
@@ -77,5 +79,5 @@ private:
     std::shared_ptr<Renderer> renderer;
     QTimer cooldown;
     quint64 sequence = 0;
-    bool isRendering = false, scheduled = false, enabled = true;
+    bool isRendering = false, scheduled = false, enabled = true, openingDocument = false;
 };
