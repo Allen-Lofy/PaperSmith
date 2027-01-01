@@ -78,6 +78,31 @@ public final class MacHost: HostServices, @unchecked Sendable {
         }
         return out
     }
+    public func missing(_ l: TextLine) -> String {
+        guard !l.text.isEmpty else { return "" }
+        var covered: Set<Int> = []
+        for run in CTLineGetGlyphRuns(line(l)) as! [CTRun] {
+            let n = CTRunGetGlyphCount(run), all = CFRange(location: 0, length: n)
+            var gs = [CGGlyph](repeating: 0, count: n), indices = [CFIndex](repeating: 0, count: n)
+            CTRunGetGlyphs(run, all, &gs)
+            CTRunGetStringIndices(run, all, &indices)
+            let runFont = (CTRunGetAttributes(run) as NSDictionary)[kCTFontAttributeName] as! CTFont
+            let family = CTFontCopyFamilyName(runFont) as String
+            let ps = CTFontCopyPostScriptName(runFont) as String
+            if family.contains("LastResort") || ps.contains("LastResort") { continue }
+            for i in 0..<n where gs[i] != 0 { covered.insert(indices[i]) }
+        }
+        var out = "", seen: Set<Character> = []
+        var offset = 0
+        for ch in l.text {
+            let units = ch.utf16.count
+            if !ch.isWhitespace, !covered.contains(offset), seen.insert(ch).inserted {
+                out.append(ch)
+            }
+            offset += units
+        }
+        return out
+    }
 
     /// 选到的字体文件里的名字，以及一行字实际用到的各种字体（缺字时系统会换别的）。核对别的量字实现时用
     public func postScript(_ f: TextFont) -> String { CTFontCopyPostScriptName(font(f)) as String }

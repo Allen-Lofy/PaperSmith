@@ -126,6 +126,21 @@ public final class Editor {
         return new
     }
 
+    /// 导出前检查，直接复用已有排版结果不重排
+    var exportCheck: [ExportIssue] {
+        let doc = settledDocument, edition = exportEdition ?? doc.edition
+        let usedLayout = output ?? layout, usedEdition: Edition = output != nil ? edition : .all
+        return ExportCheck.check(
+            document: doc,
+            layout: usedLayout,
+            edition: edition,
+            layoutEdition: usedEdition,
+            builtinFigures: engine.figures,
+            pictureFonts: engine.pictureFonts,
+            writingHints: Set(settings.lessonFields(in: doc).hints.keys)
+        )
+    }
+
     /// 编辑时画一页；提示可以分别开关
     func draw(page: Int, aid: Bool, marks: Bool, guides: Bool) -> [DrawCommand] {
         var options = RenderOptions()

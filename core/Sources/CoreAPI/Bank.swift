@@ -93,7 +93,7 @@ extension Editor {
         insert(fragment)
         return true
     }
-    private func insert(_ fragment: Document.Fragment) {
+    func insert(_ fragment: Document.Fragment) {
         arrange { document, selection in
             var i = selection.range.end.paragraph
             if [.bigTitle, .subtitle].contains(document.paragraphs[i].kind) { i = document.paragraphs.count - 1 }
@@ -107,7 +107,7 @@ extension Editor {
                 i += 1
                 document.paragraphs.insert(Paragraph(kind: .body, content: [], style: document.styles.resolve(StyleFeature(kind: .body))), at: i)
             }
-            return (CaretSelection(document.paste(document.adopt(fragment), at: document.start(of: i), keepingStyle: false)), [:])
+            return (CaretSelection(document.paste(document.adopt(fragment), at: document.start(of: i), keepingStyle: false, asParagraphs: true)), [:])
         }
     }
     private func fragment(questions json: String) -> Document.Fragment? {

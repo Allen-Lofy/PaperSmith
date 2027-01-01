@@ -68,6 +68,7 @@ static u64 h_convert(u64 *a) { holdNew(); native.convert(at(a[0]), (i32)a[1], (c
 static u64 h_render(u64 *a) { holdNew(); native.render((const EduDrawing *)(u64)(u32)a[0], (i32)a[1], (i32)a[2], 0, keep); return (u32)heldCount(); }
 static u64 h_combine(u64 *a) { holdNew(); native.combine(at(a[0]), (i32)a[1], at(a[2]), (i32)a[3], (i32)a[4], 0, keep); return (u32)heldCount(); }
 static u64 h_decode(u64 *a) { holdNew(); native.decode(at(a[0]), (i32)a[1], (i32)a[2], 0, keep); return (u32)heldCount(); }
+static u64 h_missing(u64 *a) { holdNew(); if (native.missing) { EduFont f = font(a[0]); native.missing(&f, TEXT, 0, keep); } return (u32)heldCount(); }
 static u64 h_take(u64 *a) { memcpy(at(a[0]), held.bytes, held.count); return 0; }
 static u64 h_give(u64 *a) { if (receiver.give) receiver.give(receiver.sink, at(a[0]), (i32)a[1]); return 0; }
 
@@ -100,7 +101,7 @@ static u64 w_badFile(u64 *a) { (void)a; return 8; }
 
 static const struct { const char *name; u64 (*run)(u64 *); } known[] = {
     {"edu.face", h_face}, {"edu.metrics", h_metrics}, {"edu.width", h_width}, {"edu.ink", h_ink}, {"edu.caret", h_caret}, {"edu.outline", h_outline},
-    {"edu.pixels", h_pixels}, {"edu.convert", h_convert}, {"edu.render", h_render}, {"edu.decode", h_decode}, {"edu.combine", h_combine}, {"edu.take", h_take}, {"edu.give", h_give},
+    {"edu.pixels", h_pixels}, {"edu.convert", h_convert}, {"edu.render", h_render}, {"edu.decode", h_decode}, {"edu.combine", h_combine}, {"edu.missing", h_missing}, {"edu.take", h_take}, {"edu.give", h_give},
 #define W "wasi_snapshot_preview1."
     {W "clock_time_get", w_time}, {W "random_get", w_random}, {W "args_sizes_get", w_none}, {W "environ_sizes_get", w_none}, {W "args_get", w_zero}, {W "environ_get", w_zero},
     {W "sched_yield", w_zero}, {W "fd_write", w_write}, {W "proc_exit", w_exit},

@@ -7,7 +7,12 @@ struct MathType {
 
     /// 从嵌入对象里读出公式。不是公式或读不懂时返回 nil。
     static func formula(object: Data) -> (content: [Inline], problems: Set<String>)? {
-        guard let stream = CompoundFile(object)?.stream("Equation Native"), stream.count > 28 else { return nil }
+        guard let stream = CompoundFile(object)?.stream("Equation Native") else { return nil }
+        return formula(native: stream)
+    }
+
+    static func formula(native stream: [UInt8]) -> (content: [Inline], problems: Set<String>)? {
+        guard stream.count > 28 else { return nil }
         let head = Int(stream[0]) | Int(stream[1]) << 8
         guard head < stream.count else { return nil }
         return formula(mtef: Array(stream[head...]))
@@ -424,9 +429,6 @@ struct CompoundFile {
     private let sector: Int, cutoff: Int
     private var table: [Int] = [], smallTable: [Int] = [], small: [UInt8] = []
     private var streams: [String: (start: Int, size: Int)] = [:]
-    /// 大于它的是结束、空闲等标记
-    private static let last = bits32(0xffff_fff9)
-
     private func u16(_ at: Int) -> Int { at + 2 <= bytes.count ? Int(bytes[at]) | Int(bytes[at + 1]) << 8 : 0 }
     private func u32(_ at: Int) -> Int { u16(at) | u16(at + 2) << 16 }
 
@@ -439,7 +441,7 @@ struct CompoundFile {
         cutoff = Int(bytes[56]) | Int(bytes[57]) << 8 | Int(bytes[58]) << 16
         for k in 0..<109 {
             let at = u32(76 + 4 * k)
-            guard at <= Self.last, sector * (at + 2) <= bytes.count else { break }
+            guard at >= 0, at < bytes.count / sector - 1 else { break }
             table += (0..<(sector / 4)).map { u32(sector * (at + 1) + 4 * $0) }
         }
         let directory = chain(u32(48))
@@ -458,20 +460,19 @@ struct CompoundFile {
     }
 
     private func chain(_ start: Int) -> [UInt8] {
-        var out: [UInt8] = [], at = start, count = 0
-        while at < table.count, sector * (at + 1) < bytes.count, count <= table.count {
+        var out: [UInt8] = [], at = start, seen: Set<Int> = []
+        while at >= 0, at < table.count, at < (bytes.count - 1) / sector, seen.insert(at).inserted {
             out += bytes[(sector * (at + 1))..<min(sector * (at + 2), bytes.count)]
             at = table[at]
-            count += 1
         }
         return out
     }
 
     func stream(_ name: String) -> [UInt8]? {
-        guard let (start, size) = streams[name] else { return nil }
+        guard let (start, size) = streams[name], start >= 0, size >= 0, size <= bytes.count else { return nil }
         guard size < cutoff else { return Array(chain(start).prefix(size)) }
-        var out: [UInt8] = [], at = start
-        while at < smallTable.count, 64 * at < small.count, out.count < size {
+        var out: [UInt8] = [], at = start, seen: Set<Int> = []
+        while at >= 0, at < smallTable.count, at < (small.count + 63) / 64, out.count < size, seen.insert(at).inserted {
             out += small[(64 * at)..<min(64 * (at + 1), small.count)]
             at = smallTable[at]
         }

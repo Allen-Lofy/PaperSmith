@@ -74,6 +74,10 @@ final class BridgedHost: HostServices {
         }
         return path
     }
+    func missing(_ line: TextLine) -> String {
+        guard let fn = host.missing, !line.text.isEmpty else { return "" }
+        return received { sink in with(line) { fn($0, $1, $2, sink, receive) } }.map { String(units: $0) } ?? ""
+    }
 
     func pixels(of image: Data) -> (width: Int, height: Int)? {
         var size: [Int32] = [0, 0]

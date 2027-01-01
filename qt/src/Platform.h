@@ -16,7 +16,8 @@ inline const QString name = "mac";
 int joinTitleBar(QWidget *window);
 /// 剪贴板里 GeoSketch 图形的名字，两个系统各自换成 GeoSketch 用的格式。程序启动时登记一次
 inline const QString sketchType = "application/x-geosketch";
-void shareSketches();
+inline const QString rtfType = "text/rtf";
+void shareClipboardFormats();
 /// 用 GeoSketch 打开画板文件，没有装时返回 false
 bool openSketch(const QString &file);
 /// 按 Windows 代码页解码

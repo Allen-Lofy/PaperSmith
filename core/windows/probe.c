@@ -134,7 +134,7 @@ static void check(EduEditor *e) {
 
 static int run(const char *config, const char *list, const char *out) {
     static const char *const names[] = {"wsd", "symbols", "figures", "fonts", "page", "styles", "theme", "word", "repair", "recognize", "calculate", "drawing", "input", "search", "ornaments"};
-    static const EduHost host = {face, metrics, wide, ink, caret, outline, pixels, convert, render, decode, combine};
+    static const EduHost host = {face, metrics, wide, ink, caret, outline, pixels, convert, render, decode, combine, 0};
     char path[2048]; int64_t n;
     openOut(out);
     edu_host(&host);

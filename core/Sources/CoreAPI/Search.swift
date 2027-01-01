@@ -253,7 +253,23 @@ extension Editor {
     // MARK: 复制粘贴。剪贴板由界面管，这里只给内容和收内容
 
     /// 选中的内容，连同浮动图形，粘贴到别的文档里样子不变
-    var copied: Data? { isDrawing || text.isEmpty ? nil : json(document.fragment(document.includingFloats(text.range))) }
+    private var copiedFragment: Document.Fragment? { isDrawing || text.isEmpty ? nil : document.fragment(document.includingFloats(text.range)) }
+    var copied: Data? { copiedFragment.flatMap(json) }
+    var copiedQuestions: Data? {
+        guard var fragment = copiedFragment, let first = fragment.paragraphs.firstIndex(where: { $0.question != nil }) else { return nil }
+        fragment.paragraphs.removeFirst(first)
+        for i in fragment.paragraphs.indices { fragment.paragraphs[i].startNumber = nil }
+        fragment.isBankCopy = true
+        return json(fragment)
+    }
+    var copiedRtf: Data? {
+        guard let fragment = copiedFragment else { return nil }
+        var doc = Document(name: "", styles: document.styles)
+        (doc.paragraphs, doc.figures, doc.pictures) = (fragment.paragraphs, fragment.figures, fragment.pictures)
+        (doc.page, doc.mathLook) = (document.page, document.mathLook)
+        let settings = Settings.shared
+        return try? Rtf.fromDocx(settings.engine.docx(doc, edition: document.edition, map: settings.word).data, map: settings.word)
+    }
     var copiedLatex: Data? { isDrawing || text.isEmpty ? nil : Data(document.copy(text.range).map { Settings.shared.engine.markup.latex(of: $0.content) }.joined(separator: "\n").utf8) }
     /// 有可以剪切、复制的内容：画布里是图形，正文里是文字
     var hasSelection: Bool { session.board.map { !$0.selection.isEmpty } ?? !text.isEmpty }
@@ -264,11 +280,43 @@ extension Editor {
     }
     func paste(fragment json: String, keepingStyle: Bool) -> Bool {
         guard let fragment = try? JSONDecoder().decode(Document.Fragment.self, from: Data(json.utf8)) else { return false }
+        if fragment.isBankCopy == true {
+            guard !isDrawing, fragment.paragraphs.first?.question != nil else { return false }
+            insert(fragment)
+        } else { paste(fragment, keepingStyle: keepingStyle) }
+        return true
+    }
+    /// 有没有当文字粘贴就会丢掉的东西。网页、备忘录复制的文字也带 RTF，那些照文字粘贴，里面的 LaTeX 还能转成公式
+    private static func isRich(_ paragraphs: [Paragraph]) -> Bool {
+        var hasStress = false
+        for item in paragraphs.flatMap(\.content) {
+            switch item {
+            case .tab, .softBreak: continue
+            case .text(_, let mode): if mode == .math { return true }
+            case .styled(_, let mode, let look):
+                if mode == .math { return true }
+                hasStress = hasStress || look.bold == true || look.italic == true || look.underline == true
+            default: return true
+            }
+        }
+        return hasStress && !Markup.looksLikeLatex(paragraphs.map(\.plainText).joined(separator: "\n"))
+    }
+    func paste(rtf value: String, keepingStyle: Bool) -> Bool {
+        guard !isDrawing, value.utf8.count <= Rtf.limit / 3 * 4 + 7 else { return false }
+        let data = value.hasPrefix("base64:") ? Data(base64Encoded: String(value.dropFirst(7))) : Data(value.utf8)
+        let settings = Settings.shared
+        guard let data, let doc = try? Document.rtf(data, name: "", styles: settings.styles, map: settings.word, symbols: settings.map, keepsLook: keepingStyle).document else { return false }
+        guard doc.paragraphs.contains(where: { !$0.content.isEmpty }), keepingStyle || Self.isRich(doc.paragraphs) else { return false }
+        var fragment = Document.Fragment(doc.paragraphs)
+        (fragment.figures, fragment.pictures) = (doc.figures, doc.pictures)
+        paste(fragment, keepingStyle: keepingStyle)
+        return true
+    }
+    private func paste(_ fragment: Document.Fragment, keepingStyle: Bool) {
         edit { document, selection in
             let caret = document.clear(selection)
             return CaretSelection(document.paste(document.adopt(fragment), at: caret, keepingStyle: keepingStyle))
         }
-        return true
     }
     /// 从 GeoSketch、网页等处复制来的 LaTeX 转成可以编辑的公式；数学状态下不写 $ 也认。其余照打字处理
     func paste(plain string: String) {

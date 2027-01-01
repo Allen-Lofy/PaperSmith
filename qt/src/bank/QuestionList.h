@@ -4,6 +4,8 @@
 #include <QAbstractScrollArea>
 #include <functional>
 
+class QMimeData;
+
 /// 中间的白纸：题目按卷面大小连续排列。只排看得见的几道，一万道题也不卡
 class QuestionList : public QAbstractScrollArea {
     Q_OBJECT
@@ -21,6 +23,7 @@ public:
     void reload();
     void reload(const Bank::Ids &ids);
     Bank::Ids selection() const;
+    QMimeData *copied(const Bank &bank, bool answers = false) const;
     void select(const Bank::Ids &ids, bool reveals = true);
     /// 没有题时写什么
     void setNote(const QString &text) { note = text; viewport()->update(); }
@@ -30,6 +33,7 @@ signals:
     void chipClicked(const QString &kind, qint64 id);
     void menuAsked(QPoint place);
     void deleteAsked();
+    void copyAsked();
     /// ⌘回车：放进正在编辑的文档
     void putAsked();
 protected:

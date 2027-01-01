@@ -5,7 +5,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 to="${1:-mac}"
-Q="${EDU_QT:-$HOME/Library/Caches/papersmith-qt}/$to"
+Q="${EDU_QT:-$HOME/.papersmith-qt}/$to"
 [ -d "$Q/lib/cmake/Qt6Svg" ] || { echo "还没有精简版 Qt，先运行：bash qt/精简Qt.sh $to"; exit 1; }
 mkdir -p dist
 version=$(sed -n 's/.*SHORT_VERSION_STRING \([0-9.]*\).*/\1/p' CMakeLists.txt)
@@ -48,7 +48,7 @@ if [ "$to" = win ]; then
     done
     find $app -name '*.dll' ! -name CoreAPI.dll -o -name '*.exe' | while read -r f; do x86_64-w64-mingw32-strip "$f"; done
     # 检查用的另放一份，不混进要给人的文件夹
-    rm -rf dist/win-check && cp -R $app dist/win-check && cp build-win/{edu-check,input-tests,window-tests,play-tests,media-tests,library-tests,bank-tests,files-tests,imports-tests,systemfile-tests,layout-tests,web-tests,ai-tests,reader-tests,queue-tests,helper-tests,sorter-tests}.exe "$Q/bin/Qt6Test.dll" dist/win-check/
+    rm -rf dist/win-check && cp -R $app dist/win-check && cp build-win/{edu-check,input-tests,window-tests,play-tests,media-tests,library-tests,bank-tests,files-tests,imports-tests,share-tests,systemfile-tests,layout-tests,web-tests,ai-tests,reader-tests,queue-tests,helper-tests,sorter-tests}.exe "$Q/bin/Qt6Test.dll" dist/win-check/
     echo "$(du -sk $app | cut -f1) KB"
     pack Windows $app
     exit 0

@@ -14,6 +14,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QPainter>
+#include <QSet>
 #include <QTextLayout>
 
 Fonts &Fonts::shared() { static Fonts f; return f; }
@@ -238,6 +239,48 @@ EduHost makeHost() {
     h.decode = [](const void *bytes, int64_t count, int32_t codepage, void *sink, EduGive give) {
         const auto s = Platform::decode(QByteArray(static_cast<const char *>(bytes), count), codepage);
         if (s) giveText(*s, sink, give);
+    };
+    h.missing = [](const EduFont *f, const uint16_t *text, int32_t count, void *sink, EduGive give) {
+        if (count <= 0) return;
+        const auto s = string(text, count);
+        QTextLayout layout(s, Fonts::shared().face(keyOf(f)).font);
+        QTextOption option(Qt::AlignLeft);
+        option.setWrapMode(QTextOption::NoWrap);
+        option.setTextDirection(Qt::LeftToRight);
+        layout.setTextOption(option);
+        layout.beginLayout();
+        auto line = layout.createLine();
+        line.setLineWidth(1e7);
+        layout.endLayout();
+        QSet<qsizetype> covered;
+        const auto runs = line.glyphRuns(-1, -1, QTextLayout::RetrieveGlyphIndexes | QTextLayout::RetrieveStringIndexes);
+        for (const auto &run : runs) {
+            const auto indexes = run.glyphIndexes();
+            const auto at = run.stringIndexes();
+            const auto raw = run.rawFont();
+            const bool isLastResort = raw.familyName().contains("LastResort", Qt::CaseInsensitive);
+            if (isLastResort) continue;
+            for (qsizetype i = 0; i < indexes.size() && i < at.size(); ++i) {
+                if (indexes[i] == 0) continue;
+                const qsizetype pos = at[i];
+                if (pos < 0 || pos >= s.size()) continue;
+                const qsizetype len = (s[pos].isHighSurrogate() && pos + 1 < s.size() && s[pos + 1].isLowSurrogate()) ? 2 : 1;
+                const uint ucs4 = (len == 2) ? QChar::surrogateToUcs4(s[pos], s[pos + 1]) : s[pos].unicode();
+                if (raw.supportsCharacter(ucs4)) covered.insert(pos);
+            }
+        }
+        QString out;
+        QSet<QString> seen;
+        for (qsizetype pos = 0; pos < s.size();) {
+            const qsizetype len = (s[pos].isHighSurrogate() && pos + 1 < s.size() && s[pos + 1].isLowSurrogate()) ? 2 : 1;
+            const QString ch = s.mid(pos, len);
+            if (!ch.trimmed().isEmpty() && !covered.contains(pos) && !seen.contains(ch)) {
+                seen.insert(ch);
+                out += ch;
+            }
+            pos += len;
+        }
+        if (!out.isEmpty()) giveText(out, sink, give);
     };
     return h;
 }

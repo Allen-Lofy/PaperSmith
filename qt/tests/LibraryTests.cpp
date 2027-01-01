@@ -16,6 +16,7 @@
 #include "ReadingQueue.h"
 #include "ScanView.h"
 #include "SheetWindow.h"
+#include "Share.h"
 #include "Text.h"
 #include "TopicSorter.h"
 #include <QApplication>
@@ -31,7 +32,9 @@
 #ifdef Q_OS_UNIX
 #include <sys/resource.h>
 #endif
+#include <QCheckBox>
 #include <QComboBox>
+#include <QMenu>
 #include <QLabel>
 #include <QScrollBar>
 #include <QLineEdit>
@@ -138,6 +141,190 @@ private slots:
         QVERIFY(w->data());
     }
     void cleanup() { w.reset(); }
+
+    void sharePackage() {
+        const auto one = folder.filePath("选中的题.psq"), chapter = folder.filePath("整个章节.psq"), paperPath = folder.filePath("卷里的题.psq");
+        const auto root = bank().addTopic("数学", 0, "分享用的章节");
+        const auto leaf = bank().addTopic("数学", root, "分享用的下级");
+        const auto first = bank().save({{"subject", "数学"}, {"type_id", "judge"}, {"tags", QJsonArray{"自造"}},
+            {"knowledge_points", QJsonArray{leaf}}, {"source_exam", "自造的小考"},
+            {"body", QJsonObject{{"kind", "judge"}, {"stem", "每个正方形都有四条边"}, {"answer", true}}}})["id"].toInteger();
+        const auto second = bank().save({{"subject", "数学"}, {"type_id", "judge"}, {"knowledge_points", QJsonArray{root}},
+            {"body", QJsonObject{{"kind", "judge"}, {"stem", "每个正方形都只有三条边"}, {"answer", false}}}})["id"].toInteger();
+        const auto p = bank().savePaper({{"title", "自造分享卷"}, {"sections", QJsonArray()}})["id"].toInteger();
+        bank().addToPaper(p, {first});
+        w->refresh();
+        QVERIFY2(list()->questions().contains(first), qPrintable(w->message()));
+        list()->select({first});
+        QCOMPARE(list()->selection(), Bank::Ids{first});
+        auto inDialog = [](QDialog &d, const QString &title) -> QToolButton * {
+            for (auto b : d.findChildren<QToolButton *>()) if (b->text() == title) return b;
+            return nullptr;
+        };
+        QString output = one;
+        w->packageFileHook = [&](bool saving) { return saving ? output : one; };
+        w->sheetHook = [&](QDialog &d) {
+            QCOMPARE(d.objectName(), "exportQuestionPackage");
+            const auto checks = d.findChildren<QCheckBox *>();
+            QCOMPARE(checks.size(), 2);
+            checks[0]->setChecked(true);
+            checks[1]->setChecked(true);
+            auto button = inDialog(d, "存到…");
+            QVERIFY(button);
+            button->click();
+            QCOMPARE(d.result(), int(QDialog::Accepted));
+        };
+        auto shareButton = [&]() -> QToolButton * {
+            for (auto b : w->findChildren<QToolButton *>()) if (b->text() == "存成题目包…" && !b->isHidden()) return b;
+            return nullptr;
+        };
+        QTRY_VERIFY(shareButton());
+        click("存成题目包…");
+        QVERIFY2(QFileInfo::exists(one), qPrintable(w->message()));
+        QCOMPARE(Share::look(one).count, 1);
+        list()->menuAsked(w->mapToGlobal(QPoint(20, 20)));
+        auto menuAction = [&](const QString &title) {
+            for (auto menu : w->findChildren<QMenu *>()) for (auto action : menu->actions())
+                if (action->text() == title) { action->trigger(); menu->close(); return; }
+            QFAIL(qPrintable("找不到菜单项：" + title));
+        };
+        menuAction("存成题目包…");
+        output = chapter;
+        QVERIFY(tree()->go("topic", root));
+        tree()->menuAsked(tree()->currentItem(), w->mapToGlobal(QPoint(20, 20)));
+        menuAction("把这一章存成题目包…");
+        QCOMPARE(Share::look(chapter).count, 2);
+        output = paperPath;
+        click("按试卷");
+        QVERIFY(tree()->go("paper", p));
+        tree()->menuAsked(tree()->currentItem(), w->mapToGlobal(QPoint(20, 20)));
+        menuAction("把这份卷的题存成题目包…");
+        QCOMPARE(Share::look(paperPath).count, 1);
+
+        QVERIFY(w->openBank(folder.filePath("接收题目包")));
+        w->sheetHook = [&](QDialog &d) {
+            QCOMPARE(d.objectName(), "importQuestionPackage");
+            const auto tags = d.findChildren<QLineEdit *>();
+            QCOMPARE(tags.size(), 1);
+            tags[0]->setText("同事发来的");
+            auto start = inDialog(d, "导入");
+            QVERIFY(start);
+            start->click();
+            QCOMPARE(w->message(), "新增 1 道，跳过 0 道已经有的");
+            auto view = inDialog(d, "查看刚导入的题");
+            QVERIFY(view);
+            view->click();
+        };
+        click("导入题目包…");
+        QCOMPARE(list()->questions().size(), 1);
+        const auto imported = bank().question(list()->questions().first());
+        QVERIFY(imported["body"]["answer"].isUndefined());
+        QVERIFY(imported["source_exam"].isNull());
+        QVERIFY(imported["tags"].toArray().contains("同事发来的"));
+        QCOMPARE(bank().topics().size(), 2);
+        click("返回题库");
+
+        int opened = 0;
+        w->sheetHook = [&](QDialog &d) {
+            ++opened;
+            auto start = inDialog(d, "导入");
+            QVERIFY(start);
+            start->click();
+            QCOMPARE(w->message(), "新增 0 道，跳过 1 道已经有的");
+            QVERIFY(!start->isEnabled());
+        };
+        QMimeData data;
+        data.setUrls({QUrl::fromLocalFile(one)});
+        QDragEnterEvent enter(QPoint(20, 20), Qt::CopyAction, &data, Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(w.get(), &enter);
+        QVERIFY(enter.isAccepted());
+        QDropEvent drop(QPointF(20, 20), Qt::CopyAction, &data, Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(w.get(), &drop);
+        QVERIFY(drop.isAccepted());
+        QTRY_COMPARE(opened, 1);
+    }
+
+    void openQuestionPackage() {
+        const auto path = folder.filePath("从主窗口打开.PSQ");
+        Share::write(bank(), {bank().list().first()}, path, {});
+        MainWindow main;
+        auto library = main.bank();
+        QVERIFY(!library->data());
+        QVERIFY(!main.open(path));
+        QCOMPARE(library->at(), BankWindow::Browse);
+        QVERIFY(library->message().contains("先新建或打开题库"));
+        int opened = 0;
+        library->sheetHook = [&](QDialog &d) {
+            QCOMPARE(d.objectName(), "importQuestionPackage");
+            ++opened;
+            for (auto button : d.findChildren<QToolButton *>()) if (button->text() == "导入") { button->click(); return; }
+            QFAIL("没有导入按钮");
+        };
+        QVERIFY(library->openBank(folder.filePath("主窗口接收")));
+        QTRY_COMPARE(opened, 1);
+        QCOMPARE(library->data()->list().size(), 1);
+        QVERIFY(main.open(path));
+        QCOMPARE(opened, 2);
+        QCOMPARE(library->data()->list().size(), 1);
+        QVERIFY(library->message().contains("跳过 1 道"));
+    }
+
+    void rtfQuestions() {
+        QTemporaryDir temp;
+        Bank seed(temp.filePath("复制题库"));
+        Bank::Ids ids;
+        for (int i = 1; i <= 50; ++i) {
+            QJsonObject body{{"kind", "solution"}, {"stem", QString("第 %1 道复制题 $\\frac{1}{2}$").arg(i)}, {"solution", "核对解析"}};
+            if (i <= 20) {
+                QImage image(300, 180, QImage::Format_RGB32);
+                image.fill(QColor::fromHsv(i * 10, 130, 210));
+                { QPainter painter(&image); painter.drawEllipse(22, 20, 160, 110); painter.drawText(120, 80, QString::number(i)); }
+                QByteArray png;
+                QBuffer out(&png);
+                QVERIFY(out.open(QIODevice::WriteOnly) && image.save(&out, "PNG"));
+                const auto key = seed.addPicture(png)["key"].toString();
+                body["figures"] = QJsonArray{QJsonObject{{"asset", key}, {"width", 0.3}, {"wrap", "none"}}};
+            }
+            ids << seed.save({{"subject", "数学"}, {"type_id", "solution"}, {"body", body}})["id"].toInteger();
+        }
+        QuestionList selected;
+        selected.setQuestions(ids);
+        selected.select(ids, false);
+        QElapsedTimer clock;
+        clock.start();
+        const std::unique_ptr<QMimeData> payload(selected.copied(seed, true));
+        QVERIFY(payload);
+        const auto prepared = clock.nsecsElapsed() / 1e6;
+        const auto rtf = payload->data("text/rtf");
+        qInfo().noquote() << QString("50 道题、20 张图：复制 %1 毫秒，含 RTF 共 %2 毫秒，RTF %3 字节")
+            .arg(prepared, 0, 'f', 2).arg(clock.nsecsElapsed() / 1e6, 0, 'f', 2).arg(rtf.size());
+        QCOMPARE(rtf.count("\\pngblip"), 20);
+        QVERIFY(payload->text().contains("核对解析"));
+        MainWindow editor;
+        editor.paste(payload.get());
+        QCOMPARE(QJsonDocument::fromJson(editor.view()->core()->query("paper"))["entries"].toArray().size(), 50);
+        selected.select({ids.last()}, false);
+        const std::unique_ptr<QMimeData> stem(selected.copied(seed));
+        QVERIFY(stem && stem->hasFormat("text/rtf"));
+        QVERIFY(!stem->text().contains("核对解析"));
+        MainWindow single;
+        single.paste(stem.get());
+        QCOMPARE(QJsonDocument::fromJson(single.view()->core()->query("paper"))["entries"].toArray().size(), 1);
+        const auto compare = Core::blank();
+        const QJsonObject paper{{"title", ""}, {"sections", QJsonArray{QJsonObject{{"title", ""}, {"items", QJsonArray{QJsonObject{{"question_id", ids.last()}}}}}}}};
+        QVERIFY(compare->set("questions.insert", QString::fromUtf8(Parts::text(seed.sheet(paper, {{"place", "none"}, {"subtitle", ""}, {"scores", false}}, false)))));
+        QCOMPARE(single.view()->core()->query("plain"), compare->query("plain"));
+
+        QuestionSheet sheet(seed, seed.question(ids.last()), QuestionSheet::Usual, nullptr);
+        QMimeData fraction;
+        fraction.setData("text/rtf", R"({\rtf1\ansi {\mmath{\*\moMath{\*\mf{\*\mnum{\mr 7}}{\*\mden{\mr 8}}}}}})");
+        sheet.view()->core()->command("move.documentStart");
+        sheet.paste(&fraction);
+        sheet.view()->core()->command("edit.selectAll");
+        const std::unique_ptr<QMimeData> sheetCopy(sheet.copied());
+        QVERIFY(sheetCopy->data("text/rtf").contains("\\mnum"));
+        QVERIFY(sheet.view()->core()->query("copy.latex").contains("\\frac{7}{8}"));
+    }
 
     /// 目录、列表、筛选、搜索
     void browse() {

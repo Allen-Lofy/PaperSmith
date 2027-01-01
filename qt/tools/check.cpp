@@ -375,6 +375,13 @@ static int shot(const QString &input, const QString &output, QStringList steps) 
             r->sortingTopics()->setSettings(real);
             for (int i = 0; i < 300 && (i < 5 || r->sortingTopics()->running()); ++i) settle(200);
         }
+        else if (step == "@share" || step.startsWith("@receive ")) {
+            auto bank = window.bank();
+            const bool isOut = step == "@share";
+            bank->sheetHook = [&](QDialog &d) { d.adjustSize(); d.grab().save(output + (isOut ? ".存出.png" : ".导入.png")); };
+            if (isOut) bank->act("share"); else if (!bank->openShare(step.mid(9))) qInfo().noquote() << bank->message();
+            bank->sheetHook = {};
+        }
         else if (step == "@wait") settle(900);
         else if (step == "@window") { settle(200); for (auto d : window.findChildren<QDialog *>()) if (d->isVisible()) d->grab().save(output + ".窗口.png"); }
         else if (step.startsWith("@compare ")) { window.paper()->compare(step.mid(9).toInt()); settle(200); for (auto d : window.findChildren<QDialog *>()) if (d->isVisible()) d->grab().save(output + ".比.png"); }
@@ -486,7 +493,7 @@ namespace QMacMimeRegistry { QList<QUtiMimeConverter *> all(QUtiMimeConverter::H
 #endif
 
 static int sketchLink() {
-    Platform::shareSketches();
+    Platform::shareClipboardFormats();
     MainWindow window;
     window.setAttribute(Qt::WA_DontShowOnScreen);
     window.run("insert.canvas");

@@ -295,6 +295,8 @@ extension Editor {
         // 导出前选版本，value 是 pdf 或 docx
         case "export": sheet = ExportSheet(self, value)
         case "paste.fragment": return paste(fragment: value, keepingStyle: false)
+        case "paste.rtf": return paste(rtf: value, keepingStyle: false)
+        case "paste.rtf.original": return paste(rtf: value, keepingStyle: true)
         case "paste.original": return paste(fragment: value, keepingStyle: true)
         case "paste.text": paste(plain: value)
         case "paste.marked": paste(marked: value)
@@ -339,10 +341,13 @@ extension Editor {
         case "outline": return outline(showing: outlineCategories)
         case "paper": return outline(showing: Set(QuestionClass.allCases), hasScores: true)
         case "bookmarks": return bookmarks
+        case "exportCheck": return json(exportCheck)
         case let name where name.hasPrefix("play "): return Int(name.dropFirst(5)).flatMap(playPage)
         case "status": return status
         case let name where name.hasPrefix("spot "): return spot(String(name.dropFirst(5)))
         case "copy.fragment": return copied
+        case "copy.questions": return copiedQuestions
+        case "copy.rtf": return copiedRtf
         case "copy.latex": return copiedLatex
         case "copy.shapes": return copiedShapes
         case "copy.sketch": return copiedSketch

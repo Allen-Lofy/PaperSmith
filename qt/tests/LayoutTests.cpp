@@ -402,7 +402,7 @@ private slots:
         QCOMPARE(empty.height, 0);
         QVERIFY(rows(empty).isEmpty() && empty.figures.isEmpty() && empty.rules.isEmpty());
 
-        QImage noise(1320, 1250, QImage::Format_Grayscale8);
+        QImage noise(1320, 1260, QImage::Format_Grayscale8);
         noise.fill(255);
         for (int i = 0; i < 100000; ++i) {
             const int x = 5 + 4 * (i % 320), y = 2 + 4 * (i / 320);

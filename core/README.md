@@ -6,7 +6,8 @@
 |---|---|
 | `Sources/CoreBase` | 底层小工具：几何和路径、绘图指令、向界面要的功能（`Host`）、正则、压缩、数字和文字 |
 | `Sources/EduCore` | 文档模型、编辑和撤销、`.wsd`、Word、出卷、识题。从旧版原样搬来 |
-| `Sources/EduLayout` | 排版，输出绘图指令。从旧版原样搬来 |
+| `Sources/EduCore/Rtf` | 和 Word 复制粘贴用的 RTF。写：Word 导出的结果转成 RTF；读：还原成 Word 的结构，交给 `Docx/DocxImport`。写法照 Word 存出来的，`rtf-textutil.sh` 用系统的转换器核对文字 |
+| `Sources/EduLayout` | 排版，输出绘图指令。从旧版原样搬来。`ExportCheck.swift` 是导出前的检查，只读排版结果 |
 | `windows/` | 编 Windows 的 `CoreAPI.dll`，见 [windows/README.md](windows/README.md) |
 | `Sources/CWasm`、`Sources/CoreWasm` | 只给 `windows/` 用的转接 |
 | `Sources/CoreAPI` | 给界面用的 C 接口：编辑会话、命令、绘图指令、保存。接口写在 `Sources/CEdu/include/edu.h`。`Forms/` 是右侧栏和各个窗口的内容（页面背景、母版页、主题颜色在 `PageSheets.swift`，插入整页在 `InsertPageSheet.swift`，学案和试卷模板在 `LessonSheets.swift` 和 `Lesson.swift`，内置的在 `qt/resources/lessons.json`；公式样式在 `MathLookSheet.swift`，数值存在 `EduCore/MathLook.swift`），`Settings.swift` 是默认值和用户自己的文件，`Actions.swift` 是命令，`Drawing/Parts.swift` 是部件的库、连接点和改参数，图形由 `EduCore/Part.swift` 算；`PlaySheets.swift` 是默认动画、换页效果、音视频和交给播放窗口的每一步（怎么分步由 `EduLayout/Playing.swift` 算，设置在 `EduCore/Playback.swift`，`.wsd` 的读写在 `Wsd/WsdPlay.swift`）；`Words.swift` 是助记符和词典（内置的在 `words.json`），`Bank.swift` 是题库的题和卷怎么排、怎么取回 |

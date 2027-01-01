@@ -1,10 +1,10 @@
 #!/bin/bash
-# 精简Qt.sh mac|win：编一份只有我们用得上的 Qt，装到 ~/Library/Caches/papersmith-qt/{mac,win}（可用 EDU_QT 改位置）
+# 精简Qt.sh mac|win：编一份只有我们用得上的 Qt，装到 ~/.papersmith-qt/{mac,win}（可用 EDU_QT 改位置）。不放在系统的缓存文件夹，那里会被清理软件清空
 # 源码是 Qt 官网的 qtbase、qtsvg，没有就下载并核对校验值。需要 cmake、ninja；编 win 之前要先编好 mac（用它的工具），还需要 mingw-w64
 # EDU_JOBS 是同时编几个文件，默认 10
 # 编成动态库：LGPL 允许随程序分发，用户可以自己替换
 set -euo pipefail
-V=6.12.1; B="${EDU_QT:-$HOME/Library/Caches/papersmith-qt}"; to="$1"; here=$(cd "$(dirname "$0")" && pwd); mkdir -p "$B/src"; cd "$B"
+V=6.12.1; B="${EDU_QT:-$HOME/.papersmith-qt}"; to="$1"; here=$(cd "$(dirname "$0")" && pwd); mkdir -p "$B/src"; cd "$B"
 fetch() {
     local f=$1-everywhere-src-$V.tar.xz
     [ -f "$f" ] || curl -fL -o "$f" "https://download.qt.io/archive/qt/${V%.*}/$V/submodules/$f"

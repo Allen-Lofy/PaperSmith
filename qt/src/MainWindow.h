@@ -2,6 +2,7 @@
 #include "Core.h"
 #include <QFileDialog>
 #include <QHash>
+#include <QJsonArray>
 #include <QJsonObject>
 #include <QLabel>
 #include <QMainWindow>
@@ -57,6 +58,8 @@ public:
     Ribbon *tools() const { return ribbon; }
     SidePane *settings() const { return right; }
     SheetWindow *sheetWindow() const { return sheet; }
+    QDialog *exportCheckWindow() const { return checkDialog; }
+    QToolButton *exportNoticeButton() const { return exportNote; }
     int documents() const { return int(all.size()); }
     /// 命令现在的样子，给功能区画按钮。位的含义见 EDU_KNOWN
     int stateOf(const QString &id) const;
@@ -129,7 +132,11 @@ private:
     bool save(bool asNew);
     bool write(const QString &path);
     /// 导出前先在窗口里选版本，写完只提示一句，不自动打开
-    void exportAs(const QString &kind, const QString &suffix);
+    void exportAs(const QString &kind, const QString &suffix, std::function<void()> done = {});
+    /// 导出或打印前自动检查：有严重问题弹窗口确认，只有提醒则照常执行并在状态栏可点开查看
+    void checkBeforeExport(const QString &action, std::function<void(const QJsonArray &)> proceed, std::function<void(bool)> cancel = {});
+    void showExportResult(const QString &doneText, const QJsonArray &notices);
+    void showExportNotices();
     void exportWsd();
     /// 窗口里要界面做的事
     void ask(const QString &command);
@@ -192,7 +199,9 @@ private:
     void showKept();
     void keepSwitches();
     QLabel *place, *hint, *mode, *tip;
-    QToolButton *zoom, *notes;
+    QToolButton *zoom, *notes, *exportNote = nullptr;
+    QPointer<QDialog> checkDialog;
+    QJsonArray exportNotices;
     QTimer later, draft, quiet, watch;
     /// 交给 GeoSketch 的画板：哪份文档、图里的哪一组、上次见到的内容
     struct SentSketch { std::weak_ptr<Core> core; QString file; QJsonObject group; };

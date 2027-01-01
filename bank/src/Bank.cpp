@@ -1,4 +1,5 @@
 #include "Bank.h"
+#include "Share.h"
 #include "Schema.h"
 #include "Text.h"
 #include <QDate>
@@ -78,6 +79,7 @@ Bank::Bank(const QString &folder) : root(folder) {
             const auto sortings = Query(db, "UPDATE draft_topics SET status = 'waiting' WHERE status = 'working'").run();
             step.commit();
             if (recovered || helpers || sortings) touch();
+            Share::recoverFiles(*this);
         }
     } catch (...) { sqlite3_close(db); throw; }
 }

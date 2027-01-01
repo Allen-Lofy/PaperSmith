@@ -367,10 +367,9 @@ struct PdfPages::Own {
             std::lock_guard lk(mu);
             tasks.push([&]() {
                 fn();
-                {
-                    std::lock_guard dlk(doneMu);
-                    done = true;
-                }
+                // 放开锁以后那边就可能已经返回，这两个变量跟着没了，所以在锁里通知
+                std::lock_guard dlk(doneMu);
+                done = true;
                 doneCv.notify_one();
             });
         }

@@ -289,6 +289,7 @@ public extension Document {
     /// 复制出来的段落和里面用到的图、照片，贴到别的文档也不会丢
     struct Fragment: Codable, Sendable {
         public var paragraphs: [Paragraph]
+        public var isBankCopy: Bool?
         public var figures: [String: Figure] = [:], pictures: [String: Data] = [:]
         public init(_ paragraphs: [Paragraph]) { self.paragraphs = paragraphs }
     }

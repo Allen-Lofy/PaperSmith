@@ -28,7 +28,7 @@ int main(int argc, char **argv) {
     app.setApplicationDisplayName("PaperSmith");
     app.setStyle("Fusion");
     Core::start();
-    Platform::shareSketches();
+    Platform::shareClipboardFormats();
     Storage::use(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation));
     Storage::load();
     MainWindow window;

@@ -447,11 +447,11 @@ public extension Document {
     }
 
     /// 粘贴。默认学习目标位置的样式，keepingStyle 时保留来源样式（A03 07:26、07:54）。
-    mutating func paste(_ fragment: [Paragraph], at caret: Caret, keepingStyle: Bool = false) -> Caret {
+    mutating func paste(_ fragment: [Paragraph], at caret: Caret, keepingStyle: Bool = false, asParagraphs: Bool = false) -> Caret {
         guard let first = fragment.first, let last = fragment.last else { return caret }
         let i = caret.paragraph
         let startsOption = first.content.first == .option && paragraphs[i].content.isEmpty
-        if !caret.path.isEmpty || (fragment.count == 1 && !startsOption) {
+        if !caret.path.isEmpty || (fragment.count == 1 && !startsOption && !asParagraphs) {
             var content = fragment.reduce([Inline]()) { $0.joined(with: $1.content) }
             if !caret.path.isEmpty || paragraphs[i].kind != .options { content.removeAll { $0 == .option } }
             return insert(content, at: caret)

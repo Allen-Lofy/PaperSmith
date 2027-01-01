@@ -60,6 +60,14 @@
 
 [Sorting.cpp](src/Sorting.cpp)，第 11 版的 `draft_topics` 记每道草稿的进度和结果。`takeSortings` 领几批（一份卷子同时一批），`sorted` 收结果并收拾，`sortingFailed`、`releaseSorting` 放回去。结果里是章节编号，或者要新建的从上到下的名字；`accept` 时才由 `topicAt` 建出来。已经入库、还没有章节的题也会领到。
 
+## 题目包
+
+接口见 [Share.h](src/Share.h)。`.psq` 是 UTF-8 JSON。文件开头记格式、版本、软件、题数和 UTC 导出时间，接着是题目与题型，最后是按内容命名、用 base64 编码的配图。同一配图只存一次。章节用学科和逐级名称，题型和变式用包内顺序关联。资料文件、卷内记录和题库内部编号不随包分享。可编辑图形中的本机音视频链接会在导出时去掉。
+
+可分别省去答案解析和来源。导入先预览题型、章节、大小和已有同题数。默认按学科和名称合并章节、新建缺少的层级，并用题库的精确指纹跳过同题。也可把新题全放进待归类、另存同题，或给新增题加一个标签。同名题型的设置有差异时，用带序号的名字存一份。
+
+单张配图最多 20 MiB，所有配图的原始数据合计最多 256 MiB，包文件最多 384 MiB。配图逐张读取，核对内容后才可入库。数据库写入使用一个事务，失败时收回新配图和题型文件。若进程在导入时中断，重开题库会清理没有提交的文件。导出写完临时文件才换成正式文件。
+
 ## 测试
 
 在仓库根目录编译和测试题库、资料、识别入库。资料测试使用临时目录和模拟废纸篓。
@@ -69,7 +77,7 @@ cmake -S . -B build && cmake --build build -j8 && build/bank/bank-tests && build
 ```
 
 ```bash
-cd qt && build/bank/bank-tests && build/library-tests
+cd qt && build/bank/bank-tests && build/bank/share-tests && QT_QPA_PLATFORM=offscreen build/library-tests
 ```
 
 `library-tests` 是题库界面的测试，用 `tests/示例题库.json`（自编的题）。

@@ -139,6 +139,10 @@ public:
 private:
     friend class Files;
     friend class Imports;
+    friend class Share;
+    static QString checkedPictureKey(const QByteArray &bytes);
+    static QJsonObject checkedType(QJsonObject type);
+    void writeType(QJsonObject type);
     QJsonObject layout(const QJsonObject &question, int number) const;
     void addPictures(QJsonObject &sheet) const;
     void migrate();

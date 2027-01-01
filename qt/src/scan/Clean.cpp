@@ -36,12 +36,25 @@ void dropInk(QImage &panel) {
     panel.convertTo(QImage::Format_RGB32);
     const int w = panel.width(), h = panel.height();
     QVector<uchar> hit(qsizetype(w) * h);
+    // 又要颜色分明，又要够鲜：黑字边上压缩出来的一点颜色不算
+    auto isInk = [](int r, int g, int b) { const int high = std::max({r, g, b}), gap = high - std::min({r, g, b}); return gap > 45 && gap * 4 > high; };
     for (int y = 0; y < h; ++y) {
         const auto *line = reinterpret_cast<const QRgb *>(panel.constScanLine(y));
         for (int x = 0; x < w; ++x) {
-            const int r = qRed(line[x]), g = qGreen(line[x]), b = qBlue(line[x]), high = std::max({r, g, b}), low = std::min({r, g, b});
-            // 又要颜色分明，又要够鲜：黑字边上压缩出来的一点颜色不算
-            hit[qsizetype(y) * w + x] = high - low > 45 && (high - low) * 4 > high;
+            const auto c = line[x];
+            if (!isInk(qRed(c), qGreen(c), qBlue(c))) continue;
+            // Windows 屏幕上的黑字边上带红蓝两色，不是笔迹。它是拿三倍宽的灰度字做的，挨着的红、绿、蓝变得缓；
+            // 笔迹的颜色在一个像素里就跳得很大。颜色浅、跳得不大的，看横着平均五格以后还有没有颜色
+            auto at = [&](int i) { return line[std::clamp(x + i, 0, w - 1)]; };
+            const int run[] = {qBlue(at(-1)), qRed(c), qGreen(c), qBlue(c), qRed(at(1))};
+            bool isSharp = false;
+            for (int i = 0; i < 4; ++i) isSharp |= std::abs(run[i] - run[i + 1]) > 95;
+            if (!isSharp) {
+                int r = 0, g = 0, b = 0;
+                for (int i = -2; i <= 2; ++i) { r += qRed(at(i)); g += qGreen(at(i)); b += qBlue(at(i)); }
+                isSharp = isInk(r / 5, g / 5, b / 5);
+            }
+            hit[qsizetype(y) * w + x] = isSharp;
         }
     }
     for (int y = 0; y < h; ++y) {

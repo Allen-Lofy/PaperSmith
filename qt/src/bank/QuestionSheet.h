@@ -10,11 +10,14 @@ class QLineEdit;
 class QToolButton;
 class QVBoxLayout;
 class Ribbon;
+class QMimeData;
 
 /// 录入和改题的窗口。题目在编辑区里直接改，公式和正文用的是同一套输入
 class QuestionSheet : public QDialog {
     Q_OBJECT
 public:
+    QMimeData *copied() const;
+    void paste(const QMimeData *data);
     /// how：Usual 存回原题；Variant 存成新的一道，和原题互相找得到；Draft 是入库时校对，只改内容不存，改好的在 saved()
     enum How { Usual, Variant, Draft };
     QuestionSheet(Bank &bank, QJsonObject question, How how, QWidget *parent);
@@ -36,7 +39,6 @@ private:
     bool collect();
     void restore(const QJsonObject &body);
     void showTools();
-    void paste();
     bool tried(const std::function<void()> &work);
 
     Bank &bank;

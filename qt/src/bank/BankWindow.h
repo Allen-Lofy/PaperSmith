@@ -35,6 +35,8 @@ public:
     void say(const QString &text, bool isProblem = false);
     void openPaper(qint64 id);
     bool openBank(const QString &folder);
+    bool openShare(const QString &path);
+    std::function<QString(bool saving)> packageFileHook;
     Bank *data() const { return bank.get(); }
     BankTree *directory() const { return tree; }
     QuestionList *questions() const { return list; }
@@ -69,8 +71,13 @@ signals:
     void fileMoved(const QString &from, const QString &to);
 protected:
     void changeEvent(QEvent *) override;
+    void dragEnterEvent(QDragEnterEvent *) override;
+    void dropEvent(QDropEvent *) override;
 private:
     void build();
+    void exportShare(const Bank::Ids &ids);
+    void showShared(const Bank::Ids &ids);
+    void loadKinds();
     void style();
     void list_();
     void sync();
@@ -96,7 +103,9 @@ private:
     QLineEdit *find;
     QComboBox *subjects, *kind, *level, *since, *order;
     QLabel *heading, *count, *status, *working;
-    QToolButton *answers, *put, *back;
+    QToolButton *answers, *put, *back, *leaveShared;
+    Bank::Ids sharedIds;
+    QString pendingShare;
     Page wanted = Browse;
     QString document;
     int inside = 0;

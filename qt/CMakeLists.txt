@@ -64,13 +64,13 @@ endif()
 # 除了 main 都放进静态库，程序和检查工具共用
 qt_add_library(ui STATIC
   src/Core.cpp src/Core.h src/Fonts.cpp src/Fonts.h src/Drawing.cpp src/Drawing.h src/Pdf.cpp src/Pdf.h
-  src/PageView.cpp src/PageView.h src/WordList.cpp src/WordList.h src/PageList.cpp src/PageList.h src/MainWindow.cpp src/MainWindow.h src/Ribbon.cpp src/Ribbon.h src/FormView.cpp src/FormView.h src/SheetWindow.cpp src/SheetWindow.h src/Side.cpp src/Side.h
+  src/PageView.cpp src/PageView.h src/WordList.cpp src/WordList.h src/PageList.cpp src/PageList.h src/MainWindow.cpp src/MainWindow.h src/Ribbon.cpp src/Ribbon.h src/FormView.cpp src/FormView.h src/SheetWindow.cpp src/SheetWindow.h src/ExportCheckDialog.cpp src/ExportCheckDialog.h src/Side.cpp src/Side.h
   src/SearchBar.cpp src/SearchBar.h src/Ruler.cpp src/Ruler.h src/Finder.cpp src/Finder.h src/StartPanel.cpp src/StartPanel.h src/MathGuide.cpp src/MathGuide.h src/Guides.cpp src/Guides.h src/Help.cpp src/Help.h src/Storage.cpp src/Storage.h src/Theme.cpp src/Theme.h src/Platform.cpp src/Platform.h
   src/bank/Parts.cpp src/bank/Parts.h src/bank/QuestionList.cpp src/bank/QuestionList.h src/bank/BankTree.cpp src/bank/BankTree.h src/bank/BankSide.cpp src/bank/BankSide.h
   src/bank/QuestionSheet.cpp src/bank/QuestionSheet.h 
   src/play/Stage.h src/play/Playing.cpp src/play/Playing.h src/play/Player.cpp src/play/Player.h src/play/Effects.cpp src/play/Effects.h src/play/Ink.cpp src/play/Ink.h src/play/Media.h src/play/MediaBar.cpp src/play/MediaBar.h
   src/bank/FilesPage.cpp src/bank/FilesPage.h src/bank/SystemFile.cpp src/bank/SystemFile.h src/bank/SystemFileParts.h
-  src/bank/CollectSheet.cpp src/bank/CollectSheet.h src/bank/PaperPane.cpp src/bank/PaperPane.h src/bank/BankSettings.cpp src/bank/BankSettings.h src/bank/BankWindow.cpp src/bank/BankWindow.h
+  src/bank/CollectSheet.cpp src/bank/CollectSheet.h src/bank/PaperPane.cpp src/bank/PaperPane.h src/bank/BankSettings.cpp src/bank/BankSettings.h src/bank/BankWindow.cpp src/bank/BankWindow.h src/bank/ShareSheet.cpp
   src/bank/ReadingQueue.cpp src/bank/ReadingQueue.h src/bank/DocIntake.cpp src/bank/DocIntake.h
   src/bank/DraftHelper.cpp src/bank/DraftHelper.h src/bank/TopicSorter.cpp src/bank/TopicSorter.h src/bank/DraftAnswers.cpp src/bank/DraftAnswers.h src/bank/Solving.cpp src/bank/Solving.h src/bank/QuestionSolver.cpp src/bank/QuestionSolver.h src/bank/QueueRetry.h src/bank/AiSheet.cpp src/bank/AiSheet.h src/bank/ReadingPage.cpp src/bank/ReadingPage.h src/bank/ReadingBatch.cpp src/bank/ScanView.cpp src/bank/ScanView.h)
 target_include_directories(ui PUBLIC src src/bank src/play)

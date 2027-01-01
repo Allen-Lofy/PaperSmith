@@ -1,7 +1,9 @@
 #include "MainWindow.h"
 #include "AiSheet.h"
 #include "BankWindow.h"
+#include "Clipboard.h"
 #include "PaperPane.h"
+#include "ExportCheckDialog.h"
 #include "QuestionSolver.h"
 #include "PageList.h"
 #include "PageView.h"
@@ -47,6 +49,7 @@
 #include <QMessageBox>
 #include <QMimeData>
 #include <QSaveFile>
+#include <QScreen>
 #include <QStandardPaths>
 #include <QStatusBar>
 #include <QStyleHints>
@@ -344,6 +347,13 @@ void MainWindow::build() {
     quiet.setSingleShot(true);
     connect(&quiet, &QTimer::timeout, this, [this] { tip->clear(); sync(); });
     statusBar()->addWidget(tip);
+    exportNote = new QToolButton;
+    exportNote->setObjectName("notes");
+    exportNote->setCursor(Qt::PointingHandCursor);
+    exportNote->setToolTip("点开查看提醒列表");
+    exportNote->hide();
+    connect(exportNote, &QToolButton::clicked, this, &MainWindow::showExportNotices);
+    statusBar()->addWidget(exportNote);
     guide = new QLabel;
     guide->setObjectName("guide");
     statusBar()->addWidget(guide);
@@ -696,7 +706,7 @@ BankWindow *MainWindow::bank() {
         library = new BankWindow({}, works);
         works->addWidget(library);
         connect(library, &BankWindow::documentReady, this, [this](std::shared_ptr<Core> made, const QString &name) { add({made, {}, name}); go("go.edit"); left->turn(2); flush(); });
-        connect(library, &BankWindow::fileOpened, this, [this](const QString &file) { if (open(file)) go("go.edit"); });
+        connect(library, &BankWindow::fileOpened, this, [this](const QString &file) { open(file); });
         connect(library, &BankWindow::lessonCreated, this, [this](const QString &file) { if (open(file)) run("file.lesson"); });
         connect(library, &BankWindow::fileMoved, this, &MainWindow::follow);
         connect(library, &BankWindow::documentAsked, this, [this] { go("go.edit"); });
@@ -752,7 +762,7 @@ void MainWindow::run(const QString &id) {
     static const QHash<QString, int> panes{{"page.setup", SidePane::Document}, {"page.header", SidePane::Document}, {"page.number", SidePane::Document}, {"section.setup", SidePane::Document},
                                            {"para.dialog", SidePane::Paragraph}, {"question.dialog", SidePane::Paragraph}, {"style.template", SidePane::Template}};
     if (id == "file.new") { add({Core::blank(), {}, "未命名"}); showWork(true); rail->buttons().first()->setChecked(true); }
-    else if (id == "file.open") { for (const auto &file : QFileDialog::getOpenFileNames(this, "打开", folder(), "全部文档 (*.edudoc *.wsd *.tpl *.docx);;PaperSmith 文档 (*.edudoc);;EE 文档 (*.wsd *.tpl);;Word 文档 (*.docx);;所有文件 (*)")) open(file); }
+    else if (id == "file.open") { for (const auto &file : QFileDialog::getOpenFileNames(this, "打开", folder(), "支持的文件 (*.edudoc *.wsd *.tpl *.docx *.psq);;PaperSmith 文档 (*.edudoc);;EE 文档 (*.wsd *.tpl);;Word 文档 (*.docx);;题目包 (*.psq);;所有文件 (*)")) open(file); }
     else if (id == "file.sample") {
         QString error;
         std::shared_ptr<Core> made = Core::paper(QJsonDocument(Samples::sheet()).toJson(), &error);
@@ -856,25 +866,25 @@ void MainWindow::run(const QString &id) {
 // ---- 剪贴板和图片 ----
 
 /// 本软件自己的格式，带着公式、表格、配图
-static const char *const richType = "application/x-papersmith", *const shapesType = "application/x-papersmith-shapes";
+static const char *const shapesType = "application/x-papersmith-shapes";
+
 
 QMimeData *MainWindow::copied() const {
-    auto data = new QMimeData;
     // 画布里拷贝图形，GeoSketch 也能粘贴
     if (const auto shapes = core->query("copy.shapes"); !shapes.isEmpty()) {
+        auto data = new QMimeData;
         data->setData(shapesType, shapes);
         if (const auto sketch = core->query("copy.sketch"); !sketch.isEmpty()) data->setData(Platform::sketchType, sketch);
         return data;
     }
-    data->setText(core->selectedText());
-    data->setData(richType, core->query("copy.fragment"));
-    return data;
+    return Clipboard::copied(*core);
 }
 void MainWindow::paste(const QMimeData *data, Paste how) {
     if (!data || pages->isOutput) return;
     if (how != TextOnly && data->hasFormat(shapesType)) return pages->set("paste.shapes", QString::fromUtf8(data->data(shapesType)));
     if (how != TextOnly && data->hasFormat(Platform::sketchType)) return pages->set("insert.sketch", QString::fromUtf8(data->data(Platform::sketchType)));
-    if (how != TextOnly && data->hasFormat(richType)) return pages->set(how == Original ? "paste.original" : "paste.fragment", QString::fromUtf8(data->data(richType)));
+    if (how != TextOnly && data->hasFormat(Clipboard::fragment)) return pages->set(how == Original ? "paste.original" : "paste.fragment", QString::fromUtf8(data->data(Clipboard::fragment)));
+    if (how != TextOnly && Clipboard::pasteRtf(*pages, *data, how == Original)) return;
     QStringList files;
     for (const auto &url : data->urls()) if (url.isLocalFile()) files << url.toLocalFile();
     if (how != TextOnly && !files.isEmpty()) return insertPictures(files);
@@ -1063,6 +1073,8 @@ void MainWindow::turnTo(int to) {
     if (index >= 0 && index != to && index < all.size()) now().scroll = {pages->horizontalScrollBar()->value(), pages->verticalScrollBar()->value()};
     index = to;
     core = now().core.get();
+    exportNotices = {};
+    if (exportNote) exportNote->hide();
     { const QSignalBlocker quiet(tabs); tabs->setCurrentIndex(to); }
     pages->isOutput = now().isOutput;
     actions["view.output"]->setChecked(now().isOutput);
@@ -1103,6 +1115,10 @@ QString MainWindow::folder() const {
 
 bool MainWindow::open(const QString &file) {
     const QFileInfo info(file);
+    if (info.suffix().compare("psq", Qt::CaseInsensitive) == 0) {
+        go("bank.open");
+        return bank()->openShare(file);
+    }
     for (int i = 0; i < all.size(); ++i) if (const auto &old = all[i].path.isEmpty() ? all[i].source : all[i].path; !old.isEmpty() && QFileInfo(old) == info) { turnTo(i); go("go.edit"); return true; }
     QFile f(file);
     QString error = "读不出文件";
@@ -1204,6 +1220,84 @@ bool MainWindow::write(const QString &file) {
     return true;
 }
 
+static QString noticeSummary(const QJsonArray &notices) {
+    if (notices.isEmpty()) return {};
+    if (notices.size() == 1) return notices[0].toObject()["message"].toString();
+    return QString("有 %1 项提醒").arg(notices.size());
+}
+
+void MainWindow::checkBeforeExport(const QString &action, std::function<void(const QJsonArray &)> proceed, std::function<void(bool)> cancel) {
+    const auto allIssues = QJsonDocument::fromJson(core->query("exportCheck")).array();
+    int severeCount = 0;
+    QJsonArray notices;
+    for (const QJsonValue v : allIssues) {
+        if (v.toObject()["severity"].toString() == "severe") ++severeCount;
+        else notices.append(v);
+    }
+    if (severeCount == 0) {
+        proceed(notices);
+        return;
+    }
+    if (checkDialog) checkDialog->close();
+    if (sheet && sheet->isVisible()) sheet->hide();
+    auto jump = [this, cancel](int paragraph) {
+        if (cancel) cancel(true);
+        change("outline.go", QString::number(paragraph));
+        pages->reveal();
+        pages->setFocus();
+    };
+    auto dlg = new ExportCheckDialog(
+        this,
+        action + "前检查",
+        QString("发现 %1 项严重问题，继续%2可能会丢失内容").arg(severeCount).arg(action),
+        allIssues,
+        "照样" + action,
+        jump,
+        [proceed, notices] { proceed(notices); },
+        [cancel] { if (cancel) cancel(false); }
+    );
+    checkDialog = dlg;
+    dlg->open();
+}
+
+void MainWindow::showExportResult(const QString &doneText, const QJsonArray &notices) {
+    if (notices.isEmpty()) {
+        exportNotices = {};
+        if (exportNote) exportNote->hide();
+        say(doneText);
+        return;
+    }
+    exportNotices = notices;
+    tip->clear();
+    quiet.stop();
+    guide->clear();
+    const auto text = doneText + "；" + noticeSummary(notices);
+    exportNote->setText(text);
+    exportNote->setToolTip("点开查看提醒列表");
+    exportNote->show();
+}
+
+void MainWindow::showExportNotices() {
+    if (exportNotices.isEmpty()) return;
+    if (checkDialog) checkDialog->close();
+    auto dlg = new ExportCheckDialog(
+        this,
+        "导出提醒",
+        QString("共 %1 项提醒，点“定位”可跳到对应位置").arg(exportNotices.size()),
+        exportNotices,
+        {},
+        [this](int paragraph) {
+            change("outline.go", QString::number(paragraph));
+            pages->reveal();
+            pages->setFocus();
+        },
+        {},
+        {}
+    );
+    checkDialog = dlg;
+    dlg->open();
+}
+
 /// 写文件，出错时说明原因
 static bool put(QWidget *owner, const QString &file, const QByteArray &bytes, const QString &problem) {
     QSaveFile out(file);
@@ -1211,12 +1305,18 @@ static bool put(QWidget *owner, const QString &file, const QByteArray &bytes, co
     if (!isDone) QMessageBox::warning(owner, "没有导出", bytes.isEmpty() ? problem : out.errorString());
     return isDone;
 }
-void MainWindow::exportAs(const QString &kind, const QString &suffix) {
-    const bool isPdf = kind == "pdf";
-    const auto file = pickTarget(isPdf ? "导出 PDF" : "导出 Word", folder() + "/" + now().name + suffix + "." + kind, isPdf ? "PDF (*.pdf)" : "Word (*.docx)");
-    if (file.isEmpty()) return;
-    QString error = "生成文件时出错。";
-    if (put(this, file, isPdf ? makePdf(*core, now().name) : core->save(EDU_WORD, &error), error)) say("已导出 " + QFileInfo(file).fileName());
+void MainWindow::exportAs(const QString &kind, const QString &suffix, std::function<void()> done) {
+    checkBeforeExport("导出", [this, kind, suffix, done](const QJsonArray &notices) {
+        const bool isPdf = kind == "pdf";
+        const auto file = pickTarget(isPdf ? "导出 PDF" : "导出 Word", folder() + "/" + now().name + suffix + "." + kind, isPdf ? "PDF (*.pdf)" : "Word (*.docx)");
+        if (!file.isEmpty()) {
+            QString error = "生成文件时出错。";
+            if (put(this, file, isPdf ? makePdf(*core, now().name) : core->save(EDU_WORD, &error), error)) {
+                showExportResult("已导出 " + QFileInfo(file).fileName(), notices);
+            }
+        }
+        if (done) done();
+    }, [done](bool) { if (done) done(); });
 }
 
 /// 另写一份 .wsd 给 EE 用，正在编辑的还是原来那份文件
@@ -1234,7 +1334,7 @@ void MainWindow::ask(const QString &command) {
     const auto what = part[0], kind = part.value(1), title = part.value(2);
     const auto reply = [&](const QString &value) { change(("form.sheet." + command).toUtf8(), value); };
     if (what == "command") { reply(""); return run(kind); }
-    if (what == "export") { exportAs(kind, title); return reply(""); }
+    if (what == "export") { exportAs(kind, title, [this, command] { change(("form.sheet." + command).toUtf8(), ""); }); return; }
     if (what == "open") {
         QFile f(QFileDialog::getOpenFileName(this, "打开" + title, folder(), title + " (*." + kind + ")"));
         if (f.fileName().isEmpty()) return;
@@ -1248,17 +1348,30 @@ void MainWindow::ask(const QString &command) {
         return;
     }
     if (what == "sheet.pdf") {
-        const auto file = pickTarget("存为 PDF", folder() + "/" + now().name + "（拼版）.pdf", "PDF (*.pdf)");
-        if (!file.isEmpty() && put(this, file, makePdf(*core, now().name, EDU_SHEET, sheet->pageCount(), sheet->pageSize()), "生成文件时出错。")) say("已存为 " + QFileInfo(file).fileName());
+        const int pagesCount = sheet->pageCount();
+        const auto size = sheet->pageSize();
+        checkBeforeExport("导出", [this, pagesCount, size](const QJsonArray &notices) {
+            const auto file = pickTarget("存为 PDF", folder() + "/" + now().name + "（拼版）.pdf", "PDF (*.pdf)");
+            if (!file.isEmpty() && put(this, file, makePdf(*core, now().name, EDU_SHEET, pagesCount, size), "生成文件时出错。")) {
+                showExportResult("已存为 " + QFileInfo(file).fileName(), notices);
+            }
+        }, [this](bool going) { if (going) run("sheet.close"); else sheet->refresh(core); });
         return;
     }
     if (what == "sheet.print") {
-        QPrinter printer(QPrinter::HighResolution);
-        printer.setDocName(now().name);
-        printer.setPageSize(QPageSize(sheet->pageSize(), QPageSize::Point, {}, QPageSize::FuzzyMatch));
-        QPrintDialog dialog(&printer, this);
-        dialog.setMinMax(1, sheet->pageCount());
-        if (dialog.exec() == QDialog::Accepted) say(print(*core, printer, EDU_SHEET, sheet->pageCount(), sheet->pageSize()) ? "已送到打印机" : "没有印出来");
+        const int pagesCount = sheet->pageCount();
+        const auto size = sheet->pageSize();
+        checkBeforeExport("打印", [this, pagesCount, size](const QJsonArray &notices) {
+            QPrinter printer(QPrinter::HighResolution);
+            printer.setDocName(now().name);
+            printer.setPageSize(QPageSize(size, QPageSize::Point, {}, QPageSize::FuzzyMatch));
+            QPrintDialog dialog(&printer, this);
+            dialog.setMinMax(1, pagesCount);
+            if (dialog.exec() == QDialog::Accepted) {
+                if (print(*core, printer, EDU_SHEET, pagesCount, size)) showExportResult("已送到打印机", notices);
+                else say("没有印出来");
+            }
+        }, [this](bool going) { if (going) run("sheet.close"); else sheet->refresh(core); });
     }
 }
 

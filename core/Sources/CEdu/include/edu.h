@@ -56,6 +56,8 @@ typedef struct {
     /* 两块图形相交，subtracts 为真时是从第一块里去掉第二块。都是折线：每个点三个数，起点（1）还是接着（0）、x、y，
      * count 是数的个数；结果从 give 交出，写法一样 */
     void (*combine)(const double *a, int32_t aCount, const double *b, int32_t bCount, int32_t subtracts, void *sink, EduGive give);
+    /* 经字体后备链后仍找不到字形的字符（UTF-16），从 give 交出；可为空 */
+    void (*missing)(const EduFont *font, const uint16_t *text, int32_t count, void *sink, EduGive give);
 } EduHost;
 
 /* 程序启动时设一次，在打开文档之前 */
@@ -153,7 +155,7 @@ int32_t edu_command_state(EduEditor *editor, const char *name);
  *   table.line “#RRGGBB 毫米”，接下来画的表格线，空的是默认的线
  *   form.页.行 值　改表单里的一行，页见 edu_query 的 form
  *   search.query JSON（各项同 search 里的 query）　search.show 第几处　search.scope 限定或放开范围　search.keep 收藏现在的写法
- *   paste.fragment、paste.original 粘贴 copy.fragment 给出的内容，后一个保留原来的样式　paste.marked 转换粘贴，连 Markdown 的标题、列表、表格也转　paste.text 粘贴文字，认得 LaTeX
+ *   paste.fragment、paste.original 粘贴 copy.fragment 给出的内容，后一个保留原来的样式　paste.rtf、paste.rtf.original 粘贴 RTF（原文或 base64: 加编码后的字节），前一个只有文字、没有公式图表时返回 0，由界面当文字粘贴　paste.marked 转换粘贴，连 Markdown 的标题、列表、表格也转　paste.text 粘贴文字，认得 LaTeX
  *   insert.picture “每英寸点数 base64”　export pdf 或 docx，先打开选版本的窗口
  *   answer “页 x y 第几项”，点答题括号后选的　column.move “页 x y 容差 移动多少”，拖表格竖线
  *   insert.sketch GeoSketch 的画板或剪贴板内容　paste.shapes 粘贴 copy.shapes 给出的图形
@@ -173,7 +175,7 @@ int32_t edu_set(EduEditor *editor, const char *name, const uint16_t *value, int3
  *   look 选中文字的样子，JSON，各项见 CoreAPI/Actions.swift 的 Look　message 上一条命令要告诉用户的话，取走就没有了
  *   form.页 一页表单，JSON，各项见 CoreAPI/Forms/Form.swift。页有 paragraph、document、template（右侧栏）和 sheet（打开着的窗口，没有时不调用 give）
  *   search 查找面板　status 状态栏　outline 导航　paper 同 outline，几类试题都列，带 score　bookmarks PDF 书签　words 有没有助记符候选，内容在 form.words　ruler 标尺　spot 页 x y 容差　鼠标下面是什么，JSON
- *   copy.fragment 选中的内容，粘贴时原样交回　copy.latex 选中内容的 LaTeX
+ *   copy.fragment 选中的内容，粘贴时原样交回　copy.questions 题库的选中试题　copy.rtf 选中内容的 RTF 字节　copy.latex 选中内容的 LaTeX
  *   copy.shapes 画布里选中的图形　copy.sketch 同样的内容，GeoSketch 认得的写法
  *   drawing 画布的状态，JSON，见 CoreAPI/Drawing/DrawCommands.swift　cursor 页 x y 页间距 键 次数　鼠标该是什么样子
  *   field 图里正在改的字，JSON：text、page、x、y（中间）、size　sent 执行 draw.geosketch 以后要交给 GeoSketch 的，JSON：figure、group、sketch
@@ -181,6 +183,7 @@ int32_t edu_set(EduEditor *editor, const char *name, const uint16_t *value, int3
  *   question.asked 要写答案、解析的题：{ids, harvest}，harvest 写法同 questions；后面可以跟空格和编号，只要那一道　busy 正在画图或组字时是“1”　blank 还是一张白纸时是“1”　tip 光标在什么地方、接着按什么，JSON，见 Guide.swift
  *   questions 文档里标好的试题，选着几道时只要这几道：{title, questions: [{number, category, section, stem, options, answer, solution, isChoice}], pictures: {名字: base64}}
  *   places 输出的各页上每道题占哪一块，JSON 数组：number 第几道（从 0 起）、page、top、bottom
+ *   exportCheck 导出前检查结果，JSON 数组：kind、severity、message、paragraph、question
  *   exported 要存成文件的内容　writes 用户存的东西有改动，要写回磁盘，JSON：path 是“文件夹/名字”，没有 text 是删除 */
 void edu_query(EduEditor *editor, const char *name, void *sink, EduGive give);
 void edu_type(EduEditor *editor, const uint16_t *text, int32_t count);

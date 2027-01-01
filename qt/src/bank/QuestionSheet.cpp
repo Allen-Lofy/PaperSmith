@@ -1,5 +1,6 @@
 #include "QuestionSheet.h"
 #include "BankSide.h"
+#include "Clipboard.h"
 #include "PageView.h"
 #include "Parts.h"
 #include "Ribbon.h"
@@ -134,13 +135,10 @@ QuestionSheet::QuestionSheet(Bank &b, QJsonObject q, How h, QWidget *parent) : Q
     shortcut(QKeySequence::Undo, [this] { page->run("edit.undo"); });
     shortcut(QKeySequence::Redo, [this] { page->run("edit.redo"); });
     shortcut(QKeySequence::SelectAll, [this] { page->run("edit.selectAll"); });
-    shortcut(QKeySequence::Paste, [this] { paste(); });
+    shortcut(QKeySequence::Paste, [this] { paste(QApplication::clipboard()->mimeData()); });
     for (bool cuts : {false, true}) shortcut(cuts ? QKeySequence::Cut : QKeySequence::Copy, [this, cuts] {
         if (!core->state().hasSelection) return;
-        auto data = new QMimeData;
-        data->setText(core->selectedText());
-        data->setData("application/x-papersmith", core->query("copy.fragment"));
-        QApplication::clipboard()->setMimeData(data);
+        QApplication::clipboard()->setMimeData(copied());
         if (cuts) page->run("edit.cut");
     });
     shortcut(QKeySequence::Save, [this] { if (save()) accept(); });
@@ -244,9 +242,11 @@ void QuestionSheet::add(const QString &what) {
     }
     restore(body);
 }
-void QuestionSheet::paste() {
-    const auto data = QApplication::clipboard()->mimeData();
-    if (data->hasFormat("application/x-papersmith")) page->set("paste.fragment", QString::fromUtf8(data->data("application/x-papersmith")));
+QMimeData *QuestionSheet::copied() const { return Clipboard::copied(*core); }
+void QuestionSheet::paste(const QMimeData *data) {
+    if (!data || page->isOutput) return;
+    if (data->hasFormat(Clipboard::fragment)) page->set("paste.fragment", QString::fromUtf8(data->data(Clipboard::fragment)));
+    else if (Clipboard::pasteRtf(*page, *data)) return;
     else if (data->hasImage()) {
         QByteArray png;
         QBuffer out(&png);

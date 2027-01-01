@@ -47,6 +47,8 @@ public protocol HostServices: AnyObject {
     func caret(_ line: TextLine, at index: Int) -> CGFloat
     /// 字的轮廓，原点在基线左端，y 向下
     func outline(_ line: TextLine) -> DrawPath
+    /// 经当前字体和系统后备链后仍找不到字形的字符，按出现次序返回
+    func missing(_ line: TextLine) -> String
 
     /// 图片的像素大小。读不出时返回 nil
     func pixels(of image: Data) -> (width: Int, height: Int)?
@@ -74,6 +76,7 @@ final class NoHost: HostServices {
     func ink(_ line: TextLine) -> CGRect { CGRect(x: 0, y: -line.font.size * 0.7, width: width(line), height: line.font.size * 0.7) }
     func caret(_ line: TextLine, at index: Int) -> CGFloat { width(TextLine(String(decoding: Array(line.text.utf16.prefix(index)), as: UTF16.self), line.font)) }
     func outline(_ line: TextLine) -> DrawPath { DrawPath() }
+    func missing(_ line: TextLine) -> String { "" }
     func pixels(of image: Data) -> (width: Int, height: Int)? { nil }
     func png(_ image: Data, crop: CGRect?) -> Data? { nil }
     func png(_ commands: [DrawCommand], width: Int, height: Int) -> Data? { nil }

@@ -505,6 +505,11 @@ private slots:
 #ifdef Q_OS_WIN
         if (GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "wine_get_version")) QSKIP("Mac 上的 Wine 没给线程编号，Qt 监视文件用的后台线程会认错");
 #endif
+#ifdef Q_OS_WIN
+        constexpr bool isWhole = true;   // 整个资料文件夹一起管，不逐个登记
+#else
+        constexpr bool isWhole = false;
+#endif
         FileWatch watch(files->root());
         QSignalSpy spy(&watch, &FileWatch::changed);
         const auto watcher = watch.findChild<QFileSystemWatcher *>();
@@ -521,7 +526,7 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(spy.size(), 2, 8000);
         QTest::qWait(400);
         QCOMPARE(spy.size(), 2);
-        QVERIFY(watcher->directories().contains(path("新目录")));
+        QVERIFY(isWhole || watcher->directories().contains(path("新目录")));
         write(path("新目录/里面.txt"));
         QVERIFY(QMetaObject::invokeMethod(watcher, "directoryChanged", Q_ARG(QString, path("新目录"))));
         QTRY_COMPARE_WITH_TIMEOUT(spy.size(), 3, 8000);
@@ -534,7 +539,7 @@ private slots:
             write(path("新目录/靠定时器发现.txt"));
             QTRY_COMPARE_WITH_TIMEOUT(spy.size(), 5, 6500);
         }
-        QVERIFY(watcher->directories().contains(path("新目录")));
+        QVERIFY(isWhole || watcher->directories().contains(path("新目录")));
 
         QVERIFY(QDir().rename(files->root(), dir->path() + "/暂放"));
         const auto above = QFileInfo(files->root()).absolutePath();

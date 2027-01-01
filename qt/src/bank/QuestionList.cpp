@@ -1,5 +1,6 @@
 #include "QuestionList.h"
 #include "Drawing.h"
+#include "Clipboard.h"
 #include "Parts.h"
 #include <QApplication>
 #include <QDrag>
@@ -143,6 +144,17 @@ void QuestionList::paintEvent(QPaintEvent *) {
     }
 }
 
+QMimeData *QuestionList::copied(const Bank &bank, bool answers) const {
+    QJsonArray items;
+    for (auto id : selection()) items << QJsonObject{{"question_id", id}};
+    if (items.isEmpty()) return nullptr;
+    const QJsonObject paper{{"title", ""}, {"sections", QJsonArray{QJsonObject{{"title", ""}, {"items", items}}}}};
+    QString error;
+    auto core = Core::paper(Parts::text(bank.sheet(paper, {{"place", answers ? "each" : "none"}, {"subtitle", ""}, {"scores", false}}, false)), &error);
+    if (!core) throw BankError{error};
+    core->command("edit.selectAll");
+    return new Clipboard::QuestionMimeData(std::move(core));
+}
 Bank::Ids QuestionList::selection() const { Bank::Ids out; for (auto id : ids) if (on.contains(id)) out << id; return out; }
 void QuestionList::select(const Bank::Ids &list, bool reveals) {
     on = QSet<qint64>(list.begin(), list.end());
@@ -213,6 +225,7 @@ void QuestionList::mouseReleaseEvent(QMouseEvent *e) { if (picksLater) pick(rowA
 void QuestionList::mouseDoubleClickEvent(QMouseEvent *e) { if (const int i = rowAt(e->position().y() - sheet().top()); i >= 0 && !chipAt(e->position())) emit opened(ids[i]); }
 void QuestionList::contextMenuEvent(QContextMenuEvent *e) { if (!on.isEmpty()) emit menuAsked(e->globalPos()); }
 void QuestionList::keyPressEvent(QKeyEvent *e) {
+    if (e->matches(QKeySequence::Copy)) { if (!on.isEmpty()) emit copyAsked(); return; }
     if (e->matches(QKeySequence::SelectAll)) return select(ids, false);
     switch (e->key()) {
     case Qt::Key_Down: return pick(std::min(last + 1, int(ids.size()) - 1), e->modifiers() & Qt::ShiftModifier);

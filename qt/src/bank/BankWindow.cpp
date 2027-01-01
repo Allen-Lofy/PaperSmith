@@ -12,6 +12,8 @@
 #include "Storage.h"
 #include <QApplication>
 #include <QComboBox>
+#include <QClipboard>
+#include <QMimeData>
 #include <QDir>
 #include <QFile>
 #include <QFileDialog>
@@ -55,6 +57,7 @@ QString BankWindow::suggested() const {
 
 void BankWindow::build() {
     setObjectName("bankWindow");
+    setAcceptDrops(true);
     setAttribute(Qt::WA_StyledBackground);
     auto down = Parts::column(this);
     top = Parts::panel("bankBar");
@@ -62,7 +65,7 @@ void BankWindow::build() {
     bar->setContentsMargins(12, 5, 12, 5);
     subjects = new QComboBox;
     subjects->setMinimumWidth(90);
-    connect(subjects, &QComboBox::activated, this, [this] { subject = subjects->currentText(); remember(); refresh(); });
+    connect(subjects, &QComboBox::activated, this, [this] { sharedIds.clear(); subject = subjects->currentText(); remember(); refresh(); });
     bar->addWidget(Parts::label("学科", "caption"));
     bar->addWidget(subjects);
     bar->addStretch();
@@ -73,6 +76,10 @@ void BankWindow::build() {
     find->setFixedWidth(330);
     connect(find, &QLineEdit::textChanged, this, [this] { later.start(); });
     bar->addWidget(find);
+    auto importPackage = Parts::button("导入题目包…");
+    importPackage->setToolTip("把同事发来的 .psq 文件收进题库，也可以把文件拖到这里");
+    connect(importPackage, &QToolButton::clicked, this, [this] { openShare({}); });
+    bar->addWidget(importPackage);
     down->addWidget(top);
 
     pages = new QStackedWidget;
@@ -117,6 +124,10 @@ void BankWindow::build() {
     count->setWordWrap(false);
     toolLine->addWidget(heading);
     toolLine->addWidget(count);
+    leaveShared = Parts::link("返回题库");
+    leaveShared->hide();
+    connect(leaveShared, &QToolButton::clicked, this, [this] { sharedIds.clear(); list_(); });
+    toolLine->addWidget(leaveShared);
     toolLine->addStretch();
     kind = new QComboBox;
     level = new QComboBox;
@@ -168,6 +179,7 @@ void BankWindow::build() {
     bottom->addStretch();
     status = Parts::label("", "tip");
     status->setWordWrap(false);
+    status->setTextFormat(Qt::PlainText);
     bottom->addWidget(status);
     put = Parts::button("放进文档", true);
     put->setToolTip("放在文档里光标所在那道题后面，题号接着排（" + QKeySequence("Ctrl+Return").toString(QKeySequence::NativeText) + "）");
@@ -228,21 +240,30 @@ void BankWindow::build() {
         list->select(on);
     };
     connect(list, &QuestionList::chipClicked, this, go);
-    connect(list, &QuestionList::menuAsked, this, [this](QPoint at) {
+    const auto copy = [this](bool answers) {
+        if (!bank || tree->kind() == "deleted") return;
+        tried([&] { if (auto data = list->copied(*bank, answers)) QApplication::clipboard()->setMimeData(data); });
+    };
+    connect(list, &QuestionList::copyAsked, this, [copy] { copy(false); });
+    connect(list, &QuestionList::menuAsked, this, [this, copy](QPoint at) {
         auto m = new QMenu(this);
         m->setAttribute(Qt::WA_DeleteOnClose);
         const bool isOne = list->selection().size() == 1, isGone = tree->kind() == "deleted";
-        auto add = [&](const QString &text, const char *what) { m->addAction(text, this, [this, w = QString(what)] { act(w); }); };
+        auto add = [&](const QString &text, const char *what) { return m->addAction(text, this, [this, w = QString(what)] { act(w); }); };
         if (isGone) { add("放回题库", "restore"); add("彻底删掉", "purge"); } else {
             if (isOne) { add("改题目…", "edit"); add("另存为变式…", "variant"); m->addSeparator(); }
+            m->addAction("复制", this, [copy] { copy(false); });
+            m->addAction("连答案解析一起复制", this, [copy] { copy(true); });
             add("放进正在编辑的文档", "add"); add("组成一份新卷", "make");
+            add("存成题目包…", "share")->setToolTip("把选中的题存成一个文件发给同事");
+            m->setToolTipsVisible(true);
             if (tree->kind() == "paper") add("从这份卷里拿掉", "take.here");
             m->addSeparator();
             add("放进回收站", "remove");
         }
         m->popup(at);
     });
-    connect(tree, &BankTree::picked, this, [this] { tag.clear(); list_(); });
+    connect(tree, &BankTree::picked, this, [this] { sharedIds.clear(); tag.clear(); list_(); });
     connect(tree, &BankTree::renamed, this, [this](const QString &what, qint64 id, const QString &name) {
         tried([&] { if (what == "topic") bank->renameTopic(id, name); else { auto p = bank->paper(id); p["title"] = name; bank->savePaper(p); } });
         QMetaObject::invokeMethod(this, &BankWindow::refresh, Qt::QueuedConnection);
@@ -313,6 +334,7 @@ bool BankWindow::openBank(const QString &folder) {
     shelf->setBank(nullptr, {});
     intake->setBank(nullptr, {});
     bank = std::move(next);
+    sharedIds.clear();
     drawn.clear();
     tried([&] { bank->backUp(); });
     const auto known = bank->subjects();
@@ -320,14 +342,16 @@ bool BankWindow::openBank(const QString &folder) {
     subjects->addItems(known);
     if (known.contains(last["subject"].toString())) subject = last["subject"].toString();
     subjects->setCurrentText(subject);
-    kind->clear();
-    kind->addItem("题型", "");
-    for (const QJsonValue t : bank->types()) kind->addItem(t["name"].toString(), t["id"].toString());
+    loadKinds();
     shelf->setBank(bank.get(), subject);
     intake->setBank(bank.get(), subject, aiFile);
     settings->show(bank.get(), suggested());
     remember();
     turn(Browse);
+    if (!pendingShare.isEmpty()) {
+        const auto path = std::exchange(pendingShare, {});
+        QTimer::singleShot(0, this, [this, path] { openShare(path); });
+    }
     return true;
 }
 void BankWindow::remember() {
@@ -363,17 +387,25 @@ void BankWindow::list_() {
     if (!bank) return;
     later.stop();
     tried([&] {
-        auto f = tree->filter();
+        auto f = sharedIds.isEmpty() ? tree->filter() : QJsonObject();
         const bool isPaper = f.contains("paper");
-        if (!isPaper) { f["subject"] = subject; f["sort"] = order->currentData().toString(); }
+        if (!isPaper) {
+            if (sharedIds.isEmpty()) f["subject"] = subject;
+            f["sort"] = order->currentData().toString();
+        }
         if (const auto t = find->text().trimmed(); !t.isEmpty()) f["query"] = t;
         if (!tag.isEmpty()) f["tag"] = tag;
         if (!kind->currentData().toString().isEmpty()) f["type_id"] = kind->currentData().toString();
         if (level->currentIndex() > 0) f["difficulty"] = level->currentIndex();
         if (const int days = since->currentData().toInt(); days >= 0) f["since"] = QDate::currentDate().addDays(-days).startOfDay().toUTC().toString("yyyy-MM-dd'T'HH:mm:ss'Z'");
-        const auto ids = bank->list(f);
+        auto ids = bank->list(f);
+        if (!sharedIds.isEmpty()) {
+            const QSet<qint64> keep(sharedIds.begin(), sharedIds.end());
+            ids.removeIf([&](qint64 id) { return !keep.contains(id); });
+        }
+        leaveShared->setVisible(!sharedIds.isEmpty());
         order->setEnabled(!isPaper);
-        heading->setText(tag.isEmpty() ? tree->title() : "标签：" + tag);
+        heading->setText(!sharedIds.isEmpty() ? "刚导入的题" : tag.isEmpty() ? tree->title() : "标签：" + tag);
         const bool isNarrowed = f.contains("query") || f.contains("type_id") || f.contains("difficulty") || f.contains("tag") || f.contains("since");
         count->setText(QString("%1 题").arg(ids.size()) + (isNarrowed ? "，按条件筛过" : ""));
         list->setNote(bank->list().isEmpty() ? "题库还是空的。\n\n点左边的“入库”把卷子认进来，或者点右上角“录入新题”。" : isNarrowed ? "没有符合条件的题。换个词，或者把上面的题型、难度、入库时间放开。" : "这里还没有题。\n\n把题目从别处拖到左边的这一项上就行。");
@@ -398,6 +430,7 @@ void BankWindow::sync() {
 void BankWindow::act(const QString &what) {
     const auto ids = list->selection();
     if (!bank || ids.isEmpty()) return;
+    if (what == "share") return exportShare(ids);
     if (what == "edit" || what == "variant") return edit(ids[0], what == "variant");
     tried([&] {
         if (what == "remove") { bank->remove(ids); say(QString("%1 道题放进回收站了，可以放回来").arg(ids.size())); }
@@ -491,6 +524,11 @@ void BankWindow::treeMenu(QTreeWidgetItem *item, QPoint at) {
     if (what != "topic" && what != "paper") return;
     auto m = new QMenu(this);
     m->setAttribute(Qt::WA_DeleteOnClose);
+    auto share = m->addAction(what == "topic" ? "把这一章存成题目包…" : "把这份卷的题存成题目包…", this, [this, what, id] {
+        tried([&] { exportShare(bank->list({{what == "topic" ? "knowledge_point" : "paper", id}})); });
+    });
+    share->setToolTip(what == "topic" ? "把这一章和下级章节的题存成一个文件" : "把卷里的题存成一个文件发给同事");
+    m->setToolTipsVisible(true);
     m->addAction("改名", this, [this, item] { tree->rename(item); });
     auto grades = m->addMenu("年级");
     QStringList known{"高一上", "高一下", "高二上", "高二下", "高三", "初一", "初二", "初三"};

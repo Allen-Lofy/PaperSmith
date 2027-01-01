@@ -5,8 +5,41 @@
 #include <QSet>
 #include <QTimer>
 #include <memory>
+#ifdef Q_OS_WIN
+#include <QWinEventNotifier>
+#include <qt_windows.h>
+#endif
 
 using namespace FileDisk;
+
+#ifdef Q_OS_WIN
+namespace {
+/// Qt 给每个文件夹各开一个句柄，里面的开着，外面的就不能改名。这里整个资料文件夹只开一个，连里面的一起管
+class Whole : public QObject {
+public:
+    Whole(QTimer *quiet, QObject *parent) : QObject(parent), quiet(quiet) {}
+    ~Whole() override { close(); }
+    void open(const QString &root) {
+        close();
+        handle = FindFirstChangeNotificationW(reinterpret_cast<const wchar_t *>(QDir::toNativeSeparators(root).utf16()), TRUE,
+                                              FILE_NOTIFY_CHANGE_FILE_NAME | FILE_NOTIFY_CHANGE_DIR_NAME | FILE_NOTIFY_CHANGE_SIZE | FILE_NOTIFY_CHANGE_LAST_WRITE);
+        if (handle == INVALID_HANDLE_VALUE) return;
+        notifier = new QWinEventNotifier(handle, this);
+        connect(notifier, &QWinEventNotifier::activated, this, [this] { quiet->start(); FindNextChangeNotification(handle); });
+    }
+    void close() {
+        delete notifier;
+        notifier = nullptr;
+        if (handle != INVALID_HANDLE_VALUE) FindCloseChangeNotification(handle);
+        handle = INVALID_HANDLE_VALUE;
+    }
+private:
+    QTimer *quiet;
+    QWinEventNotifier *notifier = nullptr;
+    HANDLE handle = INVALID_HANDLE_VALUE;
+};
+}
+#endif
 
 FileWatch::FileWatch(const QString &root, QObject *parent) : QObject(parent) {
     const auto base = QDir(root).absolutePath();
@@ -19,7 +52,14 @@ FileWatch::FileWatch(const QString &root, QObject *parent) : QObject(parent) {
     fallback->setInterval(5000);
     auto stamps = std::make_shared<QHash<QString, qint64>>();
     auto hasRoot = [base] { const QFileInfo info(base); return info.isDir() && !linked(info); };
+#ifdef Q_OS_WIN
+    auto whole = new Whole(quiet, this);
+#endif
     auto refresh = [=] {
+#ifdef Q_OS_WIN
+        // 资料文件夹可能换过一个同名的，每次重新开
+        if (hasRoot()) whole->open(base); else whole->close();
+#endif
         QStringList dirs{above}, files;
         if (hasRoot()) {
             dirs << base;
@@ -32,6 +72,10 @@ FileWatch::FileWatch(const QString &root, QObject *parent) : QObject(parent) {
         }
         stamps->clear();
         for (const auto &dir : dirs) (*stamps)[dir] = modified(QFileInfo(dir));
+#ifdef Q_OS_WIN
+        dirs = {above};
+        files.clear();
+#endif
         const auto oldDirs = watcher->directories(), oldFiles = watcher->files();
         const QSet<QString> wantedDirs(dirs.begin(), dirs.end()), wantedFiles(files.begin(), files.end());
         QStringList drop;

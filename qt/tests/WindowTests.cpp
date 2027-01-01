@@ -660,6 +660,76 @@ private slots:
         QVERIFY(core()->state().revision > before);
     }
 
+    void rtfClipboard() {
+        view()->insertTemplate("图文 $\\frac{3}{5}$");
+        QImage image(80, 40, QImage::Format_RGB32);
+        image.fill(QColor("#304a70"));
+        QMimeData picture;
+        picture.setImageData(image);
+        window->paste(&picture);
+        QVERIFY(core()->command("edit.selectAll"));
+        QElapsedTimer clock;
+        clock.start();
+        const std::unique_ptr<QMimeData> copied(window->copied());
+        const auto rtf = copied->data("text/rtf");
+        const auto time = clock.nsecsElapsed() / 1e6;
+        qInfo().noquote() << QString("短选区完整复制 %1 毫秒，RTF %2 字节").arg(time, 0, 'f', 2).arg(rtf.size());
+        QCOMPARE(copied->formats().size(), 3);
+        QVERIFY(copied->hasText());
+        QVERIFY(copied->hasFormat("application/x-papersmith"));
+        QVERIFY(rtf.startsWith("{\\rtf1"));
+        QVERIFY(rtf.contains("\\pngblip"));
+        QMimeData onlyRtf;
+        onlyRtf.setData("text/rtf", rtf);
+        onlyRtf.setText("备用文字");
+        onlyRtf.setImageData(image);
+        window->run("file.new");
+        view()->isOutput = true;
+        const auto before = core()->state().revision;
+        window->paste(&onlyRtf);
+        QCOMPARE(core()->state().revision, before);
+        view()->isOutput = false;
+        window->paste(&onlyRtf);
+        QVERIFY(core()->command("edit.selectAll"));
+        QVERIFY(core()->query("copy.latex").contains("\\frac{3}{5}"));
+        const auto fragment = QJsonDocument::fromJson(core()->query("copy.fragment")).object();
+        QCOMPARE(fragment["pictures"].toObject().size(), 1);
+        QVERIFY(QJsonDocument::fromJson(core()->query("paper"))["entries"].toArray().isEmpty());
+        QVERIFY(core()->command("edit.undo"));
+        QCOMPARE(text(), "");
+        window->paste(&onlyRtf, MainWindow::TextOnly);
+        QCOMPARE(text(), "备用文字");
+        QMimeData damaged;
+        damaged.setData("text/rtf", "{\\rtf1");
+        damaged.setText("坏格式回退");
+        damaged.setImageData(image);
+        window->run("file.new");
+        window->paste(&damaged);
+        QCOMPARE(text(), "坏格式回退");
+
+        // 网页、备忘录里的文字也带 RTF：照文字粘贴，LaTeX 还转成公式，不带来别处的颜色字号
+        QMimeData note;
+        note.setData("text/rtf", R"({\rtf1\ansi{\fonttbl{\f0 Helvetica;}}{\colortbl;\red255\green0\blue0;}\f0\fs48 Solve {\cf1 $x^2=4$}\par})");
+        note.setText("Solve $x^2=4$");
+        window->run("file.new");
+        window->paste(&note);
+        QVERIFY(core()->command("edit.selectAll"));
+        QVERIFY2(!core()->query("copy.fragment").contains("FF0000"), core()->query("copy.fragment").constData());
+        QVERIFY(core()->query("copy.fragment").contains("script"));
+        // 有加粗的留着加粗，选“保留原样”时颜色字号也留着
+        QMimeData bold;
+        bold.setData("text/rtf", R"({\rtf1\ansi{\colortbl;\red255\green0\blue0;}\cf1 a {\b key} word\par})");
+        bold.setText("a key word");
+        window->run("file.new");
+        window->paste(&bold);
+        QVERIFY(core()->command("edit.selectAll"));
+        QVERIFY(core()->query("copy.fragment").contains("bold"));
+        window->run("file.new");
+        window->paste(&note, MainWindow::Original);
+        QVERIFY(core()->command("edit.selectAll"));
+        QVERIFY2(core()->query("copy.fragment").contains("FF0000"), core()->query("copy.fragment").left(600).constData());
+    }
+
     /// 几份文档各有各的内容和撤销；同一个文件不重复打开
     void documents() {
         view()->insert("第一份");
@@ -1168,6 +1238,67 @@ private slots:
         window->run("file.print");
         const auto pdf = makePdf(*core(), "拼版", EDU_SHEET, window->sheetWindow()->pageCount(), window->sheetWindow()->pageSize());
         QVERIFY(pdf.startsWith("%PDF") && pdf.contains("1190.5"));
+    }
+
+    void exportCheck() {
+        QString target;
+        window->pickTarget = [&](const QString &, const QString &, const QString &) { return target; };
+
+        // 1. 没问题时不出窗口，直接导出
+        view()->insert("正常正文内容，可以顺利导出。");
+        target = folder.path() + "/clean.pdf";
+        window->run("file.pdf");
+        press(window->sheetWindow(), "选择位置…");
+        QVERIFY(!window->exportCheckWindow());
+        QVERIFY(!window->exportNoticeButton()->isVisible());
+        {
+            QFile f(target);
+            QVERIFY(f.open(QFile::ReadOnly));
+            QVERIFY(f.readAll().startsWith("%PDF"));
+        }
+
+        // 2. 只有提醒时照常导出，底部状态栏可点开提醒列表
+        window->trigger("file.new");
+        window->trigger("question.new.choice");
+        target = folder.path() + "/notice.pdf";
+        window->run("file.pdf");
+        press(window->sheetWindow(), "选择位置…");
+        QVERIFY(!window->exportCheckWindow());
+        QVERIFY(QFile::exists(target));
+        QVERIFY(window->exportNoticeButton()->isVisible());
+        QVERIFY2(window->exportNoticeButton()->text().contains("已导出 notice.pdf；"), qPrintable(window->exportNoticeButton()->text()));
+        window->exportNoticeButton()->click();
+        QVERIFY(window->exportCheckWindow() && window->exportCheckWindow()->isVisible());
+        press(window->exportCheckWindow(), "关闭");
+        QTRY_VERIFY(!window->exportCheckWindow());
+
+        // 3. 有严重问题时弹检查窗口：点“去看看”跳过去并关窗，点“照样导出”能真正导出
+        window->trigger("file.new");
+        view()->insert("第一段正常文字");
+        QTest::keyClick(view(), Qt::Key_Return);
+        view()->insert(QStringLiteral("第二段缺字") + QChar(0x0378));
+        core()->command("move.documentStart");
+        target = folder.path() + "/severe.pdf";
+        window->run("file.pdf");
+        press(window->sheetWindow(), "选择位置…");
+        QVERIFY(window->exportCheckWindow() && window->exportCheckWindow()->isVisible());
+        QVERIFY(!QFile::exists(target));
+        press(window->exportCheckWindow(), "去看看");
+        QTRY_VERIFY(!window->exportCheckWindow());
+        QVERIFY(!window->sheetWindow()->isVisible());
+        QVERIFY2(ask("status")["place"].toString().contains("第 2 段"), qPrintable(ask("status")["place"].toString()));
+
+        // 再导出一次，点“照样导出”真正写出 PDF
+        window->run("file.pdf");
+        press(window->sheetWindow(), "选择位置…");
+        QVERIFY(window->exportCheckWindow() && window->exportCheckWindow()->isVisible());
+        press(window->exportCheckWindow(), "照样导出");
+        QTRY_VERIFY(!window->exportCheckWindow());
+        {
+            QFile f(target);
+            QVERIFY(f.open(QFile::ReadOnly));
+            QVERIFY(f.readAll().startsWith("%PDF"));
+        }
     }
 };
 

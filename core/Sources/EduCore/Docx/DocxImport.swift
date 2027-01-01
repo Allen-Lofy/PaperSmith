@@ -32,12 +32,14 @@ final class DocxImport {
         var columnBreaks: [Bool] = []
     }
 
-    private let zip: Unzip, table: ParagraphStyleTable, map: WordMap, symbols: WsdMap
+    private let file: (String) throws -> Data?, table: ParagraphStyleTable, map: WordMap, symbols: WsdMap
     private var relations: [String: String] = [:]
     private var styles: [String: XmlNode] = [:], defaults: XmlNode?, normal: String?
     private var numbers: [String: String] = [:], levels: [String: [Int: XmlNode]] = [:], starts: [String: [Int: Int]] = [:], counters: [String: [Int: Int]] = [:]
     private var themes: [String: String] = [:]
     private var usual = Look()
+    /// 字号、字体、颜色全记下。平时全文用得最多的算默认，不记，这样能跟着本软件的样式走
+    var keepsLook = false
     private var scope = Scope(), fields: [Field] = []
     private var isInMargin = false, isInTable = false
     private var page = PageSetup()
@@ -45,18 +47,22 @@ final class DocxImport {
     private var issues: [String: Int] = [:]
 
     static func document(_ data: Data, name: String, styles: ParagraphStyleTable, map: WordMap, symbols: WsdMap) throws -> (document: Document, notes: [String]) {
-        let work = try DocxImport(data, styles, map, symbols)
-        let document = try work.build(name)
-        return (document, work.issues.sorted { $0.key < $1.key }.map { $0.value > 1 ? "\($0.key)（\($0.value) 处）" : $0.key })
+        let work = try DocxImport(Unzip(data).file, styles, map, symbols)
+        return try work.document(name)
     }
 
-    private init(_ data: Data, _ styles: ParagraphStyleTable, _ map: WordMap, _ symbols: WsdMap) throws {
-        zip = try Unzip(data)
+    func document(_ name: String) throws -> (document: Document, notes: [String]) {
+        let document = try build(name)
+        return (document, issues.sorted { $0.key < $1.key }.map { $0.value > 1 ? "\($0.key)（\($0.value) 处）" : $0.key })
+    }
+
+    init(_ file: @escaping (String) throws -> Data?, _ styles: ParagraphStyleTable, _ map: WordMap, _ symbols: WsdMap) {
+        self.file = file
         (table, self.map, self.symbols) = (styles, map, symbols)
     }
 
     private func note(_ text: String) { issues[text, default: 0] += 1 }
-    private func xml(_ name: String) throws -> XmlNode? { try zip.file(name).flatMap(XmlNode.parse) }
+    private func xml(_ name: String) throws -> XmlNode? { try file(name).flatMap(XmlNode.parse) }
 
     // MARK: 整份文件
 
@@ -153,7 +159,7 @@ final class DocxImport {
         }
     }
 
-    private func readNumbering() throws {
+    func readNumbering() throws {
         guard let root = try xml("word/numbering.xml") else { return }
         for abstract in root.all("w:abstractNum") {
             guard let id = abstract.attributes["w:abstractNumId"] else { continue }
@@ -471,12 +477,12 @@ final class DocxImport {
         var format = look.underlineFormat
         guard !scope.isTitle else { return format }
         let wide = text.contains { $0.unicodeScalars.first!.isCJK }
-        if look.size != usual.size, look.size > 0 { format.size = look.size }
-        if look.color != usual.color { format.color = look.color ?? "#000000" }
+        if keepsLook || look.size != usual.size, look.size > 0 { format.size = look.size }
+        if keepsLook { format.color = look.color } else if look.color != usual.color { format.color = look.color ?? "#000000" }
         if look.bold { format.bold = true }
         if look.italic { format.italic = true }
-        if wide, look.cjk != usual.cjk { format.cjkFont = map.macFont(look.cjk) }
-        if text.contains(where: { $0.isLetter && !$0.unicodeScalars.first!.isCJK }), look.latin != usual.latin { format.latinFont = map.macFont(look.latin) }
+        if wide, keepsLook || look.cjk != usual.cjk { format.cjkFont = map.macFont(look.cjk) }
+        if text.contains(where: { $0.isLetter && !$0.unicodeScalars.first!.isCJK }), keepsLook || look.latin != usual.latin { format.latinFont = map.macFont(look.latin) }
         if look.raise != 0 { format.raise = look.raise }
         format.drop(sameAs: scope.base, mode: .normal)
         return format
@@ -568,7 +574,12 @@ final class DocxImport {
         let outer = scope, isInContents = fields.contains { $0.dropsResult && !$0.isEq }
         scope = Scope(look: look(ofStyle: styleId), isTitle: kind.isTitleLike, base: style)
         defer { scope = outer }
-        let bullet = numberText(properties)
+        let label = listLabel(properties)
+        if let label, !label.bullet {
+            issues["自动编号已经变成普通文字"] = 1
+            emit([.text(label.text, .normal)])
+        }
+        let bullet = label?.bullet == true
         inlines(node)
         let after = scope.after, hasFigure = scope.figure != nil
         let pages = (scope.pages + [scope.out.items]).map(Self.tidied)
@@ -628,12 +639,12 @@ final class DocxImport {
     }
 
     /// 自动编号写成文字。返回是不是项目符号。
-    private func numberText(_ properties: [XmlNode]) -> Bool {
-        guard !isInMargin, let list = properties.last(where: { $0["w:numPr"]?["w:numId"] != nil })?["w:numPr"], let id = list["w:numId"]?.value, let abstract = numbers[id] else { return false }
+    func listLabel(_ properties: [XmlNode]) -> (text: String, bullet: Bool)? {
+        guard !isInMargin, let list = properties.last(where: { $0["w:numPr"]?["w:numId"] != nil })?["w:numPr"], let id = list["w:numId"]?.value, let abstract = numbers[id] else { return nil }
         let level = properties.last { $0["w:numPr"]?["w:ilvl"] != nil }?["w:numPr"]?["w:ilvl"]?.value.flatMap(Int.init) ?? 0
-        guard (0...8).contains(level), let definition = levels[abstract]?[level] else { return false }
+        guard (0...8).contains(level), let definition = levels[abstract]?[level] else { return nil }
         func format(_ n: Int) -> String { levels[abstract]?[n]?["w:numFmt"]?.value ?? "decimal" }
-        if format(level) == "bullet" { return true }
+        if format(level) == "bullet" { return (definition["w:lvlText"]?.value ?? "•", true) }
         // 同一个列表换了起始号的，第一次用到时重新数
         if let start = starts[id]?[level], (0...65535).contains(start) { counters[abstract, default: [:]][level] = start - 1; starts[id]?[level] = nil }
         func start(_ n: Int) -> Int { levels[abstract]?[n]?["w:start"]?.value.flatMap(UInt16.init).map(Int.init) ?? 1 }
@@ -643,10 +654,7 @@ final class DocxImport {
         for n in 0...level where text.contains("%\(n + 1)") {
             text = text.swapping("%\(n + 1)", for: NumberFormat.numeral(counters[abstract]?[n] ?? start(n), Self.numerals[format(n)] ?? .arabic))
         }
-        guard !text.isEmpty else { return false }
-        issues["自动编号已经变成普通文字"] = 1
-        emit([.text(text, .normal)])
-        return false
+        return text.isEmpty ? nil : (text, false)
     }
 
     // MARK: 行内内容
@@ -902,7 +910,7 @@ final class DocxImport {
 
     private func object(_ node: XmlNode) {
         let ole = node.find("o:OLEObject"), kind = ole?.attributes["ProgID"] ?? ""
-        if let file = ole?.attributes["r:id"].flatMap({ relations[$0] }), let data = try? zip.file(file), let formula = MathType.formula(object: data) {
+        if let file = ole?.attributes["r:id"].flatMap({ relations[$0] }), let data = try? self.file(file), let formula = MathType.formula(object: data) ?? (ole?.attributes["rtf:native"] == "1" ? MathType.formula(native: Array(data)) : nil) {
             formula.problems.forEach(note)
             return emit(formula.content)
         }
@@ -918,7 +926,7 @@ final class DocxImport {
         if isInMargin { figures[name] = figure; return name }
         if let file = id.flatMap({ relations[$0] }), !isCropped, let known = pictureNames[file] {
             figure.pictures = [.init(name: known, frame: [0, 0, width, height])]
-        } else if let file = id.flatMap({ relations[$0] }), let data = try? zip.file(file), let usable = usable(data, crop: isCropped ? crop : nil) {
+        } else if let file = id.flatMap({ relations[$0] }), let data = try? self.file(file), let usable = usable(data, crop: isCropped ? crop : nil) {
             let picture = "图片\(pictures.count + 1)"
             pictures[picture] = usable
             if !isCropped { pictureNames[file] = picture }

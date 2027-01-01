@@ -167,11 +167,13 @@ void BankSide::show(const Bank *b, const Bank::Ids &ids, const QString &subject,
     auto act = [&](const QString &text, const char *what, bool isMain = false, bool isOff = false) {
         auto x = Parts::button(text, isMain, true);
         x->setEnabled(!isOff);
+        if (QLatin1StringView(what) == "share") x->setToolTip("把选中的题存成一个文件发给同事");
         connect(x, &QToolButton::clicked, this, [this, w = QString(what)] { emit asked(w); });
         body->addWidget(x);
     };
     act("放进正在编辑的文档", "add", true);
     act("组成一份新卷", "make");
+    act("存成题目包…", "share");
     if (isOne) { act("改题目", "edit"); act("另存为变式", "variant"); }
     act("放进回收站", "remove");
     body->addStretch();

@@ -83,7 +83,7 @@ QStringList optionLabels(const QString &style, const QString &custom, int n) {
     return out;
 }
 
-QJsonObject Bank::saveType(QJsonObject t) {
+QJsonObject Bank::checkedType(QJsonObject t) {
     t = filled(t);
     const auto name = t["name"].toString().trimmed(), base = t["base"].toString();
     t["name"] = name;
@@ -95,19 +95,30 @@ QJsonObject Bank::saveType(QJsonObject t) {
     t["min_answers"] = t["multiple"].toBool() ? std::max(t["min_answers"].toInt(), 1) : 1;
     if (!QList<int>{0, 1, 2, 4}.contains(t["layout"].toObject()["option_columns"].toInt(-1))) fail("选项列数只能是自动、1、2、4");
     if (!QStringList{"none", "per_correct", "fixed"}.contains(t["scoring"].toObject()["partial"].toString())) fail("不认识的部分得分规则");
+    return t;
+}
+
+QJsonObject Bank::saveType(QJsonObject t) {
+    t = checkedType(std::move(t));
+    const auto name = t["name"].toString();
     const bool isNew = t["id"].toString().isEmpty();
     if (isNew) t["id"] = "t-" + newUuid().left(8);
     const auto id = t["id"].toString();
     if (!isNew) if (const auto old = type(id); old["builtin"].toBool() && old["base"] != t["base"]) fail("内置题型不能换基本结构，可以复制一个再改");
     for (const QJsonValue x : types()) if (x["id"] != id && x["name"] == name) fail("已经有叫“" + name + "”的题型了");
+    writeType(t);
+    touch();
+    return type(id);
+}
+
+void Bank::writeType(QJsonObject t) {
     // 这两项是推算出来的，不写进文件
     t.remove("builtin");
     t.remove("modified");
-    QSaveFile f(root + "/types/" + id + ".json");
-    if (!f.open(QFile::WriteOnly) || f.write(QJsonDocument(t).toJson()) < 0 || !f.commit()) fail("题型存不下来：" + f.errorString());
+    QSaveFile f(root + "/types/" + t["id"].toString() + ".json");
+    const auto bytes = QJsonDocument(t).toJson();
+    if (!f.open(QFile::WriteOnly) || f.write(bytes) != bytes.size() || !f.commit()) fail("题型存不下来：" + f.errorString());
     kindsRead.invalidate();
-    touch();
-    return type(id);
 }
 void Bank::removeType(const QString &id) {
     const auto t = type(id);

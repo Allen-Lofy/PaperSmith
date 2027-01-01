@@ -344,6 +344,33 @@ private slots:
         QCOMPARE(img.copy(grayZone), before.copy(grayZone));
     }
 
+    /// Windows 屏幕截图里的黑字边上带红蓝两色，不能当成笔迹擦掉；旁边细细的红线照样擦
+    void testCleanScreenText() {
+        for (const int size : {14, 18, 30}) {
+            QImage wide(1800, 120, QImage::Format_Grayscale8);
+            wide.fill(255);
+            {
+                QPainter p(&wide);
+                p.scale(3, 1);
+                p.setFont(makeFont({}, size));
+                p.drawText(10, 50, "1. Solve y = x + 27 and mill");
+            }
+            QImage img(600, 120, QImage::Format_RGB32);
+            for (int y = 0; y < 120; ++y) for (int x = 0; x < 600; ++x) {
+                // 每个像素的红、绿、蓝各管三分之一，再和左右各两格平均，就是屏幕上的画法
+                auto part = [&](int k) { int sum = 0; for (int d = -2; d <= 2; ++d) sum += qGray(wide.pixel(std::clamp(x * 3 + k + d, 0, 1799), y)); return sum / 5; };
+                img.setPixel(x, y, qRgb(part(0), part(1), part(2)));
+            }
+            { QPainter p(&img); p.fillRect(20, 90, 500, 2, QColor(220, 28, 28)); p.fillRect(560, 10, 2, 100, QColor(25, 65, 225)); }
+            const QImage before = img;
+            Clean::dropInk(img);
+            const QRect words(0, 0, 550, 80);
+            QCOMPARE(img.copy(words), before.copy(words));
+            QVERIFY(isRegionWhite(img, QRect(10, 86, 530, 12), 245));
+            QVERIFY(isRegionWhite(img, QRect(555, 5, 12, 110), 245));
+        }
+    }
+
     // 3. Clean::nameBar：姓名栏检测与误判防护
     void testCleanNameBar() {
         if (zhFont_.isEmpty()) QSKIP("系统没有可用的中文字体，跳过姓名栏中文测试");

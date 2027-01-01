@@ -24,7 +24,8 @@ std::optional<QString> Platform::decode(const QByteArray &bytes, int codepage) {
     MultiByteToWideChar(codepage, 0, bytes.constData(), int(bytes.size()), reinterpret_cast<wchar_t *>(out.data()), n);
     return out;
 #else
-    auto converter = iconv_open("UTF-16LE", ("CP" + QByteArray::number(codepage)).constData());
+    const auto encoding = codepage == 10000 ? QByteArray("MACINTOSH") : "CP" + QByteArray::number(codepage);
+    auto converter = iconv_open("UTF-16LE", encoding.constData());
     if (converter == iconv_t(-1)) return {};
     QByteArray out(bytes.size() * 4 + 4, Qt::Uninitialized);
     auto from = const_cast<char *>(bytes.constData());
@@ -37,19 +38,25 @@ std::optional<QString> Platform::decode(const QByteArray &bytes, int codepage) {
 #endif
 }
 
-// ---- GeoSketch ----
+// ---- 剪贴板格式 ----
 
 #ifdef Q_OS_WIN
-/// 登记过的剪贴板格式“GeoSketch Objects”，UTF-8，末尾一个 0
-class SketchClipboard : public QWindowsMimeConverter {
-    const UINT format = RegisterClipboardFormatW(L"GeoSketch Objects");
-    bool canConvertFromMime(const FORMATETC &f, const QMimeData *data) const override { return f.cfFormat == format && data->hasFormat(Platform::sketchType); }
+/// 登记的剪贴板格式以原始字节传送，Windows 端补一个 0。
+class ClipboardFormat : public QWindowsMimeConverter {
+    const QString mime;
+    const UINT format;
+public:
+    ClipboardFormat(QString mime, const wchar_t *name) : mime(std::move(mime)), format(RegisterClipboardFormatW(name)) {}
+private:
+    bool canConvertFromMime(const FORMATETC &f, const QMimeData *data) const override { return f.cfFormat == format && data->hasFormat(mime); }
     bool convertFromMime(const FORMATETC &f, const QMimeData *data, STGMEDIUM *medium) const override {
         if (!canConvertFromMime(f, data)) return false;
-        const auto bytes = data->data(Platform::sketchType);
+        const auto bytes = data->data(mime);
         const auto room = GlobalAlloc(GMEM_MOVEABLE | GMEM_ZEROINIT, bytes.size() + 1);
         if (!room) return false;
-        memcpy(GlobalLock(room), bytes.constData(), bytes.size());
+        auto *out = GlobalLock(room);
+        if (!out) { GlobalFree(room); return false; }
+        memcpy(out, bytes.constData(), bytes.size());
         GlobalUnlock(room);
         medium->tymed = TYMED_HGLOBAL;
         medium->hGlobal = room;
@@ -57,36 +64,54 @@ class SketchClipboard : public QWindowsMimeConverter {
         return true;
     }
     QList<FORMATETC> formatsForMime(const QString &type, const QMimeData *data) const override {
-        if (type != Platform::sketchType || !data->hasFormat(type)) return {};
+        if (type != mime || !data->hasFormat(type)) return {};
         return {FORMATETC{CLIPFORMAT(format), nullptr, DVASPECT_CONTENT, -1, TYMED_HGLOBAL}};
     }
-    bool canConvertToMime(const QString &type, IDataObject *data) const override { auto f = wanted(); return type == Platform::sketchType && data->QueryGetData(&f) == S_OK; }
+    bool canConvertToMime(const QString &type, IDataObject *data) const override { auto f = wanted(); return type == mime && data->QueryGetData(&f) == S_OK; }
     QVariant convertToMime(const QString &type, IDataObject *data, QMetaType) const override {
         auto f = wanted();
         STGMEDIUM medium;
-        if (type != Platform::sketchType || data->GetData(&f, &medium) != S_OK) return {};
-        QByteArray bytes(static_cast<const char *>(GlobalLock(medium.hGlobal)), qsizetype(GlobalSize(medium.hGlobal)));
-        GlobalUnlock(medium.hGlobal);
+        if (type != mime || data->GetData(&f, &medium) != S_OK) return {};
+        QByteArray bytes;
+        const auto size = GlobalSize(medium.hGlobal);
+        if (mime != Platform::rtfType || size <= (24u << 20)) {
+            if (const auto *raw = static_cast<const char *>(GlobalLock(medium.hGlobal))) {
+                bytes = QByteArray(raw, qsizetype(size));
+                GlobalUnlock(medium.hGlobal);
+            }
+        }
         ReleaseStgMedium(&medium);
-        if (const auto end = bytes.indexOf('\0'); end >= 0) bytes.truncate(end);
+        if (mime == Platform::rtfType) {
+            while (bytes.endsWith('\0')) bytes.chop(1);
+        } else if (const auto end = bytes.indexOf('\0'); end >= 0) bytes.truncate(end);
         return bytes;
     }
-    QString mimeForFormat(const FORMATETC &f) const override { return f.cfFormat == format ? Platform::sketchType : QString(); }
+    QString mimeForFormat(const FORMATETC &f) const override { return f.cfFormat == format ? mime : QString(); }
     FORMATETC wanted() const { return {CLIPFORMAT(format), nullptr, DVASPECT_CONTENT, -1, TYMED_HGLOBAL}; }
 };
 #else
-class SketchClipboard : public QUtiMimeConverter {
-    const QString uti = "local.geosketch.objects";
-    QString mimeForUti(const QString &type) const override { return type == uti ? Platform::sketchType : QString(); }
-    QString utiForMime(const QString &type) const override { return type == Platform::sketchType ? uti : QString(); }
+class ClipboardFormat : public QUtiMimeConverter {
+    const QString mime, uti;
+public:
+    ClipboardFormat(QString mime, QString uti) : mime(std::move(mime)), uti(std::move(uti)) {}
+private:
+    QString mimeForUti(const QString &type) const override { return type == uti ? mime : QString(); }
+    QString utiForMime(const QString &type) const override { return type == mime ? uti : QString(); }
     QVariant convertToMime(const QString &, const QList<QByteArray> &data, const QString &) const override { return data.value(0); }
     QList<QByteArray> convertFromMime(const QString &, const QVariant &data, const QString &) const override { return {data.toByteArray()}; }
 };
 #endif
 /// 一直留到程序结束，不销毁：它销毁时要找 Qt 的窗口系统，静态变量那时窗口系统已经没了，退出会崩
-void Platform::shareSketches() {
-    static const auto converter = new SketchClipboard;
-    Q_UNUSED(converter)
+void Platform::shareClipboardFormats() {
+#ifdef Q_OS_WIN
+    static const auto sketch = new ClipboardFormat(sketchType, L"GeoSketch Objects");
+    static const auto rtf = new ClipboardFormat(rtfType, L"Rich Text Format");
+#else
+    static const auto sketch = new ClipboardFormat(sketchType, "local.geosketch.objects");
+    static const auto rtf = new ClipboardFormat(rtfType, "public.rtf");
+#endif
+    Q_UNUSED(sketch)
+    Q_UNUSED(rtf)
 }
 
 bool Platform::openSketch(const QString &file) {

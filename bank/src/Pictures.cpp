@@ -59,12 +59,33 @@ static std::optional<Kind> sniff(const QByteArray &b) {
     return {};
 }
 
+static QString keyFor(const QByteArray &bytes, const QString &extension) {
+    return QString::fromLatin1(QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex()) + "." + extension;
+}
+
+QString Bank::checkedPictureKey(const QByteArray &bytes) {
+    const auto kind = sniff(bytes);
+    if (!kind) fail("不认识的配图格式");
+    const auto ext = kind->extension;
+    if ((ext == "png" && (bytes.size() < 45 || bytes.mid(12, 4) != "IHDR" || !bytes.endsWith("IEND\xae\x42\x60\x82")))
+        || (ext == "jpg" && bytes.lastIndexOf("\xff\xd9") < 3)
+        || (ext == "gif" && (bytes.size() < 14 || !bytes.endsWith(';')))
+        || (ext == "webp" && (bytes.size() < 30 || qFromLittleEndian<quint32>(bytes.constData() + 4) + quint64(8) != quint64(bytes.size()))))
+        fail("配图内容不完整");
+    if (kind->kind != "svg" && !kind->size) fail("配图缺少尺寸");
+    if (kind->size) {
+        const auto [w, h] = *kind->size;
+        if (w <= 0 || h <= 0 || w > 32768 || h > 32768 || w * h > 64 * 1024 * 1024) fail("配图尺寸无效或过大");
+    }
+    return keyFor(bytes, kind->extension);
+}
+
 QJsonObject Bank::addPicture(const QByteArray &bytes) {
     if (bytes.isEmpty()) fail("图片是空的");
     if (bytes.size() > 20 * 1024 * 1024) fail("图片太大了（最大 20 MB）");
     const auto kind = sniff(bytes);
     if (!kind) fail("不认识的图片格式，支持 PNG、JPG、GIF、WebP、SVG");
-    const auto hash = QString::fromLatin1(QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex()), key = hash + "." + kind->extension;
+    const auto key = keyFor(bytes, kind->extension), hash = key.left(64);
     if (const auto path = root + "/assets/" + key; !QFile::exists(path)) {
         // 写完整了才换成正式的名字
         QSaveFile f(path);
@@ -91,12 +112,16 @@ QString Bank::pictureFile(const QString &key) const {
 QStringList pictureKeys(const QJsonValue &body) {
     static const QRegularExpression inText("\\(asset:([^)]*)\\)");
     QStringList out;
+    if (body.isString()) {
+        const auto text = body.toString();
+        for (const auto &m : inText.globalMatch(text)) out << m.captured(1).trimmed();
+        return out;
+    }
     if (body.isArray()) for (const QJsonValue x : body.toArray()) out << pictureKeys(x);
     const auto o = body.toObject();
     for (auto it = o.begin(); it != o.end(); ++it) {
-        if (!it->isString()) out << pictureKeys(it.value());
-        else if (it.key() == "asset" || it.key() == "figure") { if (!it->toString().isEmpty()) out << it->toString(); }
-        else for (const auto &m : inText.globalMatch(it->toString())) out << m.captured(1).trimmed();
+        if (it->isString() && (it.key() == "asset" || it.key() == "figure")) { if (!it->toString().isEmpty()) out << it->toString(); }
+        else out << pictureKeys(it.value());
     }
     return out;
 }

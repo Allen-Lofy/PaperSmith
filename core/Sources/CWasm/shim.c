@@ -18,6 +18,7 @@ IN(convert) int32_t in_convert(const void *, int32_t, const EduRect *);
 IN(render) int32_t in_render(const EduDrawing *, int32_t, int32_t);
 IN(decode) int32_t in_decode(const void *, int32_t, int32_t);
 IN(combine) int32_t in_combine(const double *, int32_t, const double *, int32_t, int32_t);
+IN(missing) int32_t in_missing(const EduFont *, const uint16_t *, int32_t);
 IN(take) void in_take(void *);
 /* 把结果交给外面，对应各函数的 give */
 IN(give) void in_give(const void *, int32_t);
@@ -54,7 +55,8 @@ static void out(void *sink, const void *bytes, int64_t count) { (void)sink; in_g
 OUT(w_alloc) void *w_alloc(int32_t n) { return malloc(n > 0 ? n : 1); }
 OUT(w_free) void w_free(void *p) { free(p); }
 static void combine(const double *a, int32_t n, const double *b, int32_t m, int32_t subtracts, void *sink, EduGive give) { deliver(in_combine(a, n, b, m, subtracts), sink, give); }
-OUT(w_host) void w_host(void) { static const EduHost h = {face, metrics, width, ink, caret, outline, pixels, convert, render, decode, combine}; edu_host(&h); }
+static void missing(const EduFont *f, const uint16_t *t, int32_t n, void *sink, EduGive give) { deliver(in_missing(f, t, n), sink, give); }
+OUT(w_host) void w_host(void) { static const EduHost h = {face, metrics, width, ink, caret, outline, pixels, convert, render, decode, combine, missing}; edu_host(&h); }
 OUT(w_config) int32_t w_config(const char *name, const void *json, int32_t n) { return edu_config(name, json, n); }
 OUT(w_new) EduEditor *w_new(void) { return edu_new(); }
 OUT(w_open) EduEditor *w_open(const void *b, int32_t n) { return edu_open(b, n, 0, out); }
