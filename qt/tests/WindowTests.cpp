@@ -41,6 +41,8 @@
 #include <QTabBar>
 #include <QWheelEvent>
 #include <QToolButton>
+#include <QFontDatabase>
+#include <QRawFont>
 #include <QtTest>
 
 class WindowTests : public QObject {
@@ -1263,7 +1265,7 @@ private slots:
         target = folder.path() + "/notice.pdf";
         window->run("file.pdf");
         press(window->sheetWindow(), "选择位置…");
-        QVERIFY(!window->exportCheckWindow());
+        QVERIFY2(!window->exportCheckWindow(), core()->query("exportCheck").constData());
         QVERIFY(QFile::exists(target));
         QVERIFY(window->exportNoticeButton()->isVisible());
         QVERIFY2(window->exportNoticeButton()->text().contains("已导出 notice.pdf；"), qPrintable(window->exportNoticeButton()->text()));
@@ -1281,7 +1283,9 @@ private slots:
         target = folder.path() + "/severe.pdf";
         window->run("file.pdf");
         press(window->sheetWindow(), "选择位置…");
-        QVERIFY(window->exportCheckWindow() && window->exportCheckWindow()->isVisible());
+        QStringList having;
+        if (!window->exportCheckWindow()) for (const auto &name : QFontDatabase::families()) if (QRawFont::fromFont(QFont(name)).supportsCharacter(uint(0x0378))) having << name;
+        QVERIFY2(window->exportCheckWindow() && window->exportCheckWindow()->isVisible(), qPrintable("有这个字的字体：" + having.join("、") + " " + QString::fromUtf8(core()->query("exportCheck"))));
         QVERIFY(!QFile::exists(target));
         press(window->exportCheckWindow(), "去看看");
         QTRY_VERIFY(!window->exportCheckWindow());

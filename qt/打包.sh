@@ -30,6 +30,8 @@ if [ "$to" = win ]; then
     [ -n "$sqlite" ] || { echo "找不到 SQLite 的源码，它在 Qt 源码里，重新运行：bash qt/精简Qt.sh win"; exit 1; }
     cmake -S . -B build-win -G Ninja -DBANK_SQLITE="$sqlite" -DCMAKE_BUILD_TYPE=MinSizeRel -DCMAKE_TOOLCHAIN_FILE="$PWD/platform/windows.cmake" -DCMAKE_FIND_ROOT_PATH="$Q" -DCMAKE_PREFIX_PATH="$Q" -DQT_HOST_PATH="${Q%/win}/mac" > /dev/null
     cmake --build build-win
+    # 编译器把“不可能发生”的调用删掉时会留下一个指向空处的 call，一走到就崩（读 PDF 那里出过）
+    if x86_64-w64-mingw32-objdump -d build-win/PaperSmith.exe | grep -qE 'call +100000000 '; then echo "程序里有指向空处的调用，先查清楚再打包"; exit 1; fi
     app=dist/win
     rm -rf "$app" && mkdir -p $app/platforms $app/fonts
     cp build-win/PaperSmith.exe ../core/.build/windows/CoreAPI.dll "$Q"/bin/Qt6{Core,Gui,Widgets,Svg,PrintSupport}.dll $app/

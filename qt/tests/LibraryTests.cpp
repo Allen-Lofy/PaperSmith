@@ -473,6 +473,7 @@ private slots:
     }
     /// 一万个文件，翻目录、搜索、来回换都不卡
     void manyFiles() {
+        if (isWine()) QSKIP("Mac 上的 Wine 监视一万个文件会卡住，不带我们的程序也一样");
         auto page = w->materials();
         const auto root = page->data()->root();
         for (int d = 0; d < 50; ++d) { QDir().mkpath(root + QString("/第 %1 夹").arg(d)); for (int i = 0; i < 200; ++i) { QFile f(root + QString("/第 %1 夹/练习 %2.txt").arg(d).arg(i)); QVERIFY(f.open(QFile::WriteOnly)); f.write(QByteArray::number(d * 1000 + i)); } }

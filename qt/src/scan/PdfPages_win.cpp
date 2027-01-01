@@ -22,7 +22,8 @@
 #include <queue>
 #include <thread>
 
-namespace {
+// 不能放进匿名命名空间：那样编译器会断定这些接口没有人实现，把调用当成不可能发生的删掉，运行时一调就崩
+namespace PdfSystem {
 
 // mingw-w64 14.0 的 windows.foundation.h 在 C++ 模式下存在 IReference<BYTE>/IReference<boolean> 重复定义缺陷，
 // 故以下基础 WinRT 结构体与接口也在此按 mingw 头文件原文内联声明，避免引入受损头文件。
@@ -312,7 +313,8 @@ struct ScopedHString {
     }
 };
 
-} // namespace
+} // namespace PdfSystem
+using namespace PdfSystem;
 
 // 独立 MTA 线程：所有 WinRT 调用与异步等待都在 MTA 中执行，避免 STA 线程死锁且支持任意后台线程调用
 struct PdfPages::Own {
