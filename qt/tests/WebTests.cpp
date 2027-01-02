@@ -240,6 +240,8 @@ private:
             std::string loc = "http://localhost:" + std::to_string(port_) + "/forbidden";
             sendStr(c, "HTTP/1.1 302 Found\r\nLocation: " + loc +
                        "\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+        } else if (path == "/redir-https") {
+            sendStr(c, "HTTP/1.1 302 Found\r\nLocation: https://objects.githubusercontent.com/test.zip\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
         } else if (path == "/forbidden") {
             forbiddenHits.fetch_add(1);
             sendStr(c, "HTTP/1.1 200 OK\r\nContent-Length: 3\r\nConnection: close\r\n\r\nbad");
@@ -554,8 +556,9 @@ private slots:
         QVERIFY(cSame);
         QCOMPARE(same.status, 200);
         QCOMPARE(same.body, QByteArray("你好世界"));
+        QVERIFY(same.location.isEmpty());
 
-        // 跳转到别的主机必须拦截，且不访问目标主机、错误信息不含密钥
+        // 跳转到别的主机必须拦截，且不访问目标主机、错误信息不含密钥，并带回 location
         server_->forbiddenHits.store(0);
         Web::Reply cross;
         bool cCross = false;
@@ -574,7 +577,27 @@ private slots:
         QCOMPARE(cross.status, 0);
         QVERIFY(!cross.error.isEmpty());
         QVERIFY(!cross.error.contains(QString::fromUtf8(secret)));
+        QCOMPARE(cross.location, QStringLiteral("http://localhost:%1/forbidden").arg(server_->port()));
         QCOMPARE(server_->forbiddenHits.load(), 0);
+
+        // 跨主机跳转到 https 地址同样拦截，并把目标地址放进 location
+        Web::Reply toHttps;
+        bool cHttps = false;
+        auto r3 = Web::send(
+            server_->url(QStringLiteral("/redir-https")),
+            {},
+            {},
+            5,
+            &owner,
+            [&](const Web::Reply &r) {
+                toHttps = r; cHttps = true; loop.quit();
+            });
+        QTimer::singleShot(5000, &loop, &QEventLoop::quit);
+        loop.exec();
+        QVERIFY(cHttps);
+        QCOMPARE(toHttps.status, 0);
+        QVERIFY(!toHttps.error.isEmpty());
+        QCOMPARE(toHttps.location, QStringLiteral("https://objects.githubusercontent.com/test.zip"));
     }
 
     void webConnectRefused() {

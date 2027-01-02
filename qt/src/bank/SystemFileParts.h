@@ -12,4 +12,8 @@ QString readPptxText(const QString &file, qsizetype limit);
 QImage picture(const QString &file, int pixels);
 /// GB 18030（含 GBK、GB 2312）转成文字，不合规的返回空。由各个系统给
 QString decodeChinese(const char *data, size_t len);
+/// 检查 zip 里所有条目路径是否安全（拒绝 ..、绝对路径、盘符、空字符）
+bool checkZipPaths(const QString &zipPath, bool rejectSymlinks, QString *error = nullptr);
+/// 解压 zip 到目录（支持 STORE/DEFLATE、中文文件名、CRC 校验，拒绝路径越界和符号链接）
+bool extractZip(const QString &zipPath, const QString &destDir, QString *error = nullptr);
 }

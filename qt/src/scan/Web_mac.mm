@@ -80,7 +80,8 @@ struct ReqState : std::enable_shared_from_this<ReqState> {
     bool redirectBlocked = false;
     int idleSec = 0;
     int status = 0;
-    QString retryAfter;
+    QString retryAfter, location;
+    qsizetype told = 0; // 上次告诉对方时收到了多少
 
     QObject *owner = nullptr;
     QThread *ownerThread = nullptr;
@@ -169,7 +170,8 @@ struct ReqState : std::enable_shared_from_this<ReqState> {
         if (cancelled || finished || redirectBlocked) return;
         resetTimerLocked();
         if (len > 0) body.append(static_cast<const char *>(bytes), static_cast<qsizetype>(len));
-        if (!progress || !owner) return;
+        if (!progress || !owner || !Web::isWorthTelling(body.size(), told)) return;
+        told = body.size();
         QByteArray snap = body;
         auto self = shared_from_this();
         QMetaObject::invokeMethod(owner, [self, snap = std::move(snap)]() {
@@ -269,11 +271,15 @@ willPerformHTTPRedirection:(NSHTTPURLResponse *)response
             completionHandler(nil);
             return;
         }
-        ok = allowRedirect(st->origUrl, request.URL);
+        NSString *rawLoc = response ? [response valueForHTTPHeaderField:@"Location"] : nil;
+        NSURL *targetUrl = rawLoc ? [NSURL URLWithString:rawLoc relativeToURL:response.URL ?: st->origUrl] : request.URL;
+        ok = allowRedirect(st->origUrl, targetUrl ?: request.URL);
         if (ok) {
             st->resetTimerLocked();
         } else {
             st->redirectBlocked = true;
+            NSString *loc = targetUrl ? targetUrl.absoluteString : (rawLoc ?: request.URL.absoluteString);
+            st->location = loc ? QString::fromNSString(loc) : QString();
             st->stopTimerLocked();
         }
     }
@@ -306,6 +312,12 @@ didReceiveResponse:(NSURLResponse *)response
                 auto *http = static_cast<NSHTTPURLResponse *>(response);
                 st->status = static_cast<int>(http.statusCode);
                 st->retryAfter = QString::fromNSString([http valueForHTTPHeaderField:@"Retry-After"]);
+                if (NSString *loc = [http valueForHTTPHeaderField:@"Location"]) {
+                    NSURL *resolved = [NSURL URLWithString:loc relativeToURL:http.URL ?: st->origUrl];
+                    st->location = QString::fromNSString(resolved ? resolved.absoluteString : loc);
+                } else {
+                    st->location.clear();
+                }
             }
         }
     }
@@ -337,10 +349,12 @@ didCompleteWithError:(NSError *)error {
             if (st->redirectBlocked) {
                 reply.status = 0;
                 reply.error = QStringLiteral("不允许跨主机跳转");
+                reply.location = st->location;
             } else if (!error) {
                 reply.status = st->status;
                 reply.body = std::move(st->body);
                 reply.retryAfter = st->retryAfter;
+                reply.location = st->location;
             } else {
                 reply.status = 0;
                 reply.error = mapNsError(error, st->timedOut, st->redirectBlocked);

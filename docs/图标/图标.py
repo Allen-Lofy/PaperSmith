@@ -1,4 +1,4 @@
-"""图标.py：画 PaperSmith 图标的几版草图，和 GeoSketch 一套：同样的底板、方格、线宽和圆点。输出 SVG，用 转PNG.swift 转成 PNG"""
+"""图标.py：画 EduPaper（原来叫 PaperSmith）图标的几版草图，现在用的是“丙”（2027-01-02 选定，原来用“甲”），和 GeoSketch 一套：同样的底板、方格、线宽和圆点。输出 SVG，用 转PNG.swift 转成 PNG"""
 import os
 out = os.path.dirname(os.path.abspath(__file__))
 INK, BLUE, NAVY, TAN = "#292e3d", "#2166d9", "#1f3f7f", "#b87326"

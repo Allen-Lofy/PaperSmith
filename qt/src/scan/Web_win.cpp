@@ -178,7 +178,8 @@ struct WinState {
     bool deliveredDone = false;
 
     int status = 0;
-    QString retryAfter;
+    QString retryAfter, location;
+    qsizetype told = 0; // 上次告诉对方时收到了多少
     QByteArray respBody;
     std::vector<char> readBuf;
 
@@ -216,7 +217,7 @@ void closeHandles(HINTERNET hReq, HINTERNET hConn) {
     if (hConn) WinHttpCloseHandle(hConn);
 }
 
-void failAndFinish(const std::shared_ptr<WinState> &st, const QString &errMsg) {
+void failAndFinish(const std::shared_ptr<WinState> &st, const QString &errMsg, const QString &location = {}) {
     HINTERNET hReq = nullptr;
     HINTERNET hConn = nullptr;
     uint64_t tid = 0;
@@ -236,7 +237,7 @@ void failAndFinish(const std::shared_ptr<WinState> &st, const QString &errMsg) {
     }
     IdleWatchdog::instance().disarm(tid);
     closeHandles(hReq, hConn);
-    if (fire) deliverDone(st, Web::Reply{0, {}, errMsg});
+    if (fire) deliverDone(st, Web::Reply{0, {}, errMsg, {}, location});
 }
 
 void finishSuccess(const std::shared_ptr<WinState> &st) {
@@ -253,6 +254,7 @@ void finishSuccess(const std::shared_ptr<WinState> &st) {
             reply.status = st->status;
             reply.body = std::move(st->respBody);
             reply.retryAfter = st->retryAfter;
+            reply.location = st->location;
         }
         hReq = st->hRequest;
         st->hRequest = nullptr;
@@ -426,7 +428,7 @@ void CALLBACK winHttpCallback(HINTERNET hInternet,
                     }
                 }
                 if (blockedRedir) {
-                    failAndFinish(st, QStringLiteral("不允许跨主机跳转"));
+                    failAndFinish(st, QStringLiteral("不允许跨主机跳转"), nextUrl.isValid() ? QString::fromLatin1(nextUrl.toEncoded()) : loc);
                     return;
                 }
                 if (allowRedir) {
@@ -442,11 +444,13 @@ void CALLBACK winHttpCallback(HINTERNET hInternet,
         DWORD retryBytes = sizeof(retry);
         const bool hasRetry = WinHttpQueryHeaders(hInternet, WINHTTP_QUERY_CUSTOM, L"Retry-After",
                                                   retry, &retryBytes, WINHTTP_NO_HEADER_INDEX);
+        const QString loc = queryLocationHeader(hInternet);
         {
             std::lock_guard<std::mutex> lk(st->mu);
             if (st->cancelled || st->backendDone || st->hRequest != hInternet) return;
             st->status = static_cast<int>(code);
             st->retryAfter = hasRetry ? QString::fromWCharArray(retry) : QString();
+            st->location = loc.isEmpty() ? QString() : QString::fromLatin1(st->currentUrl.resolved(QUrl(loc)).toEncoded());
         }
         if (!WinHttpQueryDataAvailable(hInternet, nullptr)) {
             failAndFinish(st, mapWinHttpError(GetLastError()));
@@ -488,7 +492,8 @@ void CALLBACK winHttpCallback(HINTERNET hInternet,
             if (st->cancelled || st->backendDone || st->hRequest != hInternet) return;
             st->respBody.append(static_cast<const char *>(lpvStatusInformation),
                                 static_cast<qsizetype>(dwStatusInformationLength));
-            if (st->progress) {
+            if (st->progress && Web::isWorthTelling(st->respBody.size(), st->told)) {
+                st->told = st->respBody.size();
                 snapshot = st->respBody;
                 hasProgress = true;
             }
@@ -586,7 +591,7 @@ bool startAttempt(const std::shared_ptr<WinState> &st) {
         }
         QString line = QString::fromUtf8(kv.first) + QStringLiteral(": ") + QString::fromUtf8(kv.second) + QStringLiteral("\r\n");
         std::wstring lineW = line.toStdWString();
-        WinHttpAddRequestHeaders(hReq, lineW.c_str(), static_cast<DWORD>(lineW.size()), WINHTTP_ADDREQ_FLAG_ADD);
+        WinHttpAddRequestHeaders(hReq, lineW.c_str(), static_cast<DWORD>(lineW.size()), WINHTTP_ADDREQ_FLAG_ADD | WINHTTP_ADDREQ_FLAG_REPLACE);
     }
 
     auto *ctxHolder = new std::shared_ptr<WinState>(st);

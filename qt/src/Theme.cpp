@@ -94,6 +94,8 @@ QSlider::handle:horizontal:hover { background: @accent; }
 #bar #tabs QToolButton:checked { background: transparent; border-bottom-color: @accent; color: @accent; font-weight: 600; }
 #bar #command { background: @hover; color: @inkSoft; border-radius: 6px; padding: 0 8px; font-size: 11px; text-align: left; }
 #bar #command:hover { color: @ink; }
+#bar #updateNotice { background: @accentSoft; color: @accent; border-radius: 6px; padding: 0 8px; font-size: 11px; font-weight: 600; }
+#bar #updateNotice:hover { background: @accentFill; color: white; }
 #ribbon { background: @surface; border-bottom: 1px solid @line; }
 #ribbonPage, #ribbonRow { background: transparent; }
 #groupTitle { color: @inkSoft; font-size: 10px; }
@@ -224,6 +226,8 @@ QRadioButton::indicator { width: 12px; height: 12px; border: 1px solid @inkSoft;
 QRadioButton::indicator:checked { border: 4px solid @accentFill; width: 6px; height: 6px; }
 QRadioButton::indicator:disabled { border-color: @line; }
 QToolTip { background: @surface; color: @ink; border: 1px solid @line; padding: 3px; }
+QProgressBar { background: @hover; border: none; border-radius: 3px; }
+QProgressBar::chunk { background: @accentFill; border-radius: 3px; }
 QScrollBar:vertical { background: transparent; width: 10px; }
 QScrollBar:horizontal { background: transparent; height: 10px; }
 QScrollBar::handle { background: @scroll; border-radius: 3px; margin: 2px; min-height: 30px; min-width: 30px; }

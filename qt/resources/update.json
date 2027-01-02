@@ -1,0 +1,13 @@
+{
+  "说明": "自动更新配置：检查地址、下载页、允许跳转下载的主机、自动检查间隔（小时）和启动延迟（秒）",
+  "url": "https://api.github.com/repos/Allen-Lofy/EduPaper/releases/latest",
+  "page": "https://github.com/Allen-Lofy/EduPaper/releases/latest",
+  "hosts": [
+    "api.github.com",
+    "github.com",
+    "githubusercontent.com",
+    "*.githubusercontent.com"
+  ],
+  "intervalHours": 24,
+  "delaySeconds": 5
+}

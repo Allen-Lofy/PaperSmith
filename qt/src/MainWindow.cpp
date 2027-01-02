@@ -24,6 +24,7 @@
 #include "MathGuide.h"
 #include "Guides.h"
 #include "Storage.h"
+#include "UpdateSheet.h"
 #include <QActionGroup>
 #include <QButtonGroup>
 #include <QStackedWidget>
@@ -195,6 +196,14 @@ void MainWindow::build() {
             connect(find, &QToolButton::clicked, this, [this] { run("app.search"); });
             row->addSpacing(5);
             row->addWidget(find);
+            updateButton = new QToolButton;
+            updateButton->setObjectName("updateNotice");
+            updateButton->setFocusPolicy(Qt::NoFocus);
+            updateButton->setFixedHeight(24);
+            updateButton->hide();
+            connect(updateButton, &QToolButton::clicked, this, &MainWindow::showUpdateSheet);
+            row->addSpacing(5);
+            row->addWidget(updateButton);
         } else row->addWidget(button(id));
         // 题库的几页上只留不靠文档的
         if (id != "<>" && !commands["anywhere"].toArray().contains(id) && id != "command") for (int i = before; i < row->count(); ++i) if (auto w = row->itemAt(i)->widget()) editing << w;
@@ -454,6 +463,29 @@ void MainWindow::build() {
         pages->setFocus();
         if (const auto reason = why(id); !reason.isEmpty()) say(reason); else if (!id.isEmpty()) trigger(id);
     });
+    updateClient = new Updater(this);
+    if (const auto a = actions.value("app.autoUpdate")) a->setChecked(updateClient->autoCheck());
+    updateTimer.setSingleShot(true);
+    connect(&updateTimer, &QTimer::timeout, this, [this] { updateClient->checkAuto(); });
+    connect(updateClient, &Updater::updateAvailable, this, [this](const Updater::Release &r, bool isManual) {
+        updateButton->setText("有新版 " + r.version);
+        updateButton->show();
+        if (isManual) {
+            showUpdateSheet();
+        }
+    });
+    connect(updateClient, &Updater::upToDate, this, [this] {
+        updateButton->hide();
+        showUpdateSheet();
+        updateSheet->showUpToDate(updateClient->version());
+        if (isEditing()) say("当前已是最新版 " + updateClient->version());
+    });
+    connect(updateClient, &Updater::checkFailed, this, [this](const QString &err) {
+        showUpdateSheet();
+        updateSheet->showError(err);
+        if (isEditing()) say("检查更新失败：" + err, 8000);
+    });
+    connect(updateClient, &Updater::readyToInstall, this, &MainWindow::beginInstallUpdate);
     pages->setFocus();
 }
 
@@ -532,6 +564,7 @@ void MainWindow::style() {
     fresh->setIcon(Theme::icon("plus"));
     find->setIcon(Theme::icon("search"));
     ribbon->repaintIcons();
+    if (updateSheet) updateSheet->setStyleSheet(Theme::sheet());
     if (!core) return;
     right->repaint();
     sheet->repaint();
@@ -791,6 +824,16 @@ void MainWindow::run(const QString &id) {
         return;
     }
     else if (id == "app.search") return showFinder();
+    else if (id == "app.checkUpdate") {
+        showUpdateSheet();
+        updateSheet->showChecking();
+        updateClient->checkManual();
+        return;
+    }
+    else if (id == "app.autoUpdate") {
+        updateClient->setAutoCheck(actions[id]->isChecked());
+        return;
+    }
     else if (id == "view.zoomIn") zoomBy(1);
     else if (id == "view.zoomOut") zoomBy(-1);
     else if (id == "view.fitWidth") pages->fit(false);
@@ -1385,8 +1428,49 @@ void MainWindow::showEvent(QShowEvent *event) {
 }
 void MainWindow::closeEvent(QCloseEvent *event) {
     keepDrafts();
-    for (int i = int(all.size()) - 1; i >= 0; --i) if (all[i].core->state().isModified && !shut(i)) return event->ignore();
+    for (int i = int(all.size()) - 1; i >= 0; --i) if (all[i].core->state().isModified && !shut(i)) { pendingUpdate.clear(); updateClient->cancelAll(); return event->ignore(); }
+    if (!pendingUpdate.isEmpty()) {
+        const auto plan = pendingUpdate;
+        pendingUpdate.clear();
+        QString error;
+        const bool ok = launchUpdate ? launchUpdate(plan, &error) : Updater::launchFinisher(plan, &error);
+        if (!ok) {
+            updateClient->cancelAll();
+            say("启动新版失败：" + error, 10000);
+            return event->ignore();
+        }
+    }
     event->accept();
+}
+
+UpdateSheet *MainWindow::updateWindow() const { return updateSheet; }
+
+void MainWindow::startUpdateCheck() {
+    if (!Storage::isOn()) return;
+    if (const auto note = Updater::consumeFailureNote(); !note.isEmpty()) say("上次更新失败：" + note, 15000);
+    Updater::cleanupStaging();
+    QTimer::singleShot(2000, this, [] { Updater::cleanupStaging(); });
+    updateTimer.start(updateClient->config().delaySeconds * 1000);
+}
+
+void MainWindow::showUpdateSheet() {
+    if (!updateSheet) {
+        updateSheet = new UpdateSheet(updateClient, this);
+        updateSheet->setAttribute(Qt::WA_DeleteOnClose);
+        connect(updateSheet, &UpdateSheet::skipped, this, [this](const QString &ver) {
+            updateClient->skipVersion(ver);
+            updateButton->hide();
+        });
+    }
+    if (updateClient->hasAvailableRelease()) updateSheet->showRelease(updateClient->foundRelease());
+    updateSheet->show();
+    updateSheet->raise();
+}
+
+void MainWindow::beginInstallUpdate(const Updater::LaunchPlan &plan) {
+    if (updateSheet) updateSheet->close();
+    pendingUpdate = plan;
+    close();
 }
 void MainWindow::dragEnterEvent(QDragEnterEvent *event) { if (event->mimeData()->hasUrls()) event->acceptProposedAction(); }
 void MainWindow::dropEvent(QDropEvent *event) {

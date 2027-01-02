@@ -11,7 +11,7 @@
     { "title": "绘图", "items": ["insert.canvas", "insert.image", "-", "draw.line", "draw.polyline", "draw.rect", "draw.circle", "draw.polygon", "draw.curve", "draw.axes", "draw.function", "draw.point", "-", "draw.label", "draw.formula", "-", "draw.transform", "draw.group", "draw.ungroup", "draw.explode", "-", "grid.next", "grid.snap", "-", "draw.geosketch", "draw.saveSketch"] },
     { "title": "播放", "items": ["play.start", "play.current", "-", "anim.default", "anim.paragraph", "anim.transition", "-", "insert.video", "insert.audio", "play.media"] },
     { "title": "显示", "items": ["view.zoomIn", "view.zoomOut", "view.fitWidth", "view.fitPage", "-", "view.previousPage", "view.nextPage", "-", "app.search", "-", "view.leftPanel", "view.rightPanel", "view.ruler", "view.home", "view.start", "view.tips", "view.mathGuide", "-", "view.aid", "view.marks", "view.guides", "-", "view.output", "view.appearance"] },
-    { "title": "帮助", "items": ["guide.start", "guide.ee", "guide.key", "-", "file.sample", "app.search"] }
+    { "title": "帮助", "items": ["guide.start", "guide.ee", "guide.key", "-", "file.sample", "app.search", "-", "app.checkUpdate", "app.autoUpdate"] }
   ],
   "home": { "id": "home", "title": "常用", "groups": [
     { "title": "出题", "items": [
@@ -52,7 +52,7 @@
   },
   "kept": ["view.leftPanel", "view.rightPanel", "view.ruler", "view.home", "view.start", "view.tips", "view.mathGuide"],
   "rail": ["go.edit", "bank.open", "bank.files", "bank.import", "<>", "bank.settings"],
-  "anywhere": ["file.new", "file.open", "file.sample", "guide.start", "guide.ee", "guide.key", "file.backups", "app.search", "view.appearance", "go.edit", "bank.open", "bank.files", "bank.import", "bank.settings", "bank.collect"],
+  "anywhere": ["file.new", "file.open", "file.sample", "guide.start", "guide.ee", "guide.key", "file.backups", "app.search", "app.checkUpdate", "app.autoUpdate", "view.appearance", "go.edit", "bank.open", "bank.files", "bank.import", "bank.settings", "bank.collect"],
   "toolbar": ["file.new", "file.open", "file.save", "edit.undo", "edit.redo", "|", "tabs", "<>", "view.output", "file.pdf", "command"],
   "spaceKeys": { "b": "letter.bold", "u": "letter.upright", "i": "letter.italic", "n": "letter.plain", "v": "letter.vector" },
   "commands": {
@@ -104,6 +104,8 @@
     "play.start": { "title": "从头播放", "key": "F5" },
     "play.current": { "title": "从当前页播放", "key": "Shift+F5" },
     "app.search": { "title": "找命令…", "key": "Ctrl+/" },
+    "app.checkUpdate": { "title": "检查更新…" },
+    "app.autoUpdate": { "title": "自动检查更新", "isOn": true },
     "page.setup": { "title": "页面设置" },
     "page.header": { "title": "页眉页脚" },
     "page.number": { "title": "页码" },

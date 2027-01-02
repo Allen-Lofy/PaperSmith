@@ -1,4 +1,5 @@
 #include "SystemFileParts.h"
+#include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QImageReader>
@@ -6,6 +7,7 @@
 #include <QXmlStreamReader>
 
 #include <algorithm>
+#include <array>
 #include <cstdint>
 #include <cstring>
 #include <vector>
@@ -454,5 +456,197 @@ QImage picture(const QString &file, int pixels) {
     const auto size = reader.size();
     if (size.isValid() && std::max(size.width(), size.height()) > pixels) reader.setScaledSize(size.scaled(pixels, pixels, Qt::KeepAspectRatio).expandedTo({1, 1}));
     return reader.read();
+}
+
+namespace {
+constexpr uint64_t kMaxExtractTotalBytes = 512ULL * 1024 * 1024;
+constexpr size_t kMaxExtractEntries = 10000;
+
+uint32_t zipCrc32(const QByteArray &data) {
+    static const auto table = [] {
+        std::array<uint32_t, 256> t{};
+        for (uint32_t i = 0; i < 256; ++i) {
+            uint32_t c = i;
+            for (int b = 0; b < 8; ++b) c = (c & 1u) ? ((c >> 1) ^ 0xEDB88320u) : (c >> 1);
+            t[i] = c;
+        }
+        return t;
+    }();
+    uint32_t crc = 0xFFFFFFFFu;
+    for (unsigned char c : data) crc = table[(crc ^ c) & 0xFFu] ^ (crc >> 8);
+    return ~crc;
+}
+
+struct ZipFileEntry {
+    QString relPath;
+    bool isDir = false;
+    bool isSymlink = false;
+    uint16_t flags = 0;
+    uint16_t method = 0;
+    uint32_t crc32 = 0;
+    uint32_t compSize = 0;
+    uint32_t uncompSize = 0;
+    uint32_t localOffset = 0;
+};
+
+bool validateEntryPath(const QString &raw, QString &cleanOut, bool &isDirOut) {
+    if (raw.isEmpty() || raw.contains(QChar('\0'))) return false;
+    QString p = raw;
+    p.replace('\\', '/');
+    if (p.startsWith('/') || p.contains(':')) return false;
+    isDirOut = p.endsWith('/');
+    if (isDirOut) p.chop(1);
+    if (p.isEmpty()) return false;
+    const auto parts = p.split('/');
+    for (const auto &seg : parts) {
+        if (seg.isEmpty() || seg == "." || seg == "..") return false;
+    }
+    cleanOut = parts.join('/');
+    return true;
+}
+
+bool readZipDirectory(QFile &f, qint64 &fileSize, std::vector<ZipFileEntry> &out, bool rejectSymlinks, QString *error) {
+    auto fail = [&](const QString &msg) { if (error) *error = msg; return false; };
+    fileSize = f.size();
+    if (fileSize < 22) return fail("压缩包不完整");
+
+    const qint64 tailSize = std::min<qint64>(fileSize, 65557);
+    if (!f.seek(fileSize - tailSize)) return fail("读取压缩包失败");
+    const QByteArray tail = f.read(tailSize);
+    if (tail.size() < 22) return fail("压缩包不完整");
+
+    const auto *tb = reinterpret_cast<const uint8_t *>(tail.constData());
+    qint64 eocdPos = -1;
+    for (qint64 i = tail.size() - 22; i >= 0; --i) {
+        if (readU32LE(tb + i) == 0x06054B50u && i + 22 + readU16LE(tb + i + 20) == tail.size()) {
+            eocdPos = i;
+            break;
+        }
+    }
+    if (eocdPos < 0) return fail("不是有效的压缩包");
+
+    const uint16_t entryCount = readU16LE(tb + eocdPos + 10);
+    const uint32_t cdSize = readU32LE(tb + eocdPos + 12);
+    const uint32_t cdOffset = readU32LE(tb + eocdPos + 16);
+    if (entryCount == 0xFFFFu || cdOffset == 0xFFFFFFFFu || cdSize == 0xFFFFFFFFu) return fail("不支持的压缩包格式");
+    if (entryCount == 0 || entryCount > kMaxExtractEntries) return fail("压缩包内容异常");
+    if (static_cast<uint64_t>(cdOffset) + cdSize > static_cast<uint64_t>(fileSize)) return fail("压缩包已损坏");
+
+    if (!f.seek(static_cast<qint64>(cdOffset))) return fail("读取压缩包失败");
+    const QByteArray cd = f.read(static_cast<qint64>(cdSize));
+    if (cd.size() != static_cast<qsizetype>(cdSize)) return fail("压缩包已损坏");
+
+    const auto *cb = reinterpret_cast<const uint8_t *>(cd.constData());
+    out.clear();
+    out.reserve(entryCount);
+    size_t pos = 0;
+    for (uint16_t i = 0; i < entryCount; ++i) {
+        if (pos + 46 > static_cast<size_t>(cd.size()) || readU32LE(cb + pos) != 0x02014B50u) return fail("压缩包目录已损坏");
+        const uint16_t madeBy = readU16LE(cb + pos + 4);
+        const uint16_t flags = readU16LE(cb + pos + 8);
+        const uint16_t method = readU16LE(cb + pos + 10);
+        const uint32_t crc32 = readU32LE(cb + pos + 16);
+        const uint32_t compSize = readU32LE(cb + pos + 20);
+        const uint32_t uncompSize = readU32LE(cb + pos + 24);
+        const uint16_t nameLen = readU16LE(cb + pos + 28);
+        const uint16_t extraLen = readU16LE(cb + pos + 30);
+        const uint16_t commentLen = readU16LE(cb + pos + 32);
+        const uint32_t extAttr = readU32LE(cb + pos + 38);
+        const uint32_t localOffset = readU32LE(cb + pos + 42);
+        const size_t nextPos = pos + 46 + nameLen + extraLen + commentLen;
+        if (nextPos > static_cast<size_t>(cd.size())) return fail("压缩包目录已损坏");
+
+        const char *rawName = reinterpret_cast<const char *>(cb + pos + 46);
+        if (nameLen == 0 || std::memchr(rawName, '\0', nameLen) != nullptr) return fail("压缩包里有不安全的文件路径");
+
+        QString decoded;
+        size_t validLen = 0;
+        const bool utf8Flag = (flags & 0x0800u) != 0;
+        if (utf8Flag) {
+            if (!isValidUtf8(reinterpret_cast<const uint8_t *>(rawName), nameLen, false, validLen)) return fail("压缩包文件名编码无效");
+            decoded = QString::fromUtf8(rawName, nameLen);
+        } else if (isValidUtf8(reinterpret_cast<const uint8_t *>(rawName), nameLen, false, validLen)) {
+            decoded = QString::fromUtf8(rawName, nameLen);
+        } else {
+            decoded = decodeChinese(rawName, nameLen);
+            if (decoded.isEmpty()) return fail("压缩包文件名编码无效");
+        }
+
+        const bool isSymlink = ((madeBy >> 8) == 3) && (((extAttr >> 16) & 0xF000u) == 0xA000u);
+        if (rejectSymlinks && isSymlink) return fail("压缩包里包含不允许的符号链接");
+
+        QString clean;
+        bool isDir = false;
+        if (!validateEntryPath(decoded, clean, isDir)) return fail("压缩包里有不安全的文件路径");
+
+        out.push_back(ZipFileEntry{clean, isDir, isSymlink, flags, method, crc32, compSize, uncompSize, localOffset});
+        pos = nextPos;
+    }
+    return true;
+}
+} // namespace
+
+bool checkZipPaths(const QString &zipPath, bool rejectSymlinks, QString *error) {
+    QFile f(zipPath);
+    if (!f.open(QIODevice::ReadOnly)) { if (error) *error = "打不开压缩包"; return false; }
+    qint64 fileSize = 0;
+    std::vector<ZipFileEntry> entries;
+    return readZipDirectory(f, fileSize, entries, rejectSymlinks, error);
+}
+
+bool extractZip(const QString &zipPath, const QString &destDir, QString *error) {
+    auto fail = [&](const QString &msg) { if (error) *error = msg; return false; };
+    QFile f(zipPath);
+    if (!f.open(QIODevice::ReadOnly)) return fail("打不开压缩包");
+
+    qint64 fileSize = 0;
+    std::vector<ZipFileEntry> entries;
+    if (!readZipDirectory(f, fileSize, entries, true, error)) return false;
+
+    uint64_t totalUncomp = 0;
+    for (const auto &e : entries) {
+        if (e.flags & 1u) return fail("不支持加密的压缩包");
+        if (!e.isDir && e.method != 0 && e.method != 8) return fail("不支持的压缩方式");
+        if (e.uncompSize > kMaxExtractTotalBytes - totalUncomp) return fail("压缩包解压后体积过大");
+        totalUncomp += e.uncompSize;
+    }
+
+    if (!QDir().mkpath(destDir)) return fail("建不出解压目录");
+    const QString base = QDir::cleanPath(QDir(destDir).absolutePath());
+
+    for (const auto &e : entries) {
+        const QString target = QDir::cleanPath(base + "/" + e.relPath);
+        if (!target.startsWith(base + "/")) return fail("压缩包里有不安全的文件路径");
+        if (e.isDir) {
+            if (!QDir().mkpath(target)) return fail("建不出目录：" + e.relPath);
+            continue;
+        }
+        if (e.localOffset > static_cast<uint64_t>(fileSize) || fileSize - static_cast<qint64>(e.localOffset) < 30) return fail("压缩包已损坏");
+        if (!f.seek(static_cast<qint64>(e.localOffset))) return fail("读取压缩包失败");
+        uint8_t lh[30];
+        if (f.read(reinterpret_cast<char *>(lh), 30) != 30 || readU32LE(lh) != 0x04034B50u) return fail("压缩包已损坏");
+        const uint64_t dataOffset = static_cast<uint64_t>(e.localOffset) + 30ULL + readU16LE(lh + 26) + readU16LE(lh + 28);
+        if (dataOffset > static_cast<uint64_t>(fileSize) || static_cast<uint64_t>(e.compSize) > static_cast<uint64_t>(fileSize) - dataOffset) return fail("压缩包已损坏");
+        if (!f.seek(static_cast<qint64>(dataOffset))) return fail("读取压缩包失败");
+
+        QByteArray data;
+        if (e.method == 0) {
+            if (e.compSize != e.uncompSize) return fail("压缩包文件大小不对");
+            data = f.read(static_cast<qint64>(e.compSize));
+            if (data.size() != static_cast<qsizetype>(e.compSize)) return fail("读取压缩包失败");
+        } else {
+            const QByteArray packed = f.read(static_cast<qint64>(e.compSize));
+            if (packed.size() != static_cast<qsizetype>(e.compSize)) return fail("读取压缩包失败");
+            data.reserve(static_cast<qsizetype>(e.uncompSize));
+            if (!inflateRaw(packed, e.uncompSize, data) || static_cast<uint32_t>(data.size()) != e.uncompSize) return fail("解压文件失败：" + e.relPath);
+        }
+        if (zipCrc32(data) != e.crc32) return fail("压缩包文件校验失败：" + e.relPath);
+
+        if (!QDir().mkpath(QFileInfo(target).path())) return fail("建不出目录：" + e.relPath);
+        if (QFileInfo(target).isSymLink()) return fail("压缩包里有不安全的文件路径");
+        QFile out(target);
+        if (!out.open(QIODevice::WriteOnly | QIODevice::Truncate) || out.write(data) != data.size()) return fail("写不出文件：" + e.relPath);
+    }
+    return true;
 }
 } // namespace SystemFile

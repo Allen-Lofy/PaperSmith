@@ -43,7 +43,7 @@ jobs:
         working-directory: qt
       - name: 界面测试
         timeout-minutes: 5
-        run: build/bank/bank-tests && build/bank/files-tests && build/bank/imports-tests && build/bank/share-tests && build/library-tests && build/systemfile-tests && build/layout-tests && build/web-tests && build/ai-tests && build/reader-tests && build/queue-tests && build/helper-tests && build/sorter-tests && build/input-tests && build/window-tests && build/edu-check sketchlink && build/edu-check shot "" mac.png "$SHOT_STEPS"
+        run: build/bank/bank-tests && build/bank/files-tests && build/bank/imports-tests && build/bank/share-tests && build/library-tests && build/systemfile-tests && build/layout-tests && build/web-tests && build/ai-tests && build/reader-tests && build/queue-tests && build/helper-tests && build/sorter-tests && build/update-tests && build/input-tests && build/window-tests && build/edu-check sketchlink && build/edu-check shot "" mac.png "$SHOT_STEPS"
         working-directory: qt
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: 截图-mac, path: qt/mac.png, retention-days: 14 }
@@ -107,7 +107,7 @@ jobs:
           cd qt/build
           # 直接打到屏幕上的字在这里看不见，先写进文件；一组没过也把后面的跑完
           bad=
-          for t in bank files imports share layout ai reader queue helper sorter systemfile library input window; do
+          for t in bank files imports share layout ai reader queue helper sorter systemfile library input window update; do
             ./$t-tests.exe -o $t.txt,txt || bad="$bad $t"
             echo "== $t"; grep -E -A3 '^FAIL|^Totals|^SKIP|^QFATAL|^A crash' $t.txt || echo "没有写出结果"
           done

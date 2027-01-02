@@ -50,6 +50,14 @@ cd qt && cmake -S . -B build -DCORE_DEBUG=ON && cmake --build build -j8
 
 `CORE_DEBUG=ON` 时核心编调试版，改核心后只等几秒，但排版慢几倍。
 
+## 自动更新
+
+- 规则在 `src/Updater`，窗口在 `src/UpdateSheet`，地址、允许的主机、多久查一次在 `resources/update.json`。版本号只写在 `CMakeLists.txt` 的 `project(EduPaper VERSION …)`。
+- 从 GitHub 的最新正式发布里找 `EduPaper-版本-Mac.zip`、`EduPaper-版本-Windows.zip`，**附件名不能改**。大小和 GitHub 给的 SHA-256 对得上才装；草稿和预发布不算。
+- 新版解压到程序自己的文件夹，由新程序带 `--finish-update` 启动，等旧程序退出后换上去；换不成就放回旧版，下次打开说明原因。Windows 只换压缩包里有的文件。
+- 可信的根据是 GitHub 账号和 HTTPS，程序本身没有开发者签名。
+- 发布以后连真的 GitHub 走一遍：`EDU_UPDATE_LIVE=1 qt/build/update-tests live`。
+
 ## 打包
 
 打包不用 Homebrew 的 Qt，它带着约 49 MB 用不上的库。先编一份精简的，只要做一次（约 6 分钟，另需 `brew install ninja mingw-w64`；要编 Windows 版也得先编 mac）：
@@ -79,7 +87,7 @@ bash qt/打包.sh win
 ## 检查
 
 ```bash
-qt/build/input-tests && qt/build/window-tests && qt/build/library-tests && qt/build/bank/bank-tests && qt/build/bank/files-tests && qt/build/bank/imports-tests && qt/build/systemfile-tests && qt/build/layout-tests && qt/build/web-tests && qt/build/ai-tests && qt/build/reader-tests && qt/build/queue-tests && qt/build/helper-tests && qt/build/play-tests && qt/build/media-tests
+qt/build/input-tests && qt/build/window-tests && qt/build/library-tests && qt/build/bank/bank-tests && qt/build/bank/files-tests && qt/build/bank/imports-tests && qt/build/systemfile-tests && qt/build/layout-tests && qt/build/web-tests && qt/build/update-tests && qt/build/ai-tests && qt/build/reader-tests && qt/build/queue-tests && qt/build/helper-tests && qt/build/play-tests && qt/build/media-tests
 ```
 
 `media-tests` 用 ffmpeg 现做几段影音，没有就跳过。在 Mac 上设 `MEDIA_FILES=文件夹` 跑一遍，再把同一个文件夹给 Wine，Windows 版也能真放。Wine 要用空的显示驱动（注册表 `Software\Wine\Drivers` 的 `Graphics` 设成 `null`），窗口才建得起来又不上屏幕。

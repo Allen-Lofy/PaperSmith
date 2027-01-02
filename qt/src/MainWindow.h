@@ -1,5 +1,6 @@
 #pragma once
 #include "Core.h"
+#include "Updater.h"
 #include <QFileDialog>
 #include <QHash>
 #include <QJsonArray>
@@ -31,6 +32,7 @@ class SheetWindow;
 class SidePane;
 class TabKind;
 class TabPane;
+class UpdateSheet;
 
 class Player;
 class MainWindow : public QMainWindow {
@@ -60,6 +62,13 @@ public:
     SheetWindow *sheetWindow() const { return sheet; }
     QDialog *exportCheckWindow() const { return checkDialog; }
     QToolButton *exportNoticeButton() const { return exportNote; }
+    Updater *updater() const { return updateClient; }
+    QToolButton *updateNoticeButton() const { return updateButton; }
+    UpdateSheet *updateWindow() const;
+    /// 启动时清理上次更新残留、提示上次失败原因，并延迟在后台检查更新
+    void startUpdateCheck();
+    /// 启动新程序完成替换，测试时换掉
+    std::function<bool(const Updater::LaunchPlan &, QString *)> launchUpdate;
     int documents() const { return int(all.size()); }
     /// 命令现在的样子，给功能区画按钮。位的含义见 EDU_KNOWN
     int stateOf(const QString &id) const;
@@ -145,6 +154,8 @@ private:
     void showMenu(QPoint place);
     void sendSketch();
     void showFinder();
+    void showUpdateSheet();
+    void beginInstallUpdate(const Updater::LaunchPlan &plan);
     void zoomBy(int step);
     void keepDrafts();
     Session &now() { return all[index]; }
@@ -199,10 +210,13 @@ private:
     void showKept();
     void keepSwitches();
     QLabel *place, *hint, *mode, *tip;
-    QToolButton *zoom, *notes, *exportNote = nullptr;
+    QToolButton *zoom, *notes, *exportNote = nullptr, *updateButton = nullptr;
     QPointer<QDialog> checkDialog;
+    QPointer<UpdateSheet> updateSheet;
+    Updater *updateClient = nullptr;
+    Updater::LaunchPlan pendingUpdate;
     QJsonArray exportNotices;
-    QTimer later, draft, quiet, watch;
+    QTimer later, draft, quiet, watch, updateTimer;
     /// 交给 GeoSketch 的画板：哪份文档、图里的哪一组、上次见到的内容
     struct SentSketch { std::weak_ptr<Core> core; QString file; QJsonObject group; };
     QVector<SentSketch> sent;
