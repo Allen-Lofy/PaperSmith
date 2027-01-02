@@ -638,17 +638,34 @@ private final class DocxWriter {
         let size = p.style.size, inset = (p.style.leftIndent + p.style.firstLineIndent) * size + setting.inset, right = p.style.rightIndent * size + setting.inset
         let room = setting.room - inset - right
         let choices = p.content.split(separator: .option, omittingEmptySubsequences: false).dropFirst().map(Array.init)
-        let (columns, isLoose) = parts.optionColumns(p, setting.room - setting.inset * 2)
+        let hasTable = p.content.contains { if case .table = $0 { true } else { false } }
+        var (columns, isLoose) = parts.optionColumns(p, setting.room - setting.inset * 2)
+        // 制表位之间放不下表格，改用没有框线的表格排
+        if hasTable { isLoose = false }
         let cell = room / Double(columns), hang = size * 1.45
         let letters = choices.indices.map { text(NumberFormat(numerals: .letter, suffix: ".").text($0 + 1), TextFormat(), scope) + Xml.tag("w:r", [:], Xml.tag("w:tab")) }
         func inline(_ content: [Inline]) -> String {
-            pieces(content, scope).map { if case .inline(let xml) = $0 { return xml } else { note("选项里的表格没有导出"); return "" } }.joined()
+            pieces(content, scope).map { if case .inline(let xml) = $0 { return xml } else { return "" } }.joined()
+        }
+        /// 一个选项：字母和文字是段落，里面的表格接在下面
+        func choice(_ n: Int, _ look: Properties, room: Double, isFirst: Bool, isLast: Bool) -> String {
+            var style = p.style, out = "", isOpen = true
+            (style.leftIndent, style.firstLineIndent, style.rightIndent, style.align) = (hang / size, 0, 0, .left)
+            for piece in pieces(choices[n], scope) {
+                switch piece {
+                case .inline(let xml):
+                    if isOpen || !xml.isEmpty { out += paragraph((isOpen ? letters[n] : "") + xml, look, isFirst, isLast) }
+                    isOpen = false
+                case .table(let table): out += self.table(table, style, room: room) + Self.separator()
+                }
+            }
+            return out
         }
         func own(_ replaced: Properties) -> Properties { look.filter { item in !replaced.contains { $0.key == item.key } } + replaced }
 
         if columns == 1 {
             let look = own([("ind", indent(left: inset + hang, first: -hang, right: right))])
-            return choices.indices.map { paragraph(letters[$0] + inline(choices[$0]), look, $0 == 0, $0 == choices.count - 1) }.joined()
+            return choices.indices.map { choice($0, look, room: setting.room - inset, isFirst: $0 == 0, isLast: $0 == choices.count - 1) }.joined()
         }
         let starts = Array(stride(from: 0, to: choices.count, by: columns))
         if isLoose {
@@ -670,7 +687,7 @@ private final class DocxWriter {
             Xml.tag("w:tr", [:], "<w:trPr><w:cantSplit/></w:trPr>" + (0..<columns).map { c in
                 let n = start + c, isLast = start + columns >= choices.count
                 return Xml.tag("w:tc", [:], Xml.tag("w:tcPr", [:], Xml.tag("w:tcW", ["w:w": Xml.twips(points: cell), "w:type": "dxa"]))
-                    + (n < choices.count ? paragraph(letters[n] + inline(choices[n]), look2, start == 0, isLast) : Self.separator()))
+                    + (n < choices.count ? choice(n, look2, room: cell - min(p.style.optionGap * size, cell / 4), isFirst: start == 0, isLast: isLast) : Self.separator()))
             }.joined())
         }.joined()
         let gap = min(p.style.optionGap * size, cell / 4)

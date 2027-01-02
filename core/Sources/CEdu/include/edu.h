@@ -155,7 +155,7 @@ int32_t edu_command_state(EduEditor *editor, const char *name);
  *   table.line “#RRGGBB 毫米”，接下来画的表格线，空的是默认的线
  *   form.页.行 值　改表单里的一行，页见 edu_query 的 form
  *   search.query JSON（各项同 search 里的 query）　search.show 第几处　search.scope 限定或放开范围　search.keep 收藏现在的写法
- *   paste.fragment、paste.original 粘贴 copy.fragment 给出的内容，后一个保留原来的样式　paste.rtf、paste.rtf.original 粘贴 RTF（原文或 base64: 加编码后的字节），前一个只有文字、没有公式图表时返回 0，由界面当文字粘贴　paste.marked 转换粘贴，连 Markdown 的标题、列表、表格也转　paste.text 粘贴文字，认得 LaTeX
+ *   paste.fragment、paste.original 粘贴 copy.fragment 给出的内容，后一个保留原来的样式　paste.rtf、paste.rtf.original 粘贴 RTF（原文或 base64: 加编码后的字节），前一个只有文字、没有公式图表时返回 0，由界面当文字粘贴　paste.marked 转换粘贴，连 Markdown 的标题、列表、表格也转　paste.text 粘贴文字，认得 LaTeX　paste.tables 文字里有 Markdown 表格时同 paste.marked，没有就返回 0　paste.wsd、paste.wsd.original 粘贴 EduEditer 的剪贴板内容（base64）
  *   insert.picture “每英寸点数 base64”　export pdf 或 docx，先打开选版本的窗口
  *   answer “页 x y 第几项”，点答题括号后选的　column.move “页 x y 容差 移动多少”，拖表格竖线
  *   insert.sketch GeoSketch 的画板或剪贴板内容　paste.shapes 粘贴 copy.shapes 给出的图形

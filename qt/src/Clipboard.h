@@ -37,7 +37,7 @@ private:
     mutable std::optional<QByteArray> rtf, wsd;
 };
 
-/// EduEditer 和 Word 复制的内容。读不出来，或者只有普通文字时返回 false，接着按图片、文字粘贴
+/// EduEditer 和 Word 复制的内容，和文字里的 Markdown 表格。读不出来，或者只有普通文字时返回 false，接着按图片、文字粘贴
 inline bool pasteRich(PageView &page, const QMimeData &data, bool isOriginal = false) {
     if (page.isOutput || !page.core()) return false;
     const auto take = [&](const QString &type, QByteArray command, const QString &head) {
@@ -49,6 +49,9 @@ inline bool pasteRich(PageView &page, const QMimeData &data, bool isOriginal = f
         page.refresh(true);
         return true;
     };
-    return take(Platform::wsdType, "paste.wsd", "") || take(Platform::rtfType, "paste.rtf", "base64:");
+    if (take(Platform::wsdType, "paste.wsd", "")) return true;
+    // 有的程序复制 AI 的回复时也带 RTF，里面的竖线还是竖线，所以先看文字
+    if (!isOriginal && data.hasText() && page.core()->set("paste.tables", data.text())) { page.refresh(true); return true; }
+    return take(Platform::rtfType, "paste.rtf", "base64:");
 }
 }

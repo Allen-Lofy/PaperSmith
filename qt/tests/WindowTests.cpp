@@ -765,6 +765,22 @@ private slots:
         QCOMPARE(text(), "坏格式回退");
     }
 
+    /// AI 回复里的 Markdown 表格，普通粘贴就成表格，带着 RTF 也一样；“只粘贴文字”照原样
+    void markdownTable() {
+        const QString source = "结果如下：\n\n| 函数 | 值 |\n|:--|--:|\n| $x^2$ | **4** |\n\n完";
+        QMimeData data;
+        data.setText(source);
+        data.setData("text/rtf", R"({\rtf1\ansi | {\b a} | b |\par |--|--|\par})");
+        window->paste(&data);
+        QVERIFY(core()->command("edit.selectAll"));
+        QVERIFY2(core()->query("copy.fragment").contains("\"table\""), core()->query("copy.fragment").left(500).constData());
+        QVERIFY(!text().contains("|"));
+        QVERIFY(text().contains("结果如下") && text().contains("完"));
+        window->run("file.new");
+        window->paste(&data, MainWindow::TextOnly);
+        QVERIFY2(text().contains("|:--|--:|"), qPrintable(text()));
+    }
+
     /// 几份文档各有各的内容和撤销；同一个文件不重复打开
     void documents() {
         view()->insert("第一份");
@@ -1314,6 +1330,30 @@ private slots:
         QVERIFY2(window->exportNoticeButton()->text().contains("已导出 notice.pdf；"), qPrintable(window->exportNoticeButton()->text()));
         window->exportNoticeButton()->click();
         QVERIFY(window->exportCheckWindow() && window->exportCheckWindow()->isVisible());
+        press(window->exportCheckWindow(), "关闭");
+        QTRY_VERIFY(!window->exportCheckWindow());
+
+        // Word 里做不到的，导出后也列出来，没有位置可跳
+        window->trigger("file.new");
+        view()->insert("圆角框里的字");
+        core()->command("edit.selectAll");
+        auto fragment = QJsonDocument::fromJson(core()->query("copy.fragment")).object();
+        auto paragraphs = fragment["paragraphs"].toArray();
+        auto first = paragraphs[0].toObject();
+        auto style = first["style"].toObject();
+        style["frame"] = QJsonObject{{"color", "#304A70"}, {"width", 1}, {"radius", 6}, {"dashed", false}};
+        first["style"] = style;
+        paragraphs = {first, first};
+        fragment["paragraphs"] = paragraphs;
+        QVERIFY(core()->set("paste.original", QString::fromUtf8(QJsonDocument(fragment).toJson())));
+        target = folder.path() + "/note.docx";
+        window->run("file.word");
+        press(window->sheetWindow(), "选择位置…");
+        QVERIFY(QFile::exists(target));
+        QVERIFY2(window->exportNoticeButton()->isVisible() && window->exportNoticeButton()->text().contains("圆角框在 Word 里是直角"), qPrintable(window->exportNoticeButton()->text()));
+        window->exportNoticeButton()->click();
+        QVERIFY(window->exportCheckWindow());
+        for (auto b : window->exportCheckWindow()->findChildren<QToolButton *>()) QVERIFY(b->text() != "定位");
         press(window->exportCheckWindow(), "关闭");
         QTRY_VERIFY(!window->exportCheckWindow());
 

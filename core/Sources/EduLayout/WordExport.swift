@@ -23,6 +23,9 @@ public extension LayoutEngine {
         return doc.docx(edition: edition, map: map, parts: parts)
     }
 
+    /// 一行内容排出来多宽，磅
+    public func width(of content: [Inline], _ style: ParagraphStyle) -> Double { Double(setter(for: style, hex: style.color).box(content, size: style.size).width) }
+
     private func wordPicture(_ name: String, _ use: WordParts.Use) -> WordParts.Picture? {
         guard var figure = figures[name] else { return nil }
         let origin: CGPoint, size: CGSize

@@ -1312,7 +1312,9 @@ void MainWindow::exportAs(const QString &kind, const QString &suffix, std::funct
         if (!file.isEmpty()) {
             QString error = "生成文件时出错。";
             if (put(this, file, isPdf ? makePdf(*core, now().name) : core->save(EDU_WORD, &error), error)) {
-                showExportResult("已导出 " + QFileInfo(file).fileName(), notices);
+                auto all = notices;
+                if (!isPdf) for (const QJsonValue note : QJsonDocument::fromJson(core->query("wordNotes")).array()) all << QJsonObject{{"severity", "notice"}, {"message", note}, {"paragraph", -1}};
+                showExportResult("已导出 " + QFileInfo(file).fileName(), all);
             }
         }
         if (done) done();

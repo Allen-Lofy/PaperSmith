@@ -1102,6 +1102,8 @@ struct MathTypesetter {
         // 排得紧的，省下的空留在外面
         if !isCompact, isSmall ? depth > 0 : isTight || inRows { out.descent += inner * 0.05 }
         if !isCompact, isSmall ? depth > 0 : inRows && !isTight { out.ascent += inner * 0.05 }
+        // 别的字体的高低是笔画本身的，没有留那 0.05，要还回来；再上下各留 0.05，两行分式上下挨着时隔开约 1 磅，和 LaTeX 差不多（自定）
+        if fonts != MathFonts(), depth == 0, !isTight, !inRows, !inFraction, !inRoot { (out.ascent, out.descent) = (out.ascent + inner * 0.05, out.descent + inner * 0.1) }
         out.width = width
         return out
     }

@@ -362,6 +362,29 @@ extension Editor {
             return CaretSelection(document.paste(content.map { Paragraph(kind: .body, content: $0, style: style) }, at: caret, keepingStyle: false))
         }
     }
+    /// 有 Markdown 表格的文字（多半是 AI 的回复）整段转换；没有表格，或光标在公式、表格里时返回 false，照普通文字粘贴
+    func paste(tables string: String) -> Bool {
+        guard mode != .math, !isDrawing, text.range.start.path.isEmpty, text.range.end.path.isEmpty, MarkedText.hasTable(in: string) else { return false }
+        paste(marked: string)
+        say("里面的表格已经转好；要原来的文字，撤销后用“只粘贴文字”")
+        return true
+    }
+    /// 各列按内容分宽窄：放得下时每列都不折行，放不下时窄的列先满足，剩下的由宽的列平分
+    private func columnWidths(_ table: Table, least: Double, room: Double) -> [Double] {
+        var widths = Array(repeating: 0.0, count: table.widths.count)
+        for cell in table.cells {
+            for p in cell.paragraphs {
+                for line in p.content.split(separator: .softBreak) { widths[cell.column] = max(widths[cell.column], Settings.shared.engine.width(of: Array(line), p.style) + 14) }
+            }
+        }
+        if widths.reduce(0, { $0 + max($1, least) }) <= room { return widths.map { max($0, least) } }
+        var left = room, count = Double(widths.count)
+        for n in widths.indices.sorted(by: { widths[$0] < widths[$1] }) {
+            widths[n] = min(max(widths[n], 24), left / count)
+            (left, count) = (left - widths[n], count - 1)
+        }
+        return widths
+    }
     /// 转换粘贴：LaTeX、Markdown、AI 的回复里的标题、列表、表格、公式都转成能编辑的
     func paste(marked string: String) {
         let blocks = MarkedText.blocks(in: string, Settings.shared.engine.markup), size = Settings.shared.table, room = columnRoom
@@ -385,7 +408,7 @@ extension Editor {
             case .formula(let content):
                 p.content = content
                 (p.style.align, p.style.firstLineIndent) = (.center, 0)
-            case .table(let rows):
+            case .table(let rows, let aligns):
                 let columns = rows.map(\.count).max() ?? 1
                 var style = body.style
                 (style.firstLineIndent, style.leftIndent, style.rightIndent, style.align, style.before, style.after) = (0, 0, 0, .center, 0, 0)
@@ -393,7 +416,9 @@ extension Editor {
                 for i in table.cells.indices {
                     let cell = table.cells[i]
                     if rows[cell.row].indices.contains(cell.column) { table.cells[i].paragraphs[0].content = rows[cell.row][cell.column] }
+                    if aligns.indices.contains(cell.column), let align = aligns[cell.column] { table.cells[i].paragraphs[0].style.align = align }
                 }
+                table.widths = columnWidths(table, least: size.width, room: room)
                 p.content = [.table(table)]
                 p.style.firstLineIndent = 0
             }

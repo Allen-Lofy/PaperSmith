@@ -309,7 +309,7 @@ final class ReferencesTests: CoreTestCase {
         let markup = Settings.shared.engine.markup
         let source = "# 标题 **一**\n正文 **粗 $a_1$** 和 *斜*，$x*y*z$ 2*3*4\n\n- 甲\n- 乙\n1. 丙\n> 引用\n---\n| 甲 | $|x|$ |\n|---|:-:|\n| 1 | 2 |\n\n\\[x^2\n+1\\]\n\\section{节}\\begin{enumerate}\\item 丁\\item 戊\\end{enumerate}"
         let blocks = MarkedText.blocks(in: source, markup)
-        let kinds = blocks.map { switch $0 { case .text: "文"; case .heading(let n, _): "题\(n)"; case .bullet: "点"; case .number: "号"; case .formula: "式"; case .table(let r): "表\(r.count)x\(r[0].count)" } }
+        let kinds = blocks.map { switch $0 { case .text: "文"; case .heading(let n, _): "题\(n)"; case .bullet: "点"; case .number: "号"; case .formula: "式"; case .table(let r, _): "表\(r.count)x\(r[0].count)" } }
         XCTAssertEqual(kinds, ["题1", "文", "点", "点", "号", "文", "表2x2", "式", "题1", "号", "号"])
         guard case .text(let line) = blocks[1] else { return XCTFail() }
         XCTAssertEqual(line.map(\.plainText).joined(), "正文 粗 a₁ 和 斜，x*y*z 2*3*4")
@@ -321,6 +321,44 @@ final class ReferencesTests: CoreTestCase {
         XCTAssertEqual(bullet?.style.numberFormat.prefix, "●")
         XCTAssertEqual(editor.document.paragraphs.prefix(11).map(\.kind).filter { $0 == .heading1 }.count, 2)
         XCTAssertTrue(editor.document.paragraphs.contains { $0.content.contains { if case .table(let t) = $0 { t.cells.count == 4 } else { false } } })
+    }
+    /// AI 回复里的表格：对齐、<br>、\|、公式里的竖线、单独的 $、两张表挨着
+    func testMarkdownTables() throws {
+        let markup = Settings.shared.engine.markup
+        func tables(_ s: String) -> [([[String]], [TextAlign?])] {
+            MarkedText.blocks(in: s, markup).compactMap { if case .table(let rows, let aligns) = $0 { (rows.map { $0.map { $0.map { $0 == .softBreak ? "/" : $0.plainText }.joined() } }, aligns) } else { nil } }
+        }
+        let first = "| 函数 | 定义域 | 备注 |\r\n|:---|:---:|--:|\r\n| $y=|x|$ | $\\mathbf{R}$ | **偶**<br>函数 |\r\n| a\\|b | 价格 $5 | |"
+        let (rows, aligns) = try XCTUnwrap(tables(first).first)
+        XCTAssertEqual(rows, [["函数", "定义域", "备注"], ["y=|x|", "R", "偶/函数"], ["a|b", "价格 $5", ""]])
+        XCTAssertEqual(aligns, [.left, .center, .right])
+        XCTAssertEqual(tables("见表：\n" + first + "\n\n甲 | 乙\n--- | ---\n1 | 2\n\n后文").map(\.0.count), [3, 2])
+        XCTAssertEqual(tables("| 甲 | 乙 |\n|--|--|\n| 1 | 2 |\n| 丙 | 丁 |\n|--|--|\n| 3 | 4 |").map(\.0.count), [2, 2])
+        for plain in ["设 |x|=1\n---\n解 |y|", "a | b", "|x|+|y|\n|x|-|y|", ""] { XCTAssertFalse(MarkedText.hasTable(in: plain), plain) }
+
+        editor.type("前文")
+        XCTAssertFalse(editor.set("paste.tables", "只有 | 竖线"))
+        XCTAssertTrue(editor.set("paste.tables", "说明 $x^2$\n\n" + first + "\n\n完"))
+        func made() -> [Table] { editor.document.paragraphs.flatMap(\.content).compactMap { if case .table(let t) = $0 { t } else { nil } } }
+        let table = try XCTUnwrap(made().first)
+        XCTAssertEqual(table.cells.count, 9)
+        XCTAssertEqual(table.cells[3].paragraphs[0].style.align, .left)
+        XCTAssertLessThanOrEqual(table.widths.reduce(0, +), editor.columnRoom + 0.01)
+        XCTAssertEqual(editor.document.paragraphs.last?.plainText, "完")
+        // 格子里不再套表格
+        editor.edit { d, _ in
+            let i = d.paragraphs.firstIndex { $0.content.contains { if case .table = $0 { true } else { false } } }!
+            return CaretSelection(Caret(paragraph: i, path: [CaretStep(offset: 0, slot: 0)], offset: 0))
+        }
+        XCTAssertFalse(editor.set("paste.tables", first))
+        // 一列很长时，短的列不被挤成一条
+        let long = "| 序号 | 说明 |\n|---|---|\n| 1 | " + String(repeating: "很长的说明", count: 30) + " |"
+        editor = Editor()
+        XCTAssertTrue(editor.set("paste.tables", long))
+        let wide = try XCTUnwrap(made().first)
+        XCTAssertGreaterThan(wide.widths[0], 30)
+        XCTAssertGreaterThan(wide.widths[1], wide.widths[0] * 3)
+        XCTAssertEqual(wide.widths.reduce(0, +), editor.columnRoom, accuracy: 0.01)
     }
     /// 对照表里的名字都认得；新的字母符号存成标记、.wsd、Word 都不丢
     func testLatexNames() throws {

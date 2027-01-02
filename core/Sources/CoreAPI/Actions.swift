@@ -302,6 +302,7 @@ extension Editor {
         case "paste.wsd.original": return paste(wsd: value, keepingStyle: true)
         case "paste.text": paste(plain: value)
         case "paste.marked": paste(marked: value)
+        case "paste.tables": return paste(tables: value)
         case "paste.shapes": return paste(shapes: value)
         case "insert.sketch": return insert(sketch: value)
         case "text.font": setLook(\.cjkFont, \.cjkFont) { _ in value }
@@ -344,6 +345,7 @@ extension Editor {
         case "paper": return outline(showing: Set(QuestionClass.allCases), hasScores: true)
         case "bookmarks": return bookmarks
         case "exportCheck": return json(exportCheck)
+        case "wordNotes": return json(wordNotes)
         case let name where name.hasPrefix("play "): return Int(name.dropFirst(5)).flatMap(playPage)
         case "status": return status
         case let name where name.hasPrefix("spot "): return spot(String(name.dropFirst(5)))

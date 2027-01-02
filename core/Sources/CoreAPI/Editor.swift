@@ -48,6 +48,8 @@ public final class Editor {
     var outlineCategories = Set(QuestionClass.allCases)
     /// 打开时没能照样读进来的内容
     private(set) var notes: [String] = []
+    /// 上一次导出 Word 时，Word 里做不到、没有照原样写的地方
+    private(set) var wordNotes: [String] = []
     /// 导出时选的版本；nil 用文档自己的
     var exportEdition: Edition? { didSet { if exportEdition != oldValue { output = nil } } }
     /// 左侧空白处按下时的那一段，接着拖就按行选
@@ -100,7 +102,10 @@ public final class Editor {
     func data(_ format: Format) throws -> Data {
         let document = settledDocument
         switch format {
-        case .word: return engine.docx(document, edition: exportEdition, map: settings.word).data
+        case .word:
+            let made = engine.docx(document, edition: exportEdition, map: settings.word)
+            wordNotes = made.notes
+            return made.data
         case .native: return try DocumentFile(document, markup: engine.markup, figures: engine.figures).data(markup: engine.markup)
         case .wsd:
             let document = wsdReady(document)

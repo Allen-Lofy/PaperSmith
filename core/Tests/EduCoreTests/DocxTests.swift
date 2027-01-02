@@ -116,6 +116,20 @@ final class DocxTests: CoreTestCase {
         XCTAssertTrue(xml.contains("</w:tbl><w:p>"), "表格后面必须有一段")
     }
 
+    /// 选项里的表格跟着字母导出，一列、几列都是
+    func testTableInOption() throws {
+        let table = Table(rows: 1, columns: 2, width: 60, height: 20, style: ParagraphStyle())
+        for columns in [1, 2] {
+            let p = paragraph("", .options) { $0.content = [.option, .text("甲", .normal), .table(table), .option, .text("乙", .normal)]; $0.optionColumns = columns }
+            let made = document([p]).docx(edition: .teacher), xml = try body(document([p]))
+            XCTAssertEqual(made.notes, [])
+            XCTAssertEqual(count(xml, "<w:tbl>"), columns)
+            XCTAssertFalse(xml.contains("</w:tbl></w:tc>"), "单元格最后必须是一段")
+            XCTAssertLessThan(try XCTUnwrap(xml.range(of: "甲")).lowerBound, try XCTUnwrap(xml.range(of: "w:tblBorders", options: .backwards) ?? xml.range(of: "w:tcBorders")).lowerBound)
+            XCTAssertTrue(xml.contains("乙"))
+        }
+    }
+
     /// 几行的框写成表格；和文字在一起的仍是公式里的框
     func testFramedLines() throws {
         let box = Inline.boxed([[.text("第一行", .normal)], [.text("第二行", .normal)]])

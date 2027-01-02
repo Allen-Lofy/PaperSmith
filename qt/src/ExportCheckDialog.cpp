@@ -41,13 +41,16 @@ ExportCheckDialog::ExportCheckDialog(QWidget *parent, const QString &titleText, 
         tag->setWordWrap(false);
         top->addWidget(tag);
         const auto q = o["question"].toString();
-        auto where = Parts::label(q.isEmpty() ? QString("第 %1 段").arg(para + 1) : QString("第 %1 题").arg(q), "caption");
+        // 整份文档的事没有位置可去
+        auto where = Parts::label(para < 0 ? QString("Word 里") : q.isEmpty() ? QString("第 %1 段").arg(para + 1) : QString("第 %1 题").arg(q), "caption");
         where->setWordWrap(false);
         top->addWidget(where);
         top->addStretch();
-        auto jump = Parts::link("定位");
-        connect(jump, &QToolButton::clicked, this, [this, go, para] { settled = true; accept(); go(para); });
-        top->addWidget(jump);
+        if (para >= 0) {
+            auto jump = Parts::link("定位");
+            connect(jump, &QToolButton::clicked, this, [this, go, para] { settled = true; accept(); go(para); });
+            top->addWidget(jump);
+        }
         cardCol->addLayout(top);
         cardCol->addWidget(Parts::label(o["message"].toString(), "label"));
         list->addWidget(card);

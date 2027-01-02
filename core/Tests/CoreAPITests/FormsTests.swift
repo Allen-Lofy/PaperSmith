@@ -207,6 +207,25 @@ final class FormsTests: CoreTestCase {
         XCTAssertNotEqual(Editor().paragraph.style.size, 20)
     }
 
+    /// LaTeX 字形的分式上下两行挨着时不能叠上
+    func testFractionRows() throws {
+        // 用自己的一份，不动大家共用的设置
+        var engine = Settings.shared.engine, fonts = MathFonts()
+        (fonts.variable, fonts.upright, fonts.symbol) = ("PaperSmithMath-Italic", "PaperSmithMath", "PaperSmithMath-Symbol")
+        engine.mathFamilies["LaTeX"] = fonts
+        for text in ["\\frac{3}{5}", "\\frac{16}{25}", "\\frac{y}{g}", "\\frac{\\frac{1}{2}}{3}"] {
+            editor.edit { d, _ in
+                d.paragraphs = (0..<2).map { _ in var p = Paragraph(kind: .body, content: engine.markup.parse("$" + text + "$"), style: ParagraphStyle()); p.style.mathFont = "LaTeX"; return p }
+                return CaretSelection(Caret(paragraph: 0))
+            }
+            let ink = engine.layout(editor.document).pages[0].lines.map { line -> (top: CGFloat, bottom: CGFloat) in
+                let all = line.ops.compactMap { op -> CGRect? in if case .glyphs(let run, let at, _) = op { Host.services.ink(run).offsetBy(dx: at.x, dy: at.y + line.baseline) } else { nil } }
+                return (all.map(\.minY).min() ?? 0, all.map(\.maxY).max() ?? 0)
+            }
+            XCTAssertGreaterThan(ink[1].top - ink[0].bottom, 0.8, text)
+        }
+    }
+
     func testMathLook() throws {
         let json = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../../qt/resources/mathlook.json")
         XCTAssertTrue(Settings.shared.load("mathlook", try Data(contentsOf: json)))
