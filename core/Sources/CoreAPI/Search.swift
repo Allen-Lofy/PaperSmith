@@ -255,21 +255,44 @@ extension Editor {
     /// 选中的内容，连同浮动图形，粘贴到别的文档里样子不变
     private var copiedFragment: Document.Fragment? { isDrawing || text.isEmpty ? nil : document.fragment(document.includingFloats(text.range)) }
     var copied: Data? { copiedFragment.flatMap(json) }
-    var copiedQuestions: Data? {
+    private var questionFragment: Document.Fragment? {
         guard var fragment = copiedFragment, let first = fragment.paragraphs.firstIndex(where: { $0.question != nil }) else { return nil }
         fragment.paragraphs.removeFirst(first)
         for i in fragment.paragraphs.indices { fragment.paragraphs[i].startNumber = nil }
         fragment.isBankCopy = true
-        return json(fragment)
+        return fragment
     }
+    var copiedQuestions: Data? { questionFragment.flatMap(json) }
     var copiedRtf: Data? {
-        guard let fragment = copiedFragment else { return nil }
-        var doc = Document(name: "", styles: document.styles)
-        (doc.paragraphs, doc.figures, doc.pictures) = (fragment.paragraphs, fragment.figures, fragment.pictures)
-        (doc.page, doc.mathLook) = (document.page, document.mathLook)
+        guard let doc = copiedFragment.map(standalone) else { return nil }
         let settings = Settings.shared
         return try? Rtf.fromDocx(settings.engine.docx(doc, edition: document.edition, map: settings.word).data, map: settings.word)
     }
+    /// 片段单独成一篇，样式和公式的样子跟着原文
+    private func standalone(_ fragment: Document.Fragment) -> Document {
+        var doc = Document(name: "", styles: document.styles)
+        (doc.paragraphs, doc.figures, doc.pictures) = (fragment.paragraphs, fragment.figures, fragment.pictures)
+        (doc.page, doc.mathLook) = (document.page, document.mathLook)
+        return doc
+    }
+    /// EduEditer 能粘贴的写法。有写不进去的内容时不给，它那边就粘贴文字
+    private func wsd(_ fragment: Document.Fragment, isInline: Bool) -> Data? {
+        var fragment = fragment
+        // EduEditer 粘贴时首段并进光标那一段，样式跟着那一段，题干就不算题了。以题目开头的前面垫一个空段，并进去的是它
+        if !isInline, let first = fragment.paragraphs.first, first.kind == .questionTitle {
+            fragment.paragraphs.insert(Paragraph(kind: .body, content: [], style: ParagraphStyle()), at: 0)
+        }
+        let doc = wsdReady(standalone(fragment)), settings = Settings.shared
+        return try? doc.wsdClip(map: settings.map, isInline: isInline) { Double(settings.engine.numberWidth(of: $0, $1)) }
+    }
+    var copiedWsd: Data? {
+        guard let fragment = copiedFragment else { return nil }
+        let range = text.range, last = range.end.paragraph
+        // 最后一段整段都选上了，粘过去才单独成一段
+        let isWhole = range.end.path.isEmpty && range.end == document.end(of: last) && (range.start.paragraph < last || range.start == document.start(of: last))
+        return wsd(fragment, isInline: !isWhole)
+    }
+    var copiedQuestionsWsd: Data? { questionFragment.flatMap { wsd($0, isInline: false) } }
     var copiedLatex: Data? { isDrawing || text.isEmpty ? nil : Data(document.copy(text.range).map { Settings.shared.engine.markup.latex(of: $0.content) }.joined(separator: "\n").utf8) }
     /// 有可以剪切、复制的内容：画布里是图形，正文里是文字
     var hasSelection: Bool { session.board.map { !$0.selection.isEmpty } ?? !text.isEmpty }
@@ -307,6 +330,14 @@ extension Editor {
         let settings = Settings.shared
         guard let data, let doc = try? Document.rtf(data, name: "", styles: settings.styles, map: settings.word, symbols: settings.map, keepsLook: keepingStyle).document else { return false }
         guard doc.paragraphs.contains(where: { !$0.content.isEmpty }), keepingStyle || Self.isRich(doc.paragraphs) else { return false }
+        var fragment = Document.Fragment(doc.paragraphs)
+        (fragment.figures, fragment.pictures) = (doc.figures, doc.pictures)
+        paste(fragment, keepingStyle: keepingStyle)
+        return true
+    }
+    /// EduEditer 复制的内容
+    func paste(wsd value: String, keepingStyle: Bool) -> Bool {
+        guard !isDrawing, let data = Data(base64Encoded: value), let doc = try? Document.wsdClip(data, map: Settings.shared.map) else { return false }
         var fragment = Document.Fragment(doc.paragraphs)
         (fragment.figures, fragment.pictures) = (doc.figures, doc.pictures)
         paste(fragment, keepingStyle: keepingStyle)

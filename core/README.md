@@ -7,6 +7,7 @@
 | `Sources/CoreBase` | 底层小工具：几何和路径、绘图指令、向界面要的功能（`Host`）、正则、压缩、数字和文字 |
 | `Sources/EduCore` | 文档模型、编辑和撤销、`.wsd`、Word、出卷、识题。从旧版原样搬来 |
 | `Sources/EduCore/Rtf` | 和 Word 复制粘贴用的 RTF。写：Word 导出的结果转成 RTF；读：还原成 Word 的结构，交给 `Docx/DocxImport`。写法照 Word 存出来的，`rtf-textutil.sh` 用系统的转换器核对文字 |
+| `Sources/EduCore/Wsd/WsdClip.swift` | 和 EduEditer 复制粘贴用的格式，结构见 `wsd-format.md` 的“剪贴板”。样式表和段落借用 `.wsd` 的读写 |
 | `Sources/EduLayout` | 排版，输出绘图指令。从旧版原样搬来。`ExportCheck.swift` 是导出前的检查，只读排版结果 |
 | `windows/` | 编 Windows 的 `CoreAPI.dll`，见 [windows/README.md](windows/README.md) |
 | `Sources/CWasm`、`Sources/CoreWasm` | 只给 `windows/` 用的转接 |

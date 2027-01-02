@@ -39,8 +39,7 @@ struct WsdImport {
     var styles: WsdStyles { file.styles }
 
     static func document(_ data: Data, name: String, map: WsdMap) throws -> Document {
-        let bytes = [UInt8](data), file = try WsdFile(data)
-        let stamp = bytes.reduce(UInt64(0xcbf2_9ce4_8422_2325)) { ($0 ^ UInt64($1)) &* 0x100_0000_01b3 }
+        let bytes = [UInt8](data), file = try WsdFile(data), stamp = stamp(of: bytes)
         var work = WsdImport(file: file, map: map, stamp: stamp)
         var document = try work.build(name: name)
         for p in document.paragraphs {
@@ -53,6 +52,8 @@ struct WsdImport {
         document.source = WsdSource(data: data, map: map, bytes: bytes, file: file, result: work.result, document: document)
         return document
     }
+
+    static func stamp(of bytes: [UInt8]) -> UInt64 { bytes.reduce(UInt64(0xcbf2_9ce4_8422_2325)) { ($0 ^ UInt64($1)) &* 0x100_0000_01b3 } }
 
     init(file: WsdFile, map: WsdMap, stamp: UInt64) { (self.file, self.map, self.stamp) = (file, map, stamp) }
 
@@ -77,7 +78,7 @@ struct WsdImport {
 
     // MARK: 整篇
 
-    private mutating func build(name: String) throws -> Document {
+    mutating func build(name: String) throws -> Document {
         var document = Document(name: name, styles: ParagraphStyleTable())
         var texts = 0
         for (n, page) in file.pages.enumerated() {

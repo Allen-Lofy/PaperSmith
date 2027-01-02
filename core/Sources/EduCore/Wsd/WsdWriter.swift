@@ -77,6 +77,16 @@ struct WsdWriter {
         u16(line.style | (line.extra.flag == nil ? 0 : 0x8000))
         i16(line.leading)
         if let flag = line.extra.flag { u8(flag) }
+        paragraphEnd(line)
+    }
+
+    /// 段落样式后面的部分，新格式的文件和剪贴板一样
+    mutating func paragraphRest(_ line: WsdLine) {
+        i16(line.leading)
+        paragraphEnd(line)
+    }
+
+    private mutating func paragraphEnd(_ line: WsdLine) {
         i16(line.minimumHeight)
         if version >= 0x2000432 { raw(line.extra.spacing.isEmpty ? [0, 0, 0, 0] : line.extra.spacing) }
         u8((line.extra.first == nil ? 0 : 1) | (line.exam == nil ? 0 : 2) | (line.extra.last == nil ? 0 : 4))

@@ -40,6 +40,10 @@ struct WsdReader {
     func unsupported(_ what: String) -> WsdError { .unsupported(what, position) }
 
     mutating func skip(_ count: Int) throws { _ = try take(count) }
+    mutating func move(to place: Int) throws {
+        guard bytes.indices.contains(place) else { throw damaged() }
+        position = place
+    }
 
     mutating func take(_ count: Int) throws -> ArraySlice<UInt8> {
         guard count >= 0, count <= remaining else { throw damaged() }

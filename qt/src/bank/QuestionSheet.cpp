@@ -246,7 +246,7 @@ QMimeData *QuestionSheet::copied() const { return Clipboard::copied(*core); }
 void QuestionSheet::paste(const QMimeData *data) {
     if (!data || page->isOutput) return;
     if (data->hasFormat(Clipboard::fragment)) page->set("paste.fragment", QString::fromUtf8(data->data(Clipboard::fragment)));
-    else if (Clipboard::pasteRtf(*page, *data)) return;
+    else if (Clipboard::pasteRich(*page, *data)) return;
     else if (data->hasImage()) {
         QByteArray png;
         QBuffer out(&png);

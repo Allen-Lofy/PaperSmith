@@ -467,7 +467,7 @@ static int speed(const QString &input) {
 #ifdef Q_OS_WIN
 #include <windows.h>
 /// 照 Windows 版 GeoSketch 的写法：先清空，按格式名放一块，末尾带 0
-static bool putAsGeoSketch(const QByteArray &text) {
+static bool putRaw(const wchar_t *name, const QByteArray &text) {
     if (!OpenClipboard(nullptr)) return false;
     EmptyClipboard();
     // 系统会把内存凑整，后面多出来的不一定是 0
@@ -477,16 +477,16 @@ static bool putAsGeoSketch(const QByteArray &text) {
     memcpy(p, text.constData(), text.size());
     p[text.size()] = 0;
     GlobalUnlock(room);
-    const bool isDone = SetClipboardData(RegisterClipboardFormatW(L"GeoSketch Objects"), room);
+    const bool isDone = SetClipboardData(RegisterClipboardFormatW(name), room);
     CloseClipboard();
     return isDone;
 }
-static QByteArray getAsGeoSketch() {
+static QByteArray getRaw(const wchar_t *name) {
     QByteArray out;
     if (!OpenClipboard(nullptr)) return out;
-    if (const auto h = GetClipboardData(RegisterClipboardFormatW(L"GeoSketch Objects"))) { out = QByteArray(static_cast<const char *>(GlobalLock(h)), qsizetype(GlobalSize(h))); GlobalUnlock(h); }
+    if (const auto h = GetClipboardData(RegisterClipboardFormatW(name))) { out = QByteArray(static_cast<const char *>(GlobalLock(h)), qsizetype(GlobalSize(h))); GlobalUnlock(h); }
     CloseClipboard();
-    return out.contains('\0') ? out.left(out.indexOf('\0')) : QByteArray("末尾没有 0");
+    return out;
 }
 #else
 namespace QMacMimeRegistry { QList<QUtiMimeConverter *> all(QUtiMimeConverter::HandlerScope); }
@@ -509,15 +509,30 @@ static int sketchLink() {
 #ifdef Q_OS_WIN
     auto board = QApplication::clipboard();
     board->setMimeData(own.release());
-    const auto got = getAsGeoSketch();
+    auto got = getRaw(L"GeoSketch Objects");
+    got = got.contains('\0') ? got.left(got.indexOf('\0')) : QByteArray("末尾没有 0");
     check("这边拷贝，GeoSketch 读得到同样的内容", got == sketch);
     if (got != sketch) out << "　　读到 " << got.size() << " 字节，应为 " << sketch.size() << "：" << QString::fromUtf8(got.left(200)) << "\n";
-    check("GeoSketch 拷贝放得上", putAsGeoSketch(sketch));
+    check("GeoSketch 拷贝放得上", putRaw(L"GeoSketch Objects", sketch));
     QApplication::processEvents();
     check("GeoSketch 拷贝，这边认得，末尾多余的去掉", board->mimeData()->data(Platform::sketchType) == sketch);
     window.run("file.new");
     window.run("edit.paste");
     check("粘进来有图", window.view()->core()->state().isModified && window.view()->core()->query("copy.shapes").isEmpty());
+    // EduEditer 的格式是二进制的，里面有很多 0，不能截断
+    window.run("file.new");
+    window.view()->insert("互相复制");
+    window.view()->core()->command("edit.selectAll");
+    const auto wsd = window.view()->core()->query("copy.wsd");
+    board->setMimeData(window.copied());
+    check("这边拷贝，EduEditer 读得到同样的内容", !wsd.isEmpty() && getRaw(L"SDE Text").startsWith(wsd));
+    check("EduEditer 拷贝放得上", putRaw(L"SDE Text", wsd));
+    QApplication::processEvents();
+    check("EduEditer 拷贝，这边认得，一字节不少", board->mimeData()->data(Platform::wsdType).startsWith(wsd));
+    window.run("file.new");
+    window.run("edit.paste");
+    window.view()->core()->command("edit.selectAll");
+    check("粘进来是原来的字", window.view()->core()->selectedText() == "互相复制");
     // 三种情形：都没装；只有文件关联；有安装记录。本程序冒充 GeoSketch，见 main
     const auto me = QDir::toNativeSeparators(QApplication::applicationFilePath()), folder = QDir::tempPath() + "/互通 测试";
     QDir().mkpath(folder);

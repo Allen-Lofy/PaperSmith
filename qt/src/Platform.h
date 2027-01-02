@@ -17,6 +17,10 @@ int joinTitleBar(QWidget *window);
 /// 剪贴板里 GeoSketch 图形的名字，两个系统各自换成 GeoSketch 用的格式。程序启动时登记一次
 inline const QString sketchType = "application/x-geosketch";
 inline const QString rtfType = "text/rtf";
+/// EduEditer 复制的文字
+inline const QString wsdType = "application/x-eduediter-text";
+/// 剪贴板上的内容最多收多大
+inline constexpr qint64 clipboardLimit = 24 << 20;
 void shareClipboardFormats();
 /// 用 GeoSketch 打开画板文件，没有装时返回 false
 bool openSketch(const QString &file);

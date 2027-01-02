@@ -884,7 +884,7 @@ void MainWindow::paste(const QMimeData *data, Paste how) {
     if (how != TextOnly && data->hasFormat(shapesType)) return pages->set("paste.shapes", QString::fromUtf8(data->data(shapesType)));
     if (how != TextOnly && data->hasFormat(Platform::sketchType)) return pages->set("insert.sketch", QString::fromUtf8(data->data(Platform::sketchType)));
     if (how != TextOnly && data->hasFormat(Clipboard::fragment)) return pages->set(how == Original ? "paste.original" : "paste.fragment", QString::fromUtf8(data->data(Clipboard::fragment)));
-    if (how != TextOnly && Clipboard::pasteRtf(*pages, *data, how == Original)) return;
+    if (how != TextOnly && Clipboard::pasteRich(*pages, *data, how == Original)) return;
     QStringList files;
     for (const auto &url : data->urls()) if (url.isLocalFile()) files << url.toLocalFile();
     if (how != TextOnly && !files.isEmpty()) return insertPictures(files);

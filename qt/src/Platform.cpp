@@ -45,8 +45,11 @@ std::optional<QString> Platform::decode(const QByteArray &bytes, int codepage) {
 class ClipboardFormat : public QWindowsMimeConverter {
     const QString mime;
     const UINT format;
+    const int ending;
 public:
-    ClipboardFormat(QString mime, const wchar_t *name) : mime(std::move(mime)), format(RegisterClipboardFormatW(name)) {}
+    /// 读进来时末尾可能有多余的字节。文字到第一个 0 为止；RTF 去掉末尾的 0；二进制的不动，读的那边自己知道到哪里
+    enum Ending { AtZero, TrimZeros, Binary };
+    ClipboardFormat(QString mime, const wchar_t *name, Ending ending = AtZero) : mime(std::move(mime)), format(RegisterClipboardFormatW(name)), ending(ending) {}
 private:
     bool canConvertFromMime(const FORMATETC &f, const QMimeData *data) const override { return f.cfFormat == format && data->hasFormat(mime); }
     bool convertFromMime(const FORMATETC &f, const QMimeData *data, STGMEDIUM *medium) const override {
@@ -74,16 +77,16 @@ private:
         if (type != mime || data->GetData(&f, &medium) != S_OK) return {};
         QByteArray bytes;
         const auto size = GlobalSize(medium.hGlobal);
-        if (mime != Platform::rtfType || size <= (24u << 20)) {
+        if (ending == AtZero || qint64(size) <= Platform::clipboardLimit) {
             if (const auto *raw = static_cast<const char *>(GlobalLock(medium.hGlobal))) {
                 bytes = QByteArray(raw, qsizetype(size));
                 GlobalUnlock(medium.hGlobal);
             }
         }
         ReleaseStgMedium(&medium);
-        if (mime == Platform::rtfType) {
+        if (ending == TrimZeros) {
             while (bytes.endsWith('\0')) bytes.chop(1);
-        } else if (const auto end = bytes.indexOf('\0'); end >= 0) bytes.truncate(end);
+        } else if (const auto end = bytes.indexOf('\0'); ending == AtZero && end >= 0) bytes.truncate(end);
         return bytes;
     }
     QString mimeForFormat(const FORMATETC &f) const override { return f.cfFormat == format ? mime : QString(); }
@@ -105,13 +108,17 @@ private:
 void Platform::shareClipboardFormats() {
 #ifdef Q_OS_WIN
     static const auto sketch = new ClipboardFormat(sketchType, L"GeoSketch Objects");
-    static const auto rtf = new ClipboardFormat(rtfType, L"Rich Text Format");
+    static const auto rtf = new ClipboardFormat(rtfType, L"Rich Text Format", ClipboardFormat::TrimZeros);
+    static const auto wsd = new ClipboardFormat(wsdType, L"SDE Text", ClipboardFormat::Binary);
 #else
     static const auto sketch = new ClipboardFormat(sketchType, "local.geosketch.objects");
     static const auto rtf = new ClipboardFormat(rtfType, "public.rtf");
+    // 在 Wine 里运行的 EduEditer 用“org.winehq.registered.SDE Text”这个名字。它不合 UTI 的写法，系统换算成下面这个，两边都认
+    static const auto wsd = new ClipboardFormat(wsdType, "dyn.ah62d4rv4gu8086xhf350w5xfrb2w66xfq7y1g7dfsmw0kpwxkvcwazdftb4a");
 #endif
     Q_UNUSED(sketch)
     Q_UNUSED(rtf)
+    Q_UNUSED(wsd)
 }
 
 bool Platform::openSketch(const QString &file) {

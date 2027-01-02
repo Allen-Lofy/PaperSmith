@@ -298,6 +298,8 @@ extension Editor {
         case "paste.rtf": return paste(rtf: value, keepingStyle: false)
         case "paste.rtf.original": return paste(rtf: value, keepingStyle: true)
         case "paste.original": return paste(fragment: value, keepingStyle: true)
+        case "paste.wsd": return paste(wsd: value, keepingStyle: false)
+        case "paste.wsd.original": return paste(wsd: value, keepingStyle: true)
         case "paste.text": paste(plain: value)
         case "paste.marked": paste(marked: value)
         case "paste.shapes": return paste(shapes: value)
@@ -348,6 +350,8 @@ extension Editor {
         case "copy.fragment": return copied
         case "copy.questions": return copiedQuestions
         case "copy.rtf": return copiedRtf
+        case "copy.wsd": return copiedWsd
+        case "copy.questions.wsd": return copiedQuestionsWsd
         case "copy.latex": return copiedLatex
         case "copy.shapes": return copiedShapes
         case "copy.sketch": return copiedSketch

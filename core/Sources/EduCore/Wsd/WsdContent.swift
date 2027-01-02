@@ -242,14 +242,26 @@ extension WsdReader {
         return line
     }
 
+    private mutating func paragraphWords(_ line: inout WsdLine) throws {
+        let bits = try u8()
+        if bits & 1 != 0 { line.extra.first = try u16() }
+        if bits & 2 != 0 { line.exam = try u16() }
+        if bits & 4 != 0 { line.extra.last = try u16() }
+    }
+
+    /// 段落样式后面的部分，新格式的文件和剪贴板一样
+    mutating func paragraphRest(_ line: inout WsdLine) throws {
+        line.leading = try i16()
+        line.minimumHeight = try i16()
+        if version >= 0x2000432 { line.extra.spacing = Array(try take(4)) }
+        try paragraphWords(&line)
+    }
+
     private mutating func paragraph() throws -> WsdLine {
         let start = position
         var line = try paragraphLine()
         if version >= 0x200012f {
-            let bits = try u8()
-            if bits & 1 != 0 { line.extra.first = try u16() }
-            if bits & 2 != 0 { line.exam = try u16() }
-            if bits & 4 != 0 { line.extra.last = try u16() }
+            try paragraphWords(&line)
         } else {
             try skip(2)
             if version >= 0x109082b {
@@ -425,11 +437,22 @@ extension WsdReader {
         c.columnEnd = Int(try u16())
         c.rowEnd = Int(try u16())
         c.style = try u16()
-        guard wide else { return c }
+        if wide { try split(of: &c) }
+        return c
+    }
+
+    /// 跨页的剪贴板里，换到下一格时写的分栏
+    mutating func cellSplit() throws {
+        var c = WsdTable.Cell()
+        try skip(2)
+        try split(of: &c)
+    }
+
+    private mutating func split(of c: inout WsdTable.Cell) throws {
         try skip(2)
         let begin = position, columns = Int(try u8())
         c.split = begin..<position
-        guard columns > 0 else { return c }
+        guard columns > 0 else { return }
         if version >= 0x1070210 { try skip(4) }
         (c.dividerWidth, c.dividerKind, c.dividerColor) = (try u32(), try u8(), try u32())
         let equal = try u8() & 1 != 0
@@ -437,7 +460,6 @@ extension WsdReader {
         c.columnWidths = try (0..<(equal ? 1 : columns)).map { _ in try i32() }
         c.gaps = try (0..<(equal ? min(columns - 1, 1) : columns - 1)).map { _ in try i32() }
         c.split = begin..<position
-        return c
     }
 
     private mutating func dataTable() throws -> WsdTable {
@@ -469,26 +491,31 @@ extension WsdReader {
             var pages: [WsdPage] = []
             r.pageCountAt = r.position
             for _ in 0..<(try r.count16()) {
-                let begin = r.position, kind = try r.u16()
-                switch kind {
-                case 0x2001:
-                    var page = try r.pageBase(.text)
-                    let canvasAt = r.position
-                    page.canvases = try r.canvasList()
-                    page.canvasRange = canvasAt..<r.position
-                    page.body = try r.topTable()
-                    page.range = begin..<r.position
-                    pages.append(page)
-                case 0x2002, 0x200f:
-                    var page = try r.pageBase(.drawing)
-                    try r.skip(2)
-                    page.canvases = try r.canvasList()
-                    page.range = begin..<r.position
-                    pages.append(page)
-                default: throw r.unsupported("页面类型 0x\(String(kind, radix: 16))")
-                }
+                pages.append(try r.page(try r.u16()))
             }
             return pages
+        }
+    }
+
+    /// 一页，类型已经读过
+    mutating func page(_ kind: UInt16) throws -> WsdPage {
+        let begin = position - 2
+        switch kind {
+        case 0x2001:
+            var page = try pageBase(.text)
+            let canvasAt = position
+            page.canvases = try canvasList()
+            page.canvasRange = canvasAt..<position
+            page.body = try topTable()
+            page.range = begin..<position
+            return page
+        case 0x2002, 0x200f:
+            var page = try pageBase(.drawing)
+            try skip(2)
+            page.canvases = try canvasList()
+            page.range = begin..<position
+            return page
+        default: throw unsupported("页面类型 0x\(String(kind, radix: 16))")
         }
     }
 

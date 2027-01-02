@@ -296,6 +296,19 @@ private slots:
         QVERIFY(payload);
         const auto prepared = clock.nsecsElapsed() / 1e6;
         const auto rtf = payload->data("text/rtf");
+        QElapsedTimer other;
+        other.start();
+        const auto wsd = payload->data("application/x-eduediter-text");
+        qInfo().noquote() << QString("50 道题转成 EduEditer 的格式 %1 毫秒，%2 字节").arg(other.nsecsElapsed() / 1e6, 0, 'f', 2).arg(wsd.size());
+        QCOMPARE(wsd.size() > 1000 ? int(wsd.at(0)) : 0, 5);
+        // EduEditer 会把首段并进光标那一段，前面垫了空段，五十道题粘过去都还是题
+        QMimeData outside;
+        outside.setData("application/x-eduediter-text", wsd);
+        MainWindow there;
+        there.view()->insert("前文");
+        there.paste(&outside);
+        QCOMPARE(QJsonDocument::fromJson(there.view()->core()->query("paper"))["entries"].toArray().size(), 50);
+        QVERIFY(there.view()->core()->query("plain").startsWith("前文\n"));
         qInfo().noquote() << QString("50 道题、20 张图：复制 %1 毫秒，含 RTF 共 %2 毫秒，RTF %3 字节")
             .arg(prepared, 0, 'f', 2).arg(clock.nsecsElapsed() / 1e6, 0, 'f', 2).arg(rtf.size());
         QCOMPARE(rtf.count("\\pngblip"), 20);

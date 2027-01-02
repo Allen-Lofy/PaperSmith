@@ -103,12 +103,17 @@ public final class Editor {
         case .word: return engine.docx(document, edition: exportEdition, map: settings.word).data
         case .native: return try DocumentFile(document, markup: engine.markup, figures: engine.figures).data(markup: engine.markup)
         case .wsd:
-            var document = document
-            // 内置配图还没有随文档保存，图中的标注换成文字
-            document.figures = engine.figures.merging(document.figures) { $1 }.mapValues { $0.labels.isEmpty ? $0 : $0.settlingLabels(engine.markup) }
+            let document = wsdReady(document)
             let whole = document.page.keepsQuestions ? engine.layout(document, edition: .all).shortQuestions(document) : []
             return try document.wsdData(map: settings.map, whole: whole, numberWidth: { [engine] in Double(engine.numberWidth(of: $0, $1)) })
         }
+    }
+
+    /// 内置配图还没有随文档保存，图中的标注换成文字
+    func wsdReady(_ document: Document) -> Document {
+        var document = document
+        document.figures = engine.figures.merging(document.figures) { $1 }.mapValues { $0.labels.isEmpty ? $0 : $0.settlingLabels(engine.markup) }
+        return document
     }
 
     var isModified: Bool { document != saved }

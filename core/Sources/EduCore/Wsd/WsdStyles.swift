@@ -181,6 +181,8 @@ struct WsdStyles: Sendable {
     var stringsAt: Range<Int>?
     /// 样式表开头两个相同标志的位置
     var flagsAt: Int?
+    /// 各张样式表的末尾，后面是动画、母版、段落模板
+    var tablesEnd = 0
     /// 动画列表和它的位置；没有列表时是该加在哪里
     var play = WsdPlay(), playAt = 0..<0
     /// 整张样式表在文件里的位置，以及其中和段落样式无关的几部分和各自的标志
@@ -243,6 +245,7 @@ extension WsdReader {
                 if kind != 0 { try r.brush(kind) }
             }
         }
+        s.tablesEnd = position
         if has(0x100000) {
             let start = position
             try within("动画角色") { try $0.roleTable() }

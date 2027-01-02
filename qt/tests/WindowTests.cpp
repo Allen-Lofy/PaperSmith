@@ -677,7 +677,7 @@ private slots:
         const auto rtf = copied->data("text/rtf");
         const auto time = clock.nsecsElapsed() / 1e6;
         qInfo().noquote() << QString("短选区完整复制 %1 毫秒，RTF %2 字节").arg(time, 0, 'f', 2).arg(rtf.size());
-        QCOMPARE(copied->formats().size(), 3);
+        QCOMPARE(copied->formats().size(), 4);
         QVERIFY(copied->hasText());
         QVERIFY(copied->hasFormat("application/x-papersmith"));
         QVERIFY(rtf.startsWith("{\\rtf1"));
@@ -731,6 +731,38 @@ private slots:
         window->paste(&note, MainWindow::Original);
         QVERIFY(core()->command("edit.selectAll"));
         QVERIFY2(core()->query("copy.fragment").contains("FF0000"), core()->query("copy.fragment").left(600).constData());
+    }
+
+    /// 和 EduEditer 互相复制：只有它的格式时也能粘，公式还是公式；读不出来就粘文字
+    void wsdClipboard() {
+        const QString type = "application/x-eduediter-text";
+        view()->insertTemplate("求 $\\frac{3}{5}$ 的值");
+        QVERIFY(core()->command("edit.selectAll"));
+        QElapsedTimer clock;
+        clock.start();
+        const auto wsd = core()->query("copy.wsd");
+        qInfo().noquote() << QString("转成 EduEditer 的格式 %1 毫秒，%2 字节").arg(clock.nsecsElapsed() / 1e6, 0, 'f', 2).arg(wsd.size());
+        QCOMPARE(int(wsd.at(0)), 5);
+        QCOMPARE(std::unique_ptr<QMimeData>(window->copied())->data(type), wsd);
+        QMimeData outside;
+        outside.setData(type, wsd + QByteArray(7, '\0'));
+        outside.setText("备用文字");
+        window->run("file.new");
+        for (const auto how : {MainWindow::Usual, MainWindow::Original}) {
+            window->paste(&outside, how);
+            QVERIFY(core()->command("edit.selectAll"));
+            QVERIFY2(core()->query("copy.latex").contains("求 $\\frac{3}{5}$ 的值"), core()->query("copy.latex").constData());
+            QVERIFY(core()->command("edit.undo"));
+            QCOMPARE(text(), "");
+        }
+        window->paste(&outside, MainWindow::TextOnly);
+        QCOMPARE(text(), "备用文字");
+        QMimeData damaged;
+        damaged.setData(type, wsd.left(wsd.size() / 2));
+        damaged.setText("坏格式回退");
+        window->run("file.new");
+        window->paste(&damaged);
+        QCOMPARE(text(), "坏格式回退");
     }
 
     /// 几份文档各有各的内容和撤销；同一个文件不重复打开
