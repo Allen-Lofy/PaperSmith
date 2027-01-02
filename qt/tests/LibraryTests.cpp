@@ -10,6 +10,7 @@
 #include "PageView.h"
 #include "PaperPane.h"
 #include "Parts.h"
+#include "Platform.h"
 #include "QuestionList.h"
 #include "QuestionSheet.h"
 #include "ReadingPage.h"
@@ -903,6 +904,87 @@ private slots:
         Files files(bank());
         QCOMPARE(files.list().size(), 1);
     }
+    /// 粘贴入库：文字选择题在本机认题、空白提示、图和 RTF 同时在时优先当文档、只有图才当截图
+    void pasteIntake() {
+        w->turn(BankWindow::Import);
+        auto page = w->reading();
+        QSignalSpy messages(page, &ReadingPage::said);
+
+        // 两道选择题的文字，带 A、B、C、D 选项
+        QMimeData choices;
+        choices.setText(
+            "1. 已知集合 $A=\\{1,2\\}$，集合 $B=\\{2,3\\}$，则 $A\\cap B=$（　　）\n"
+            "A. $\\{1\\}$    B. $\\{2\\}$    C. $\\{3\\}$    D. $\\{1,2,3\\}$\n"
+            "2. 函数 $f(x)=x^2+1$ 的最小值是（　　）\n"
+            "A. $0$    B. $1$    C. $2$    D. $3$"
+        );
+        page->paste(&choices);
+        QTRY_COMPARE(page->data()->list().size(), 1);
+        const auto first = page->data()->list().at(0)["id"].toInteger();
+        QTRY_COMPARE_WITH_TIMEOUT(page->data()->job(first)["waiting"].toInt(), 0, 10000);
+        const auto firstPath = page->data()->job(first)["path"].toString();
+        QVERIFY2(firstPath.startsWith("入库的卷子/粘贴 ") && firstPath.endsWith(".edudoc"), qPrintable(firstPath));
+        const auto drafts = page->data()->drafts(first);
+        QCOMPARE(drafts.size(), 2);
+        for (const QJsonValue d : drafts) QCOMPARE(d["question"]["body"]["options"].toArray().size(), 4);
+
+        // 粘贴空白（空剪贴板或纯空白文字）给出提示
+        QMimeData empty;
+        page->paste(&empty);
+        QCOMPARE(messages.size(), 1);
+        QCOMPARE(messages.last()[0].toString(), QString("剪贴板里没有能入库的内容"));
+        QCOMPARE(messages.last()[1].toBool(), true);
+        QMimeData spaces;
+        spaces.setText("  \n\t ");
+        page->paste(&spaces);
+        QCOMPARE(messages.size(), 2);
+        QCOMPARE(messages.last()[0].toString(), QString("剪贴板里没有能入库的内容"));
+        QCOMPARE(messages.last()[1].toBool(), true);
+        QCOMPARE(page->data()->list().size(), 1);
+
+        // 同时带图片和 RTF 时优先当文档，在本机认题，不当截图
+        QImage picture(80, 80, QImage::Format_RGB32);
+        picture.fill(Qt::white);
+        const auto sample = Core::blank();
+        QVERIFY(sample->set("paste.text", "1. 计算 $\\frac{1}{2}+\\frac{1}{3}$ 的值。"));
+        sample->command("edit.selectAll");
+        const auto rtf = sample->query("copy.rtf");
+        QVERIFY(!rtf.isEmpty());
+        QMimeData rtfWithImage;
+        rtfWithImage.setImageData(picture);
+        rtfWithImage.setData(Platform::rtfType, rtf);
+        page->paste(&rtfWithImage);
+        QTRY_COMPARE(page->data()->list().size(), 2);
+        qint64 second = 0;
+        for (const QJsonValue j : page->data()->list()) if (j["id"].toInteger() != first) second = j["id"].toInteger();
+        QVERIFY(second);
+        const auto secondPath = page->data()->job(second)["path"].toString();
+        QVERIFY2(secondPath.startsWith("入库的卷子/粘贴 ") && secondPath.endsWith(".edudoc"), qPrintable(secondPath));
+        QTRY_COMPARE_WITH_TIMEOUT(page->data()->job(second)["waiting"].toInt(), 0, 10000);
+        QCOMPARE(page->data()->drafts(second).size(), 1);
+
+        // 只有图片时仍当截图。从 Word 里复制一张图，也带着只有图的 RTF
+        QByteArray png;
+        QBuffer buffer(&png);
+        QVERIFY(buffer.open(QIODevice::WriteOnly) && picture.save(&buffer, "PNG"));
+        const auto drawn = Core::blank();
+        QVERIFY(drawn->set("insert.picture", "96 " + QString::fromLatin1(png.toBase64())));
+        drawn->command("edit.selectAll");
+        QMimeData onlyImage;
+        onlyImage.setImageData(picture);
+        onlyImage.setData(Platform::rtfType, drawn->query("copy.rtf"));
+        QVERIFY(!onlyImage.data(Platform::rtfType).isEmpty());
+        page->paste(&onlyImage);
+        QTRY_COMPARE(page->data()->list().size(), 3);
+        qint64 third = 0;
+        for (const QJsonValue j : page->data()->list()) {
+            const auto id = j["id"].toInteger();
+            if (id != first && id != second) third = id;
+        }
+        QVERIFY(third);
+        const auto thirdPath = page->data()->job(third)["path"].toString();
+        QVERIFY2(thirdPath.startsWith("入库的卷子/截图 ") && thirdPath.endsWith(".png"), qPrintable(thirdPath));
+    }
     void sorting() {
         QTemporaryDir incoming;
         QVERIFY(put(incoming.filePath("甲.docx"), word({"自造的卷", "一、解答题", "1．给台阶上的纸盒编排顺序。", "2．说明小鸟为什么飞到树上。", "3．说明灯笼为什么摆动。"})));
@@ -1311,6 +1393,32 @@ private slots:
         QStringList notes;
         for (int i = 0; i < 4; ++i) notes << m.paper()->note(i);
         QCOMPARE(notes.filter("一样").size(), 1);
+
+        // 题库里改过放进来的题：提醒、对照；“不用改”只记下来，“换成题库里的”换内容，别的题不动
+        auto data = m.bank()->data();
+        auto edit = [&](const QString &stem) { auto q = data->question(ids[1]); auto body = q["body"].toObject(); body["stem"] = stem; q["body"] = body; data->save(q); m.paper()->check(); };
+        auto press = [&](const QString &what) {
+            m.paper()->compare(int(titles().indexOf(first[1])));
+            for (auto d : m.findChildren<QDialog *>()) if (d->isVisible() && d->windowTitle() == "和题库里的比一比") for (auto b : d->findChildren<QToolButton *>()) if (b->text() == what) { b->click(); return true; }
+            return false;
+        };
+        const auto before = titles();
+        const int mine = int(before.indexOf(first[1]));
+        QVERIFY(mine >= 0);
+        auto note = [&] { return m.paper()->note(mine); };
+        edit("第一次改");
+        QCOMPARE(note(), QString("题库里改过这道题"));
+        QVERIFY(press("不用改"));
+        QVERIFY(note() != "题库里改过这道题");
+        QCOMPARE(titles(), before);
+        edit("第二次改");
+        QCOMPARE(note(), QString("题库里改过这道题"));
+        QVERIFY(press("换成题库里的"));
+        QVERIFY(note() != "题库里改过这道题");
+        auto after = titles();
+        QVERIFY2(after[mine].contains("第二次改"), qPrintable(after[mine]));
+        after[mine] = before[mine];
+        QCOMPARE(after, before);
     }
 };
 

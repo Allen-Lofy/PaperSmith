@@ -92,7 +92,7 @@ class QueueTests : public QObject {
 private slots:
     void initTestCase() {
         QVERIFY(settings.isValid());
-        qputenv("PAPERSMITH_AI_CONFIG", QFile::encodeName(settings.filePath("AI.json")));
+        qputenv("EDUPAPER_AI_CONFIG", QFile::encodeName(settings.filePath("AI.json")));
     }
 
     /// Word、学案在本机认：不用密钥，也不等前面的扫描件；题框、页码、答案都对得上，能重认

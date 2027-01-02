@@ -153,7 +153,7 @@ void PaperPane::menu(QPoint at) {
     }
     const int n = item->data(PaperList::Number).toInt(), count = int(hits.size());
     m->addAction("换一题", this, [this, n] { swap(n); });
-    if (!note(n).isEmpty()) m->addAction("和出过的比一比…", this, [this, n] { compare(n); });
+    if (!note(n).isEmpty()) m->addAction(hits[n].changed ? "和题库里的比一比…" : "和出过的比一比…", this, [this, n] { compare(n); });
     m->addAction("几分…", this, [this, row] { list->editScore(row); });
     m->addSeparator();
     m->addAction("上移", this, [this, n] { emit moved(n, n - 1); })->setEnabled(n > 0);
@@ -224,6 +224,8 @@ void PaperPane::check() {
     // 只比文字，图不用存进题库
     all.remove("pictures");
     QHash<qint64, int> seen;
+    QStringList sources;
+    for (const QJsonValue e : shown["entries"].toArray()) if (e["category"].toInt()) sources << e["source"].toString();
     const auto own = name ? name() : QString();
     QList<Hit> next;
     try {
@@ -248,6 +250,9 @@ void PaperPane::check() {
                     break;
                 }
             }
+            // 放进来以后题库里改过，这份里的又和现在的不一样
+            bool isChanged = false;
+            if (const auto id = b->find(sources.value(next.size()), &isChanged); isChanged && id != hit.same) { hit.changed = id; hit.note = "题库里改过这道题"; hit.where = "题库里现在的"; }
             next << hit;
         }
     } catch (const BankError &e) { return emit said(e.text); }
@@ -281,12 +286,12 @@ void PaperPane::compare(int n) {
     if (!b || n < 0 || n >= hits.size() || hits[n].note.isEmpty()) return;
     const auto hit = hits[n];
     const bool isSame = hit.note.startsWith("出过：") || !hit.like;
-    const auto other = isSame ? hit.same : hit.like;
+    const auto other = hit.changed ? hit.changed : isSame ? hit.same : hit.like;
     if (sheet) sheet->close();
     sheet = new QDialog(window());
     sheet->setAttribute(Qt::WA_DeleteOnClose);
     sheet->setObjectName("sheet");
-    sheet->setWindowTitle("和出过的比一比");
+    sheet->setWindowTitle(hit.changed ? "和题库里的比一比" : "和出过的比一比");
     sheet->setStyleSheet(Theme::sheet());
     auto all = Parts::column(sheet);
     auto body = new QWidget;
@@ -317,11 +322,16 @@ void PaperPane::compare(int n) {
     auto foot = Parts::panel("sheetFoot");
     auto line = Parts::row(foot, 8);
     line->setContentsMargins(16, 9, 16, 9);
-    line->addWidget(Parts::label(isSame ? "同一道题" : "只换了数字", "caption"), 1);
-    auto keep = Parts::button("就用它"), change = Parts::button("换一题", true);
-    keep->setToolTip("这次不再提醒这一道");
-    connect(keep, &QToolButton::clicked, this, [this, hit] { for (auto id : {hit.same, hit.like}) if (id) kept << id; sheet->close(); check(); });
-    connect(change, &QToolButton::clicked, this, [this, n] { sheet->close(); swap(n); });
+    line->addWidget(Parts::label(hit.changed ? "放进来以后，题库里改过这道题" : isSame ? "同一道题" : "只换了数字", "caption"), 1);
+    auto keep = Parts::button(hit.changed ? "不用改" : "就用它"), change = Parts::button(hit.changed ? "换成题库里的" : "换一题", true);
+    keep->setToolTip(hit.changed ? "题库里再改时还会提醒" : "这次不再提醒这一道");
+    if (hit.changed) {
+        connect(keep, &QToolButton::clicked, this, [this, n, source = Bank::source(b->question(hit.changed))] { sheet->close(); emit settled(n, source); check(); });
+        connect(change, &QToolButton::clicked, this, [this, n, id = hit.changed] { sheet->close(); emit swapped(n, id); check(); });
+    } else {
+        connect(keep, &QToolButton::clicked, this, [this, hit] { for (auto id : {hit.same, hit.like}) if (id) kept << id; sheet->close(); check(); });
+        connect(change, &QToolButton::clicked, this, [this, n] { sheet->close(); swap(n); });
+    }
     line->addWidget(keep);
     line->addWidget(change);
     all->addWidget(foot);

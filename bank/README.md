@@ -16,7 +16,9 @@
 
 `Bank::sheet` 生成，核心的 `BankPaper` 读：
 
-`{title, subtitle, sections: [{title, note, questions: [{body, number, score, columns, lines}]}], answers: {place, detail}, pictures: {文件名: base64}, width, isEditing}`
+`{title, subtitle, sections: [{title, note, questions: [{body, number, score, columns, lines, source}]}], answers: {place, detail}, pictures: {文件名: base64}, width, isEditing}`
+
+`source` 是“编号 指纹”，指纹取自题目内容。排进文档后跟着题走，`Bank::find(source, &isChanged)` 用它看题库里是不是改过。
 
 - `place`：none、hidden、each、section、end、only；`detail`：answer、brief、full。
 - `score` 是几分，`subtitle` 不给时写几题、多少分。分值在卷面上怎么写、怎么读回来都在核心的 `Scores.swift`。

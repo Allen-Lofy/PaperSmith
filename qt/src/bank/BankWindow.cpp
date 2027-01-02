@@ -49,7 +49,7 @@ QString BankWindow::message() const { return status->text(); }
 
 /// 新题库放哪儿。同名的文件夹已经有了就往后编号，不占用别人的
 QString BankWindow::suggested() const {
-    const auto base = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation) + "/PaperSmith/我的题库";
+    const auto base = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation) + "/EduPaper/我的题库";
     auto name = base;
     for (int n = 2; Storage::isOn() && QDir(name).exists(); ++n) name = base + QString(" %1").arg(n);
     return name;

@@ -1,8 +1,8 @@
 <img src="qt/platform/AppIcon.svg" width="96" align="right" alt="">
 
-# PaperSmith
+# EduPaper
 
-给数学老师用的软件：写讲义、学案和试卷，管题库，组卷，画图。Mac 和 Windows 共用一套，装好几十兆，不用网页组件。
+给数学老师用的软件：写讲义、学案和试卷，管题库，组卷，画图。Mac 和 Windows 共用一套，装好几十兆，不用网页组件。原来叫 PaperSmith。
 
 **现在是 0.1 试用版。** 打开重要文件前请先备份；Windows 版还没有在很多电脑上试过。
 
@@ -41,7 +41,7 @@ cd qt && cmake -S . -B build -DCORE_DEBUG=ON && cmake --build build -j8
 ```
 
 ```bash
-open qt/build/PaperSmith.app
+open qt/build/EduPaper.app
 ```
 
 测试：

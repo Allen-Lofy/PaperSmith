@@ -80,7 +80,8 @@ private:
 void MediaTests::initTestCase() {
     QVERIFY(tmpDir.isValid());
     // MEDIA_FILES 指定放测试影音的文件夹：先在 Mac 上跑一遍生成，再给 Wine 里的 Windows 版用
-    const QDir folder(qEnvironmentVariable("MEDIA_FILES", tmpDir.path()));
+    const auto given = qEnvironmentVariable("MEDIA_FILES");
+    const QDir folder(given.isEmpty() ? tmpDir.path() : given);
     videoPath = folder.filePath(QStringLiteral("video.mp4"));
     rotatedPath = folder.filePath(QStringLiteral("rotated.mp4"));
     m4aPath = folder.filePath(QStringLiteral("audio.m4a"));

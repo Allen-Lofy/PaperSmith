@@ -1,4 +1,6 @@
 #include "ReadingPage.h"
+#include "Clipboard.h"
+#include "Core.h"
 #include "DocIntake.h"
 #include "FileDisk.h"
 #include "Parts.h"
@@ -12,6 +14,7 @@
 #include <QDialog>
 #include <QDir>
 #include <QDragEnterEvent>
+#include <QFile>
 #include <QFileDialog>
 #include <QLocale>
 #include <QMimeData>
@@ -171,14 +174,42 @@ void ReadingPage::dropEvent(QDropEvent *e) {
     for (const auto &u : e->mimeData()->urls()) if (u.isLocalFile()) paths << u.toLocalFile();
     if (!paths.isEmpty()) { e->acceptProposedAction(); add(paths); }
 }
-void ReadingPage::paste() {
+void ReadingPage::paste(const QMimeData *data) {
     if (!imports) return emit said("先准备一个题库", true);
-    const auto data = QApplication::clipboard()->mimeData();
+    if (!data) return emit said("剪贴板里没有能入库的内容", true);
     QStringList paths;
     for (const auto &u : data->urls()) if (u.isLocalFile() && supported(QFileInfo(u.toLocalFile()))) paths << u.toLocalFile();
     if (!paths.isEmpty()) return add(paths);
+
+    // Word 复制的题文字和图两样都带，当文档；里面没有字的才当截图
     const auto image = qvariant_cast<QImage>(data->imageData());
-    if (image.isNull()) return emit said("剪贴板里没有图片", true);
+    const bool hasText = data->hasText() && !data->text().trimmed().isEmpty();
+    const bool hasDoc = data->hasFormat(Clipboard::fragment) || data->hasFormat(Platform::wsdType)
+        || data->hasFormat(Platform::rtfType) || hasText;
+    if (hasDoc) {
+        const auto core = Core::blank();
+        bool pasted = data->hasFormat(Clipboard::fragment) && core->set("paste.fragment", QString::fromUtf8(data->data(Clipboard::fragment)));
+        if (!pasted) pasted = Clipboard::pasteRich(*core, *data);
+        if (!pasted && hasText) pasted = core->set("paste.text", data->text());
+        // 只有纯文字 RTF、没有另放普通文字时，用保留原样收下
+        if (!pasted && data->hasFormat(Platform::rtfType)) pasted = Clipboard::pasteRich(*core, *data, true);
+        if (pasted && core->query("blank").isEmpty() && (image.isNull() || !QString::fromUtf8(core->query("plain")).trimmed().isEmpty())) {
+            QString error;
+            const auto bytes = core->save(EDU_NATIVE, &error);
+            if (bytes.isEmpty()) return emit said(error.isEmpty() ? "存不了粘贴的内容" : error, true);
+            QTemporaryDir folder;
+            const auto path = folder.filePath("粘贴 " + QDateTime::currentDateTime().toString("yyyy-MM-dd HH.mm.ss") + ".edudoc");
+            QFile file(path);
+            if (!file.open(QFile::WriteOnly | QFile::Truncate) || file.write(bytes) != bytes.size())
+                return emit said("写不了粘贴的临时文件", true);
+            file.close();
+            tried([&] {
+                begin(files->copyForReading(path, destination + "/" + QFileInfo(path).fileName(), 0, {}, {}, {}));
+            });
+            return;
+        }
+    }
+    if (image.isNull()) return emit said("剪贴板里没有能入库的内容", true);
     QTemporaryDir folder;
     const auto path = folder.filePath("截图 " + QDateTime::currentDateTime().toString("yyyy-MM-dd HH.mm.ss") + ".png");
     if (image.save(path)) tried([&] {

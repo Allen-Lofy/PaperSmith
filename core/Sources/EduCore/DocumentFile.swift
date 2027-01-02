@@ -14,7 +14,7 @@ public struct DocumentFile: Codable {
             switch self {
             case .notDocument: "文件坏了，或者不是能打开的文档"
             case .damaged(let place): "文件内容有误，位置：\(place)"
-            case .newerVersion(let v): "文件由更新的版本创建（格式 \(v)），请先更新 PaperSmith"
+            case .newerVersion(let v): "文件由更新的版本创建（格式 \(v)），请先更新 EduPaper"
             }
         }
     }
@@ -24,6 +24,7 @@ public struct DocumentFile: Codable {
         var `class`: QuestionClass
         var breaksAfter: Bool?
         var answerSpace: Double?
+        var source: String?
     }
 
     struct Item: Codable {
@@ -131,7 +132,7 @@ extension DocumentFile.Item {
         id = keepsID ? p.id : nil
         level = p.level == 0 ? nil : p.level
         item = p.item == .none ? nil : p.item
-        question = p.question.map { .init(id: $0.id, class: $0.category, breaksAfter: $0.breaksAfter ? true : nil, answerSpace: $0.answerSpace == 0 ? nil : $0.answerSpace) }
+        question = p.question.map { .init(id: $0.id, class: $0.category, breaksAfter: $0.breaksAfter ? true : nil, answerSpace: $0.answerSpace == 0 ? nil : $0.answerSpace, source: $0.source) }
         (columns, start, section, figure) = (p.optionColumns, p.startNumber, p.section, p.figure)
         (startsPage, startsColumn, keepsNext) = (p.startsPage ? true : nil, p.startsColumn ? true : nil, p.keepsNext ? true : nil)
         style = styles.definition(for: p.feature)?.style == p.style ? nil : p.style
@@ -145,7 +146,7 @@ extension DocumentFile.Item {
         (p.level, p.item) = (level ?? 0, item ?? .none)
         if let q = question {
             var ref = QuestionRef(id: q.id, category: q.class)
-            (ref.breaksAfter, ref.answerSpace) = (q.breaksAfter ?? false, q.answerSpace ?? 0)
+            (ref.breaksAfter, ref.answerSpace, ref.source) = (q.breaksAfter ?? false, q.answerSpace ?? 0, q.source)
             p.question = ref
         }
         (p.optionColumns, p.startNumber, p.section, p.figure) = (columns, start, section, figure)

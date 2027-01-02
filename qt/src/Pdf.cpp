@@ -181,7 +181,7 @@ QByteArray makePdf(const Core &core, const QString &title, int options, int page
     QPdfWriter pdf(&buffer);
     pdf.setResolution(72 * fine);
     pdf.setTitle(title);
-    pdf.setCreator("PaperSmith");
+    pdf.setCreator("EduPaper");
     pdf.setPageMargins(QMarginsF());
     pdf.setPageSize(QPageSize(size, QPageSize::Point, {}, QPageSize::ExactMatch));
     QPainter painter;

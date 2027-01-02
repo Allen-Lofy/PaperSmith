@@ -17,6 +17,7 @@ constexpr qint64 MiB = 1024 * 1024;
 constexpr qint64 pictureLimit = 20 * MiB, picturesLimit = 256 * MiB, fileLimit = 384 * MiB;
 constexpr qint64 recordLimit = 4 * MiB, recordsLimit = 64 * MiB;
 constexpr qsizetype countLimit = 100000;
+/// 软件原来叫 PaperSmith。这是格式名，不跟着改，两边的旧题目包才都能互相导入
 const QString format = "PaperSmith Question Package";
 const QString journalPrefix = ".题目包导入-";
 
@@ -222,12 +223,12 @@ Package load(QFile &file, const PictureCheck &check) {
         } else {
             if (!QStringList{"format", "version", "software", "count", "exported_at"}.contains(key)) fail("题目包有不认识的字段：" + key.left(60));
             const auto v = in.item(1024);
-            if (key == "version" && v.toInteger() > 1) fail("题目包版本太新，请更新 PaperSmith 后再导入");
+            if (key == "version" && v.toInteger() > 1) fail("题目包版本太新，请更新 EduPaper 后再导入");
             header[key] = v;
         }
     });
     if (!in.ended()) JsonInput::broken();
-    if (field(header, "format", QJsonValue::String) != format) fail("这不是 PaperSmith 题目包");
+    if (field(header, "format", QJsonValue::String) != format) fail("这不是 EduPaper 题目包");
     if (field(header, "version", QJsonValue::Double).toInteger() != 1) fail("题目包版本无效");
     if (field(header, "software", QJsonValue::String).toString().isEmpty()) fail("题目包缺少软件名称");
     if (!QDateTime::fromString(field(header, "exported_at", QJsonValue::String).toString(), Qt::ISODate).isValid()) fail("题目包的导出时间不对");
@@ -436,7 +437,7 @@ qint64 Share::output(const Bank &bank, const Bank::Ids &given, const QString &pa
         if (q.isNull(1)) roots[q.text(0)] = i + 1;
         else if (!first.contains(q.text(1))) first[q.text(1)] = i + 1;
     }
-    put("{\n  \"format\": " + quoted(format) + ",\n  \"version\": 1,\n  \"software\": \"PaperSmith\",\n  \"count\": "
+    put("{\n  \"format\": " + quoted(format) + ",\n  \"version\": 1,\n  \"software\": \"EduPaper\",\n  \"count\": "
         + QByteArray::number(ids.size()) + ",\n  \"exported_at\": " + quoted(QDateTime::currentDateTimeUtc().toString(Qt::ISODate)) + ",\n  \"questions\": [\n");
     for (qsizetype i = 0; i < ids.size(); ++i) {
         const auto q = bank.question(ids[i]);

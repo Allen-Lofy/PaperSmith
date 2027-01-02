@@ -130,6 +130,11 @@ public:
 
     // ---- 交给核心排版 ----
 
+    /// 放进文档的题记着它是哪一道、哪一版：“编号 内容的指纹”。只看内容，改章节、难度、标签不算改过
+    static QString source(const QJsonObject &question);
+    /// 文档里记的来源是现在题库里的哪一道，没有或在回收站里返回 0；isChanged 是放进文档以后内容改过没有
+    qint64 find(const QString &source, bool *isChanged = nullptr) const;
+
     /// 一道题。how 里可以有 number（0 不编号）、width（毫米）、isEditing、answers {place, detail}
     QJsonObject sheet(const QJsonObject &question, const QJsonObject &how) const;
     /// 整份卷。output：place 答案放哪（none、hidden、each、section、end、only）、detail 多详细（answer、brief、full）、

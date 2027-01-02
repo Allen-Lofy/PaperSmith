@@ -15,7 +15,7 @@
     { "id": "edit.cut", "title": "剪切" }, { "id": "edit.copy", "title": "复制" }, { "id": "edit.paste", "title": "粘贴" }, { "id": "draw.delete", "title": "删除" },
     { "separator": true }, { "id": "draw.editAxes", "title": "坐标轴和函数…" }, { "id": "draw.geosketch", "title": "在 GeoSketch 中编辑" },
     { "separator": true }, { "id": "draw.transform", "title": "几何变换" }, { "id": "draw.rotate", "title": "旋转指定角度…" }, { "id": "draw.flipHorizontal", "title": "水平翻转" }, { "id": "draw.flipVertical", "title": "垂直翻转" },
-    { "separator": true }, { "id": "draw.place.right", "title": "靠右，文字绕排" }, { "id": "draw.place.left", "title": "靠左，文字绕排" }, { "id": "draw.place.center", "title": "单独一行居中" }, { "id": "draw.place.inline", "title": "排在文字里" }, { "id": "draw.place.free", "title": "浮在文字上" },
+    { "separator": true }, { "id": "draw.place.right", "title": "靠右，文字绕排" }, { "id": "draw.place.left", "title": "靠左，文字绕排" }, { "id": "draw.place.band", "title": "上下型，两边不排字" }, { "id": "draw.place.center", "title": "单独一行居中" }, { "id": "draw.place.inline", "title": "排在文字里" }, { "id": "draw.place.free", "title": "浮在文字上" },
     { "separator": true }, { "id": "draw.group", "title": "群组" }, { "id": "draw.ungroup", "title": "取消群组" }, { "id": "draw.explode", "title": "爆破" }, { "id": "draw.ornament", "title": "做成标题装饰…" },
     { "separator": true }, { "id": "draw.front", "title": "移动到最上面" }, { "id": "draw.forward", "title": "向上移动一层" }, { "id": "draw.backward", "title": "向下移动一层" }, { "id": "draw.back", "title": "移动到最下面" }
   ],
@@ -232,7 +232,7 @@
         { "id": "insert.canvas", "title": "新画布", "icon": "square.dashed" },
         { "id": "insert.image", "title": "图片", "icon": "photo" },
         { "id": "draw.place", "title": "图文排列", "icon": "text.below.photo", "menu": [
-          { "id": "draw.place.right", "title": "靠右，文字绕排" }, { "id": "draw.place.left", "title": "靠左，文字绕排" }, { "id": "draw.place.center", "title": "单独一行居中" },
+          { "id": "draw.place.right", "title": "靠右，文字绕排" }, { "id": "draw.place.left", "title": "靠左，文字绕排" }, { "id": "draw.place.band", "title": "上下型，两边不排字" }, { "id": "draw.place.center", "title": "单独一行居中" },
           { "separator": true }, { "id": "draw.place.inline", "title": "排在文字里" }, { "id": "draw.place.free", "title": "浮在文字上" } ] },
         { "stack": [
           { "id": "draw.forward", "title": "上移", "icon": "square.2.layers.3d.top.filled" },

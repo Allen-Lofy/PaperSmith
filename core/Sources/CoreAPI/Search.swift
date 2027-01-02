@@ -364,8 +364,20 @@ extension Editor {
     }
     /// 有 Markdown 表格的文字（多半是 AI 的回复）整段转换；没有表格，或光标在公式、表格里时返回 false，照普通文字粘贴
     func paste(tables string: String) -> Bool {
-        guard mode != .math, !isDrawing, text.range.start.path.isEmpty, text.range.end.path.isEmpty, MarkedText.hasTable(in: string) else { return false }
+        guard canPasteTables, MarkedText.hasTable(in: string) else { return false }
         paste(marked: string)
+        say("里面的表格已经转好；要原来的文字，撤销后用“只粘贴文字”")
+        return true
+    }
+    private var canPasteTables: Bool {
+        mode != .math && !isDrawing && text.range.start.path.isEmpty && text.range.end.path.isEmpty
+    }
+    func paste(html string: String) -> Bool {
+        guard canPasteTables, string.utf8.count <= 24 << 20 else { return false }
+        let blocks = HtmlText.blocks(in: string, Settings.shared.engine.markup)
+        guard blocks.contains(where: { if case .grid = $0 { true } else { false } }) else { return false }
+        finishComposition()
+        paste(blocks: blocks)
         say("里面的表格已经转好；要原来的文字，撤销后用“只粘贴文字”")
         return true
     }
@@ -374,7 +386,10 @@ extension Editor {
         var widths = Array(repeating: 0.0, count: table.widths.count)
         for cell in table.cells {
             for p in cell.paragraphs {
-                for line in p.content.split(separator: .softBreak) { widths[cell.column] = max(widths[cell.column], Settings.shared.engine.width(of: Array(line), p.style) + 14) }
+                for line in p.content.split(separator: .softBreak) {
+                    let width = (Settings.shared.engine.width(of: Array(line), p.style) + 14) / Double(cell.columnEnd - cell.column)
+                    for c in cell.column..<cell.columnEnd { widths[c] = max(widths[c], width) }
+                }
             }
         }
         if widths.reduce(0, { $0 + max($1, least) }) <= room { return widths.map { max($0, least) } }
@@ -387,10 +402,28 @@ extension Editor {
     }
     /// 转换粘贴：LaTeX、Markdown、AI 的回复里的标题、列表、表格、公式都转成能编辑的
     func paste(marked string: String) {
-        let blocks = MarkedText.blocks(in: string, Settings.shared.engine.markup), size = Settings.shared.table, room = columnRoom
+        let blocks = MarkedText.blocks(in: string, Settings.shared.engine.markup)
         guard !blocks.isEmpty else { return say("剪贴板里没有文字") }
+        paste(blocks: blocks)
+    }
+    private func paste(blocks: [MarkedText.Block]) {
+        let size = Settings.shared.table, room = columnRoom
         var body = Paragraph(kind: .body, content: [], style: paragraph.style)
         body.style = document.styles.resolve(body.feature)
+        func makeTable(_ rows: Int, _ columns: Int, _ cells: [MarkedText.Cell]) -> Table {
+            var style = body.style
+            (style.firstLineIndent, style.leftIndent, style.rightIndent, style.align, style.before, style.after) = (0, 0, 0, .center, 0, 0)
+            let made = cells.map { cell in
+                var cellStyle = style
+                if let align = cell.align { cellStyle.align = align }
+                let p = Paragraph(kind: .body, content: cell.content, style: cellStyle)
+                return Table.Cell(column: cell.columns.lowerBound, row: cell.rows.lowerBound,
+                                  columnEnd: cell.columns.upperBound, rowEnd: cell.rows.upperBound, paragraphs: [p])
+            }
+            var table = Table(widths: Array(repeating: 0, count: columns), heights: Array(repeating: size.height, count: rows), cells: made)
+            table.widths = columnWidths(table, least: size.width, room: room)
+            return table
+        }
         var numbers = 0
         let made = blocks.map { block -> Paragraph in
             var p = body
@@ -410,16 +443,16 @@ extension Editor {
                 (p.style.align, p.style.firstLineIndent) = (.center, 0)
             case .table(let rows, let aligns):
                 let columns = rows.map(\.count).max() ?? 1
-                var style = body.style
-                (style.firstLineIndent, style.leftIndent, style.rightIndent, style.align, style.before, style.after) = (0, 0, 0, .center, 0, 0)
-                var table = Table(rows: rows.count, columns: columns, width: min(size.width * Double(columns), room), height: size.height, style: style)
-                for i in table.cells.indices {
-                    let cell = table.cells[i]
-                    if rows[cell.row].indices.contains(cell.column) { table.cells[i].paragraphs[0].content = rows[cell.row][cell.column] }
-                    if aligns.indices.contains(cell.column), let align = aligns[cell.column] { table.cells[i].paragraphs[0].style.align = align }
+                let cells = rows.enumerated().flatMap { r, row in
+                    (0..<columns).map { c in
+                        MarkedText.Cell(rows: r..<(r + 1), columns: c..<(c + 1),
+                                        content: c < row.count ? row[c] : [], align: c < aligns.count ? aligns[c] : nil)
+                    }
                 }
-                table.widths = columnWidths(table, least: size.width, room: room)
-                p.content = [.table(table)]
+                p.content = [.table(makeTable(rows.count, columns, cells))]
+                p.style.firstLineIndent = 0
+            case .grid(let rows, let columns, let cells):
+                p.content = [.table(makeTable(rows, columns, cells))]
                 p.style.firstLineIndent = 0
             }
             return p

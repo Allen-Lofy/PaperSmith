@@ -115,15 +115,15 @@ extension Editor {
     // MARK: 导航
 
     private struct Outline: Encodable {
-        struct Entry: Encodable { var title: String, depth: Int, category: Int?, isBig: Bool, isOn: Bool, paragraph: Int, score: Double? }
+        struct Entry: Encodable { var title: String, depth: Int, category: Int?, isBig: Bool, isOn: Bool, paragraph: Int, score: Double?, source: String? }
         var entries: [Entry], shown: [Bool], names: [String]
     }
     func outline(showing shown: Set<QuestionClass>, hasScores: Bool = false) -> Data? {
         let scores = hasScores ? document.scores() : [:]
         let places = Dictionary(document.paragraphs.enumerated().map { ($1.id, $0) }) { a, _ in a }, here = paragraph
         let entries = document.outline(showing: shown).map { e in
-            let i = places[e.id] ?? 0, question = document.paragraphs[i].question?.id
-            return Outline.Entry(title: e.title, depth: e.depth, category: e.category?.rawValue, isBig: e.isBigTitle, isOn: e.id == here.id || question != nil && question == here.question?.id, paragraph: i, score: question.flatMap { scores[$0] })
+            let i = places[e.id] ?? 0, ref = document.paragraphs[i].question, question = ref?.id
+            return Outline.Entry(title: e.title, depth: e.depth, category: e.category?.rawValue, isBig: e.isBigTitle, isOn: e.id == here.id || question != nil && question == here.question?.id, paragraph: i, score: question.flatMap { scores[$0] }, source: hasScores ? ref?.source : nil)
         }
         return json(Outline(entries: entries, shown: QuestionClass.allCases.map(shown.contains), names: QuestionClass.allCases.map(\.title)))
     }

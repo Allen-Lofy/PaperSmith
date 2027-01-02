@@ -509,13 +509,16 @@ static int sketchLink() {
 #ifdef Q_OS_WIN
     auto board = QApplication::clipboard();
     board->setMimeData(own.release());
-    auto got = getRaw(L"GeoSketch Objects");
-    got = got.contains('\0') ? got.left(got.indexOf('\0')) : QByteArray("末尾没有 0");
-    check("这边拷贝，GeoSketch 读得到同样的内容", got == sketch);
-    if (got != sketch) out << "　　读到 " << got.size() << " 字节，应为 " << sketch.size() << "：" << QString::fromUtf8(got.left(200)) << "\n";
-    check("GeoSketch 拷贝放得上", putRaw(L"GeoSketch Objects", sketch));
-    QApplication::processEvents();
-    check("GeoSketch 拷贝，这边认得，末尾多余的去掉", board->mimeData()->data(Platform::sketchType) == sketch);
+    // 画板软件的新旧名字都要通
+    QHash<QString, QByteArray> got;
+    for (const auto &app : Platform::sketchApps) got[app] = getRaw(qUtf16Printable(app + " Objects"));
+    for (const auto &app : Platform::sketchApps) {
+        out << app << "：\n";
+        check("这边拷贝，那边读得到同样的内容", got[app].contains('\0') && got[app].left(got[app].indexOf('\0')) == sketch);
+        check("那边拷贝放得上", putRaw(qUtf16Printable(app + " Objects"), sketch));
+        QApplication::processEvents();
+        check("那边拷贝，这边认得，末尾多余的去掉", board->mimeData()->data(Platform::sketchType) == sketch);
+    }
     window.run("file.new");
     window.run("edit.paste");
     check("粘进来有图", window.view()->core()->state().isModified && window.view()->core()->query("copy.shapes").isEmpty());
@@ -533,10 +536,11 @@ static int sketchLink() {
     window.run("edit.paste");
     window.view()->core()->command("edit.selectAll");
     check("粘进来是原来的字", window.view()->core()->selectedText() == "互相复制");
-    // 三种情形：都没装；只有文件关联；有安装记录。本程序冒充 GeoSketch，见 main
+    // 三种情形：都没装；只有文件关联；有安装记录。本程序冒充画板软件，见 main
     const auto me = QDir::toNativeSeparators(QApplication::applicationFilePath()), folder = QDir::tempPath() + "/互通 测试";
     QDir().mkpath(folder);
-    QSettings link("HKEY_CURRENT_USER\\Software\\Classes", QSettings::NativeFormat), record("HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\GeoSketch", QSettings::NativeFormat);
+    QSettings link("HKEY_CURRENT_USER\\Software\\Classes", QSettings::NativeFormat), records("HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall", QSettings::NativeFormat);
+    auto clean = [&] { for (const auto &app : Platform::sketchApps) { link.remove(app + ".Sketch"); records.remove(app); } link.remove(".geosketch"); link.sync(); records.sync(); };
     auto opens = [&](const QString &name) {
         const auto file = folder + "/" + name + ".geosketch";
         QFile::remove(file + ".opened");
@@ -545,20 +549,27 @@ static int sketchLink() {
         for (int i = 0; i < 100 && !QFile::exists(file + ".opened"); ++i) QThread::msleep(100);
         return QFile::exists(file + ".opened");
     };
-    link.remove("GeoSketch.Sketch"); link.remove(".geosketch"); record.remove(""); link.sync(); record.sync();
+    clean();
     check("没装时说打不开", !opens("没装"));
-    link.setValue("GeoSketch.Sketch/shell/open/command/.", "\"" + me + "\" \"%1\""); link.setValue(".geosketch/.", "GeoSketch.Sketch"); link.sync();
-    check("按文件关联打开", opens("图 1"));
-    link.remove("GeoSketch.Sketch"); link.remove(".geosketch"); link.sync();
-    record.setValue("DisplayIcon", me); record.sync();
-    check("没勾文件关联，按安装记录打开", opens("图 2"));
-    record.remove(""); record.sync();
+    for (const auto &app : Platform::sketchApps) {
+        out << app << "：\n";
+        link.setValue(app + ".Sketch/shell/open/command/.", "\"" + me + "\" \"%1\""); link.setValue(".geosketch/.", app + ".Sketch"); link.sync();
+        check("按文件关联打开", opens(app + " 1"));
+        clean();
+        records.setValue(app + "/DisplayIcon", me); records.sync();
+        check("没勾文件关联，按安装记录打开", opens(app + " 2"));
+        clean();
+    }
 #else
-    QUtiMimeConverter *found = nullptr;
-    for (auto c : QMacMimeRegistry::all(QUtiMimeConverter::HandlerScopeFlag::Clipboard)) if (c->mimeForUti("local.geosketch.objects") == Platform::sketchType) found = c;
-    check("登记了 GeoSketch 的剪贴板类型", found && found->utiForMime(Platform::sketchType) == "local.geosketch.objects");
-    check("写出去的就是原文", found && found->convertFromMime(Platform::sketchType, sketch, "local.geosketch.objects").value(0) == sketch);
-    check("读进来的就是原文", found && found->convertToMime(Platform::sketchType, {sketch}, "local.geosketch.objects").toByteArray() == sketch);
+    for (const auto &app : Platform::sketchApps) {
+        const QString type = "local." + app.toLower() + ".objects";
+        out << app << "：\n";
+        QUtiMimeConverter *found = nullptr;
+        for (auto c : QMacMimeRegistry::all(QUtiMimeConverter::HandlerScopeFlag::Clipboard)) if (c->mimeForUti(type) == Platform::sketchType) found = c;
+        check("登记了它的剪贴板类型", found && found->utiForMime(Platform::sketchType) == type);
+        check("写出去的就是原文", found && found->convertFromMime(Platform::sketchType, sketch, type).value(0) == sketch);
+        check("读进来的就是原文", found && found->convertToMime(Platform::sketchType, {sketch}, type).toByteArray() == sketch);
+    }
 #endif
     return bad;
 }

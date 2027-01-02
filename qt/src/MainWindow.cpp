@@ -286,6 +286,7 @@ void MainWindow::build() {
     connect(composer, &PaperPane::removed, this, [arrange](int n) { arrange("questions.remove", QString::number(n)); });
     connect(composer, &PaperPane::scored, this, [arrange](const QList<int> &list, double score) { QString text = QString::number(score); for (int n : list) text += QString(" %1").arg(n); arrange("questions.score", text); });
     connect(composer, &PaperPane::swapped, this, [this, arrange](int n, qint64 id) { arrange("questions.replace", QString("%1\n%2").arg(n).arg(bank()->sheetOf({id}))); });
+    connect(composer, &PaperPane::settled, this, [arrange](int n, const QString &source) { arrange("questions.settle", QString("%1\n%2").arg(n).arg(source)); });
     connect(composer, &PaperPane::said, this, [this](const QString &text) { say(text); });
     connect(composer, &PaperPane::wanted, this, [this] { run("bank.open"); });
     right = new SidePane;
@@ -762,7 +763,7 @@ void MainWindow::run(const QString &id) {
     static const QHash<QString, int> panes{{"page.setup", SidePane::Document}, {"page.header", SidePane::Document}, {"page.number", SidePane::Document}, {"section.setup", SidePane::Document},
                                            {"para.dialog", SidePane::Paragraph}, {"question.dialog", SidePane::Paragraph}, {"style.template", SidePane::Template}};
     if (id == "file.new") { add({Core::blank(), {}, "未命名"}); showWork(true); rail->buttons().first()->setChecked(true); }
-    else if (id == "file.open") { for (const auto &file : QFileDialog::getOpenFileNames(this, "打开", folder(), "支持的文件 (*.edudoc *.wsd *.tpl *.docx *.psq);;PaperSmith 文档 (*.edudoc);;EE 文档 (*.wsd *.tpl);;Word 文档 (*.docx);;题目包 (*.psq);;所有文件 (*)")) open(file); }
+    else if (id == "file.open") { for (const auto &file : QFileDialog::getOpenFileNames(this, "打开", folder(), "支持的文件 (*.edudoc *.wsd *.tpl *.docx *.psq);;EduPaper 文档 (*.edudoc);;EE 文档 (*.wsd *.tpl);;Word 文档 (*.docx);;题目包 (*.psq);;所有文件 (*)")) open(file); }
     else if (id == "file.sample") {
         QString error;
         std::shared_ptr<Core> made = Core::paper(QJsonDocument(Samples::sheet()).toJson(), &error);
@@ -944,7 +945,7 @@ void MainWindow::sendSketch() {
     if (!pages->run("draw.geosketch")) return;
     const auto group = QJsonDocument::fromJson(core->query("sent")).object();
     if (group.isEmpty()) return;
-    const auto place = QDir::tempPath() + "/PaperSmith-GeoSketch";
+    const auto place = QDir::tempPath() + "/EduPaper-画板";
     const auto text = group["sketch"].toString();
     QString file;
     // GeoSketch 对已经开着的文件只切过去、不重读。内容没变才用原来的文件；这边改过的另写一份，免得那边拿旧的存回来
@@ -1171,7 +1172,7 @@ bool MainWindow::save(bool asNew) {
     auto file = now().path;
     if (asNew || file.isEmpty()) {
         const auto name = now().name + (now().path.isEmpty() && !now().source.isEmpty() ? "（修改）" : "");
-        file = pickTarget("保存", folder() + "/" + name + ".edudoc", "PaperSmith 文档 (*.edudoc);;EE 文档 (*.wsd)");
+        file = pickTarget("保存", folder() + "/" + name + ".edudoc", "EduPaper 文档 (*.edudoc);;EE 文档 (*.wsd)");
         if (file.isEmpty()) return false;
         if (QFileInfo(file).suffix().isEmpty()) file += ".edudoc";
     }
@@ -1188,7 +1189,7 @@ bool MainWindow::write(const QString &file) {
         if (kind != "wsd") { QMessageBox::warning(this, "没有保存", error); return false; }
         box.exec();
         if (box.clickedButton() != other) return false;
-        const auto next = pickTarget("保存", QFileInfo(file).path() + "/" + QFileInfo(file).completeBaseName() + ".edudoc", "PaperSmith 文档 (*.edudoc)");
+        const auto next = pickTarget("保存", QFileInfo(file).path() + "/" + QFileInfo(file).completeBaseName() + ".edudoc", "EduPaper 文档 (*.edudoc)");
         return !next.isEmpty() && write(next);
     }
     // 盖掉的 .wsd 不是自己刚写的，先留一份。备份失败就不保存

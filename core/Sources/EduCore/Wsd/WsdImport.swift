@@ -557,8 +557,8 @@ struct WsdImport {
         func box(_ i: Int) -> [Inline] { content(boxes[i], style: style) }
         switch shape {
         case .fill:
-            // 线长看标志；本软件早先误写在末尾，标志留着默认的 30
-            return .fill(Double(o.flags == 30 ? o.value : o.flags) / 10, box(0))
+            // 线长看标志；本软件早先误写在末尾，标志留着默认的 30。末尾是 0 的也看标志（学科网出的卷子）
+            return .fill(Double(o.flags == 30 && o.value > 0 ? o.value : o.flags) / 10, box(0))
         case .fraction(let style): return .fraction(box(0), box(1), style)
         case .root(let hasIndex): return hasIndex ? .root(index: box(0), body: box(1)) : .root(index: nil, body: box(0))
         case .fence(let left, let right):
@@ -828,12 +828,12 @@ extension Document {
             } else if p.question == nil {
                 spaceLines = 1
             }
-            // 正文分成几格，格与格之间空出上下内边距；同一格里题与题之间空出试题间距。另起一页时都不空
+            // 正文分成几格，格与格之间空出上下内边距；同一格里题与题之间空出试题间距，和段前取大的（改 EE 的数值量过四种）。另起一页时都不空
             if i > 0, !p.startsPage {
                 if let a = source.origins[paragraphs[i - 1].id]?.cell, let b = source.origins[p.id]?.cell, a != b {
                     copy.paragraphs[i].style.before += source.cellGap
                 } else if p.kind == .questionTitle, paragraphs[i - 1].question != nil {
-                    copy.paragraphs[i].style.before += Double(styles.questionGap) / 10 * 72 / 25.4
+                    copy.paragraphs[i].style.before = max(p.style.before, Double(styles.questionGap) / 10 * 72 / 25.4)
                 }
             }
             let key = p.wsdLabelKey

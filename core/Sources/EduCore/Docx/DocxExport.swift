@@ -359,7 +359,7 @@ private final class DocxWriter {
             // 有偏移时从栏的左边算；居中、靠右的由页面宽度换算
             let edge = align == "left" ? 0 : columnWidth / (align == "center" ? 2 : 1)
             return anchor(picture, name: name, horizontal: ("column", edge + offset[0]), vertical: ("line", offset[1]),
-                          wrap: figure.wraps == true ? "<wp:wrapSquare wrapText=\"bothSides\"/>" : "<wp:wrapNone/>", isBehind: false)
+                          wrap: figure.wraps != true ? "<wp:wrapNone/>" : figure.beside == Figure.Beside.none ? "<wp:wrapTopAndBottom/>" : "<wp:wrapSquare wrapText=\"\(figure.beside?.rawValue ?? "bothSides")\"/>", isBehind: false)
         }
         let g = graphic(picture, name: name)
         // 图的中线对齐文字的中线，和本软件一致
@@ -536,7 +536,10 @@ private final class DocxWriter {
     private func block(_ p: Paragraph, _ setting: Setting) -> String {
         var p = p
         let known = styles[styleKey(p)], base = known?.style ?? ParagraphStyle()
-        let isOptions = p.content.first == .option
+        // 开头挂着的浮动图不算，导出时放进第一个选项里，仍然浮在旁边
+        let lead = Array(p.content.prefix { if case .figure(let name) = $0 { doc.figures[name]?.offset != nil } else { false } })
+        let isOptions = p.content.dropFirst(lead.count).first == .option
+        if isOptions { p.content = [.option] + lead + p.content.dropFirst(lead.count + 1) }
         p.style.after += setting.extraAfter
         if p.kind != .options || !isOptions { p.content = withoutEquals(p.content, p.style.tabs) }
         if let table = framed(p) { p.content = [.table(table)] }

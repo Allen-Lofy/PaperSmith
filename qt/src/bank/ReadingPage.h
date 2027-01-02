@@ -15,6 +15,7 @@ class QThread;
 class ReadingJobs;
 class QLineEdit;
 class QMenu;
+class QMimeData;
 class QScrollArea;
 class QToolButton;
 class QVBoxLayout;
@@ -33,6 +34,8 @@ public:
     void setBank(Bank *bank, const QString &subject, const QString &settings = {});
     /// 放进来几份卷子开始识别。几张图片合成一份；已经在资料里的不再复制
     void add(const QStringList &paths);
+    /// 从剪贴板数据粘贴文件、题目或截图入库
+    void paste(const QMimeData *data);
     /// 识别资料里的一份
     void begin(qint64 file);
     void showJob(qint64 job);
@@ -79,7 +82,6 @@ private:
     void acceptBatch();
     void acceptNext();
     QJsonObject intakeDefaults() const;
-    void paste();
     void setReading(const QString &key, const QJsonValue &value, bool again);
     void again(bool whole);
     void recrop(qint64 draft, int figure, const QRectF &rect);

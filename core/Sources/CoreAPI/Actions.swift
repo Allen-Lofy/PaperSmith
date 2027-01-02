@@ -260,6 +260,7 @@ extension Editor {
     func set(_ name: String, _ value: String) -> Bool {
         // 缩放只是告诉一声，正在组的字不受影响
         if name == "draw.zoom" { return setDrawing("zoom", value) }
+        if name == "paste.html" { return paste(html: value) }
         finishComposition()
         // 表单里的一行：form.哪一页.编号
         if name.hasPrefix("form.") {
@@ -285,6 +286,9 @@ extension Editor {
         case "questions.replace":
             let parts = value.split(separator: "\n", maxSplits: 1)
             return parts.count == 2 && Int(parts[0]).map { replace(question: $0, with: String(parts[1])) } ?? false
+        case "questions.settle":
+            let parts = value.split(separator: "\n", maxSplits: 1)
+            return parts.count == 2 && Int(parts[0]).map { settle(question: $0, source: String(parts[1])) } ?? false
         case "questions.score":
             let parts = value.split(separator: " "), list = parts.dropFirst().compactMap { Int($0) }
             return list.count == parts.count - 1 && Double(parts.first ?? "").map { score(questions: list, $0) } ?? false

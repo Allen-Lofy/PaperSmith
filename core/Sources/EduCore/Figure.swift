@@ -126,6 +126,9 @@ public struct Figure: Codable, Hashable, Sendable {
     public var isInFront: Bool?
     /// 靠右的浮动图，左边的文字绕着它排
     public var wraps: Bool?
+    /// 绕排时字只排在图的这一边，none 是两边都不排（上下型），nil 两边都排
+    public enum Beside: String, Codable, Sendable { case left, right, none }
+    public var beside: Beside?
     /// 画图时垫在下面的栅格，nil 为 EE 新画布的样子（线框，从左上角铺起）
     public var grid: FigureGrid?
     /// 从 .wsd 读来时有内容没能显示，改了会丢，所以不让改

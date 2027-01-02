@@ -187,7 +187,17 @@ extension StylingAndFileTests {
         guard case .table(let same)? = back.paragraphs[2].content.first else { return XCTFail() }
         XCTAssertEqual(same.cells[1].paragraphs[0].content, table.cells[1].paragraphs[0].content)
         XCTAssertEqual(same.cells.map { $0.paragraphs.map(\.style) }, table.cells.map { $0.paragraphs.map(\.style) })
-        // 手工写的，换行是 Windows 的，编号、版面都没写
+        XCTAssertTrue(text.hasPrefix("EduPaper 文档 格式2\n"), String(text.prefix(60)))
+        // 从题库来的题记着来源，没有的不写这一节
+        XCTAssertFalse(text.contains("题库来源"))
+        var bank = d
+        let marked = bank.paragraphs.indices.filter { bank.paragraphs[$0].question != nil }
+        XCTAssertFalse(marked.isEmpty)
+        for i in marked { bank.paragraphs[i].question!.source = "abc-1 23ef" }
+        let kept = try DocumentFile(bank, markup: markup).data(markup: markup)
+        XCTAssertTrue(String(decoding: kept, as: UTF8.self).contains("\n【题库来源】\n题1 \"abc-1 23ef\"\n"))
+        XCTAssertEqual(try DocumentFile.read(kept, markup: markup).paragraphs.map { $0.question?.source }, bank.paragraphs.map { $0.question?.source })
+        // 手工写的，软件还叫 PaperSmith 时的开头，换行是 Windows 的，编号、版面都没写
         let own = try DocumentFile.read(Data("PaperSmith 文档 格式2\r\n【正文】\r\n〔标题1〕集合\r\n\r\n〔题干 题1 二类〕求 $x^2$\r\n〔答案 题1 二类〕略\r\n".utf8), markup: markup)
         XCTAssertEqual(own.paragraphs.map(\.plainText), ["集合", "求 x²", "略"])
         XCTAssertEqual(own.paragraphs[1].question?.id, own.paragraphs[2].question?.id)
@@ -197,13 +207,13 @@ extension StylingAndFileTests {
         defer { ParagraphStyleTable.factory = factory }
         var big = ParagraphStyle(); big.size = 20
         ParagraphStyleTable.factory = [.init(feature: StyleFeature(kind: .body), style: ParagraphStyle()), .init(feature: StyleFeature(kind: .bigTitle), style: big)]
-        let plain = try DocumentFile.read(Data("PaperSmith 文档 格式2\n【正文】\n〔大标题〕集合\n〔正文〕略\n".utf8), markup: markup)
+        let plain = try DocumentFile.read(Data("EduPaper 文档 格式2\n【正文】\n〔大标题〕集合\n〔正文〕略\n".utf8), markup: markup)
         XCTAssertEqual(plain.paragraphs[0].style.size, 20)
         XCTAssertTrue(String(decoding: try DocumentFile(plain, markup: markup).data(markup: markup), as: UTF8.self).contains("〔大标题〕集合\n〔正文〕略\n"))
         var none = plain; none.styles.definitions = []
         XCTAssertTrue(try DocumentFile.read(DocumentFile(none, markup: markup).data(markup: markup), markup: markup).styles.definitions.isEmpty)
         for (line, why) in [("〔没有〕x", "没有"), ("正文", "〔段落种类〕"), ("〔正文 乱写〕x", "乱写"), ("〔正文〕x\n  样式 {\"size\": }", "第 4 行")] {
-            XCTAssertThrowsError(try DocumentFile.read(Data("PaperSmith 文档 格式2\n【正文】\n\(line)\n".utf8), markup: markup)) { XCTAssertTrue($0.localizedDescription.contains(why), $0.localizedDescription) }
+            XCTAssertThrowsError(try DocumentFile.read(Data("EduPaper 文档 格式2\n【正文】\n\(line)\n".utf8), markup: markup)) { XCTAssertTrue($0.localizedDescription.contains(why), $0.localizedDescription) }
         }
     }
 

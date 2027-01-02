@@ -9,8 +9,8 @@ BEGIN
   BEGIN
     BLOCK "080404B0"
     BEGIN
-      VALUE "FileDescription", "PaperSmith"
-      VALUE "ProductName", "PaperSmith"
+      VALUE "FileDescription", "EduPaper"
+      VALUE "ProductName", "EduPaper"
       VALUE "ProductVersion", "0.1"
     END
   END

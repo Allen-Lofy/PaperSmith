@@ -781,6 +781,44 @@ private slots:
         QVERIFY2(text().contains("|:--|--:|"), qPrintable(text()));
     }
 
+    /// 网页表格只在普通粘贴时转换，办公软件的剪贴板仍用 RTF。
+    void htmlTable() {
+        QMimeData data;
+        data.setText("备用文字");
+        const QString table = "<table><tr><th>函数</th><th>值</th></tr><tr><td>x</td><td>4</td></tr></table>";
+        data.setHtml("<p>片段之外</p><!--StartFragment --><p>结果如下</p>" + table + "<p>完</p><!--EndFragment--><p>片段之外</p>");
+        data.setData("text/rtf", R"({\rtf1\ansi {\b Office} RTF\par})");
+        window->paste(&data);
+        QVERIFY(core()->command("edit.selectAll"));
+        QVERIFY(core()->query("copy.fragment").contains("\"table\""));
+        const auto pasted = text();
+        QVERIFY(pasted.contains("结果如下") && pasted.contains("完"));
+        QVERIFY(!pasted.contains("片段之外"));
+        QVERIFY(core()->command("edit.undo"));
+        QCOMPARE(text(), "");
+
+        window->paste(&data, MainWindow::TextOnly);
+        QCOMPARE(text(), "备用文字");
+        window->run("file.new");
+        window->paste(&data, MainWindow::Original);
+        QCOMPARE(text(), "Office RTF");
+
+        const QStringList markers{
+            "<html xmlns:o='urn:schemas-microsoft-com:office:office'>",
+            "<div class='MsoNormal'>",
+            "<meta name='ProgId' content='Word.Document'>",
+            "<meta name='ProgId' content='Excel.Sheet'>",
+            "<meta name='Generator' content='WPS Office'>",
+            "<style>td{mso-number-format:General}</style>",
+        };
+        for (const auto &marker : markers) {
+            window->run("file.new");
+            data.setHtml(marker + "<!--StartFragment-->" + table + "<!--EndFragment-->");
+            window->paste(&data);
+            QCOMPARE(text(), "Office RTF");
+        }
+    }
+
     /// 几份文档各有各的内容和撤销；同一个文件不重复打开
     void documents() {
         view()->insert("第一份");
@@ -831,7 +869,7 @@ private slots:
         QVERIFY(offered.endsWith(".edudoc"));
         QVERIFY(!core()->state().isModified);
         const auto own = bytes("自己的.edudoc");
-        QVERIFY(own.startsWith(QByteArray("PaperSmith 文档 格式2")));
+        QVERIFY(own.startsWith(QByteArray("EduPaper 文档 格式2")));
         QVERIFY(own.contains("可以直接读"));
         view()->insert("，又改了");
         answer("交给别人.wsd");
@@ -849,7 +887,7 @@ private slots:
         view()->insert("甲");
         window->run("file.save");
         QCOMPARE(warnings, QStringList());
-        QVERIFY(bytes("交给别人.wsd") != old && !bytes("交给别人.wsd").startsWith("PaperSmith"));
+        QVERIFY(bytes("交给别人.wsd") != old && !bytes("交给别人.wsd").startsWith("EduPaper"));
     }
 
     /// 从菜单开始放：答案单击才出现，填空点中才出现；停在哪页，回来看哪页

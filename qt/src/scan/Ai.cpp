@@ -1,4 +1,5 @@
 #include "Ai.h"
+#include "../Platform.h"
 
 #include <QBuffer>
 #include <QDateTime>
@@ -56,13 +57,15 @@ QString appSupportDir() {
 }
 
 QString defaultSettingsPath() {
-    const QString env = qEnvironmentVariable("PAPERSMITH_AI_CONFIG").trimmed();
+    const QString env = qEnvironmentVariable("EDUPAPER_AI_CONFIG").trimmed();
     if (!env.isEmpty()) return env;
-    return appSupportDir() + QStringLiteral("/PaperSmith/AI.json");
+    return Platform::keepOld(appSupportDir() + "/EduPaper/AI.json", appSupportDir() + "/PaperSmith/AI.json");
 }
 
 QString defaultGeoSketchPath() {
-    return appSupportDir() + QStringLiteral("/GeoSketch/AI.json");
+    QString file;
+    for (const auto &app : Platform::sketchApps) if (file = appSupportDir() + "/" + app + "/AI.json"; QFileInfo::exists(file)) break;
+    return file;
 }
 
 bool readJsonObject(const QString &path, QJsonObject &out) {

@@ -155,7 +155,7 @@ ReadingPage::ReadingPage(QWidget *parent) : QWidget(parent) {
     side->setContentsMargins(0, 0, 1, 0);
     auto head = Parts::column(nullptr, 10, 6);
     auto pick = Parts::button("选卷子…", true, true);
-    pick->setToolTip("PDF、Word、照片、截图都行；几张照片会合成一份。也可以直接拖进来，或者粘贴截图");
+    pick->setToolTip("PDF、Word、照片、截图都行；几张照片会合成一份。也可以直接拖进来，或者粘贴题目、截图");
     connect(pick, &QToolButton::clicked, this, &ReadingPage::choose);
     auto pickFolder = Parts::button("选文件夹…", false, true);
     connect(pickFolder, &QToolButton::clicked, this, &ReadingPage::chooseFolder);
@@ -269,10 +269,10 @@ ReadingPage::ReadingPage(QWidget *parent) : QWidget(parent) {
     empty = new QWidget;
     auto center = Parts::column(empty, 40, 10);
     center->addStretch();
-    auto big = Parts::label("把卷子拖到这里：扫描件、照片、Word", "sheetTitle");
+    auto big = Parts::label("把卷子拖到这里，或直接粘贴题目、截图", "sheetTitle");
     big->setAlignment(Qt::AlignCenter);
     center->addWidget(big);
-    auto words = Parts::label("自动分出每一道题，公式、选项、配图都认好；学生写过的也行，手写的不会进来。\n答题纸自动跳过，班级姓名那一栏在本机先盖住，不发出去。\n\n扫描件和照片要发给你自己选的 AI 服务识别；Word、.wsd、.edudoc 在本机认，不联网。认出来的题对着原卷校对后才存进题库。", "caption");
+    auto words = Parts::label("扫描件、照片、Word、粘贴的题目都行，自动分出每一道题，公式、选项、配图都认好；学生写过的也行，手写的不会进来。\n答题纸自动跳过，班级姓名那一栏在本机先盖住，不发出去。\n\n扫描件和照片要发给你自己选的 AI 服务识别；Word、.wsd、.edudoc 和粘贴的题目在本机认，不联网。认出来的题对着原卷校对后才存进题库。", "caption");
     words->setAlignment(Qt::AlignCenter);
     center->addWidget(words);
     center->addStretch();
@@ -422,7 +422,7 @@ ReadingPage::ReadingPage(QWidget *parent) : QWidget(parent) {
     key(Qt::Key_Backspace, [this] { act("skip"); });
     key(Qt::Key_PageDown, [this] { showPage(at + 1); });
     key(Qt::Key_PageUp, [this] { showPage(at - 1); });
-    key(QKeySequence::Paste, [this] { paste(); });
+    key(QKeySequence::Paste, [this] { paste(QApplication::clipboard()->mimeData()); });
     later.setSingleShot(true);
     later.setInterval(60);
     connect(&later, &QTimer::timeout, this, &ReadingPage::refresh);

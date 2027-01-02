@@ -30,7 +30,7 @@ private:
     bool isTaken = false;
 };
 
-/// 编辑器左侧的“组卷”：这份文档里的大题和题目，能拖着换次序、填分值、换一题、拿掉；题库里出过的在下面提醒一句
+/// 编辑器左侧的“组卷”：这份文档里的大题和题目，能拖着换次序、填分值、换一题、拿掉；题库里出过的、放进来以后题库里改过的，在下面提醒一句
 class PaperPane : public QWidget {
     Q_OBJECT
 public:
@@ -47,7 +47,7 @@ public:
     void check();
     /// 换成同章节、同题型的另一道，没出过的、难度近的在前；接着按接着换
     void swap(int question);
-    /// 这份卷的和出过的并排看
+    /// 这份卷的和出过的、和题库里现在的并排看
     void compare(int question);
     PaperList *rows() const { return list; }
     QString note(int question) const { return hits.value(question).note; }
@@ -58,11 +58,13 @@ signals:
     void scored(const QList<int> &questions, double score);
     /// 第几道题换成题库里的哪一道
     void swapped(int question, qint64 id);
+    /// 第几道题不用跟着题库改，来源记成现在这一版
+    void settled(int question, const QString &source);
     void said(const QString &text);
     void wanted();
 private:
     /// 题库里和它一样的、很像的那道，和要提醒的话
-    struct Hit { qint64 same = 0, like = 0; QString note, where; bool operator==(const Hit &) const = default; };
+    struct Hit { qint64 same = 0, like = 0, changed = 0; QString note, where; bool operator==(const Hit &) const = default; };
     void drop();
     void menu(QPoint at);
     PaperList *list;

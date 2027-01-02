@@ -7,7 +7,9 @@ import CoreBase
 /// 表格、带颜色的字这类写不成标记的内容另起一行写“  内容 […]”。图形、样式表在正文后面，图片和附带的原文件在最后。
 /// 第 1 版是 JSON，照样能读。改格式时：加新的词和小节不用升版本，含义变了才升。
 struct DocumentText {
-    static let title = "PaperSmith 文档 格式", version = 2
+    static let title = "EduPaper 文档 格式", version = 2
+    /// 软件原来叫 PaperSmith，那时存的文件开头是这个
+    private static let titles = [title, "PaperSmith 文档 格式"]
     private static let help = "# 纯文本，可以直接改。〔〕里是段落种类和设置，后面是内容，公式写在 $ $ 里。图片和附件在最后。"
     /// 写进文件的词，和界面上的叫法分开，界面改了文件不变
     private static let kinds: [ParagraphKind: String] = [
@@ -29,8 +31,8 @@ struct DocumentText {
     }
 
     static func recognizes(_ data: Data) -> Bool {
-        let mark = Array(title.utf8), head = Array(data.prefix(mark.count + 3))
-        return head.starts(with: mark) || head.dropFirst(3).starts(with: mark) && head.starts(with: [0xEF, 0xBB, 0xBF])
+        let text = data.prefix(3).elementsEqual([0xEF, 0xBB, 0xBF]) ? data.dropFirst(3) : data
+        return titles.contains { text.starts(with: $0.utf8) }
     }
 
     // MARK: 样式和内容的短写法
@@ -151,12 +153,13 @@ struct DocumentText {
         if !file.name.isEmpty { out += "名称 " + JsonTree.quoted(file.name) + "\n" }
         out += "\n【正文】\n"
         let styles = Set(file.styles.definitions.map(\.feature.kind))
-        var questions: [UUID] = [], numbers: [UUID: Int] = [:], ids: [UUID] = []
+        var questions: [UUID] = [], numbers: [UUID: Int] = [:], ids: [UUID] = [], sources: [Int: String] = [:]
         for item in file.paragraphs {
             var words = [kinds[item.kind]!]
             if let q = item.question {
                 let n = numbers[q.id] ?? questions.count + 1
                 if n > questions.count { questions.append(q.id); numbers[q.id] = n }
+                if let source = q.source { sources[n] = source }
                 words += ["题\(n)", classes[q.class]!]
                 if q.breaksAfter == true { words.append("题后换页") }
                 if let mm = q.answerSpace { words.append("留空\(plainNumber(mm))") }
@@ -198,6 +201,7 @@ struct DocumentText {
             out += "〔" + words.joined(separator: " ") + "〕" + (i == main ? me.bases[i] : less(me.bases[i], than: me.bases[main])).line + "\n"
         }
         if !questions.isEmpty { out += "\n【题目编号】\n" + questions.map { $0.uuidString + "\n" }.joined() }
+        if !sources.isEmpty { out += "\n【题库来源】\n" + sources.keys.sorted().map { "题\($0) " + word(sources[$0]!) + "\n" }.joined() }
         if !ids.isEmpty { out += "\n【段落编号】\n" + ids.map { $0.uuidString + "\n" }.joined() }
         if let pictures = file.pictures, !pictures.isEmpty { out += "\n【图片】\n" + pictures.keys.sorted().map { JsonTree.quoted($0) + " " + pictures[$0]!.base64EncodedString() + "\n" }.joined() }
         if let wsd = file.wsd { out += "\n【原文件】\n" + wsd.base64EncodedString() + "\n" }
@@ -213,7 +217,8 @@ struct DocumentText {
         var lines = data.split(separator: 10, omittingEmptySubsequences: false).map { $0.last == 13 ? $0.dropLast() : $0 }
         if lines[0].starts(with: [0xEF, 0xBB, 0xBF]) { lines[0] = lines[0].dropFirst(3) }
         func text(_ n: Int) -> String { String(decoding: lines[n], as: UTF8.self) }
-        let number = Int(text(0).dropFirst(title.count).filter { $0 != " " }) ?? 0
+        let first = text(0), own = titles.first { first.hasPrefix($0) } ?? title
+        let number = Int(first.dropFirst(own.count).filter { $0 != " " }) ?? 0
         guard number > 0 else { throw Failure.notDocument }
         guard number <= version else { throw Failure.newerVersion(number) }
         func bad(_ n: Int, _ why: String) -> Failure { .damaged("第 \(n + 1) 行，\(why)") }
@@ -255,6 +260,11 @@ struct DocumentText {
         func ids(_ part: String) throws -> [UUID] { try filled(part).map { try UUID(uuidString: text($0).trimmed()).orThrow(bad($0, "编号不对")) } }
         var questions = try ids("题目编号"), paragraphs: [DocumentFile.Item] = []
         let known = try ids("段落编号"), body = filled("正文"), start = Array("〔".utf8)
+        var sources: [UUID: String] = [:]
+        for n in filled("题库来源") {
+            let part = text(n).trimmed().split(separator: " ", maxSplits: 1)
+            if part.count == 2, let q = Int(part[0].dropFirst()), questions.indices.contains(q - 1) { sources[questions[q - 1]] = (try? JsonTree.parse(Array(part[1].utf8)))?.text ?? String(part[1]) }
+        }
         var at = body.startIndex
         while at < body.endIndex {
             let n = body[at]
@@ -263,6 +273,7 @@ struct DocumentText {
             for w in words where w.hasPrefix("题") { if let q = Int(w.dropFirst()), q > questions.count, q < 100_000 { questions += (questions.count..<q).map { _ in UUID() } } }
             var item = try item(words, questions, known) { bad(n, $0) }
             item.text = rest
+            if let id = item.question?.id { item.question?.source = sources[id] }
             var next = at + 1
             var extra: [(String, Int)] = []
             // 连同里面的空行，属于这一段的各行

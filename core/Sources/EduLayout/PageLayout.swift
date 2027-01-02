@@ -763,6 +763,15 @@ public struct LayoutEngine {
             return best
         }
 
+        /// 行底的空白允许与配图重叠，按这一段字号的文字下沿判断是否绕排
+        private func settledText(_ p: Paragraph) -> Obstacles {
+            guard doc.source != nil, !taken.areas.isEmpty else { return taken }
+            let size = p.style.size, text = Box(ascent: Rise.standard.ascent * size, descent: Rise.standard.descent * size)
+            var out = taken
+            out.textBottom = text.placement(in: p.style).baseline + text.descent
+            return out
+        }
+
         /// 把浮动的图放到页面上，放不下时留给下一页。isPlaced 表示绕排的地方已经让出来了
         private mutating func hang(_ ops: [Op], x: CGFloat, top: CGFloat, height: CGFloat, area: Obstacles.Area?, isPlaced: Bool = false, anchorY: CGFloat? = nil, inCellAt cellOrigin: CGPoint? = nil, floatKey: PlacedFloatKey? = nil) {
             if let cellOrigin, case .figure(let name, _) = ops.first,
@@ -826,7 +835,7 @@ public struct LayoutEngine {
             y += LayoutEngine.gridded(p.style.before)
             if boxed, !sameBox(previous, i) { y += padTop }
             // 选项的上下多空一些，连着的几段选项之间不空（在 EE 里看过）
-            func isOptions(_ i: Int?) -> Bool { i.map { doc.paragraphs[$0].kind == .options } ?? false }
+            func isOptions(_ i: Int?) -> Bool { i.map { doc.paragraphs[$0].kind == .options || engine.startsWithOption(doc.paragraphs[$0]) } ?? false }
             // EE 的试题间距只作用在题内的选项段。正文里的独立选项没有这段空。
             let optionMargin = doc.source != nil && p.question == nil ? 0 : engine.metrics.optionMargin
             if isOptions(i), !isOptions(previous) { y += optionMargin }
@@ -841,11 +850,35 @@ public struct LayoutEngine {
             }
             let paraStartY = y
             var floatOcc = 0
+            /// 每幅绕排的图从段内多高的地方量起：EE 排到图所在的那一行才放图，再重排这一行，所以取放图以前那一行的顶端
+            var anchors: [Int: CGFloat] = [:]
+            func anchorTop(_ occurrence: Int) -> CGFloat? {
+                guard p.content.first.map({ engine.isFloating($0) }) != true || occurrence > 0 else { return 0 }
+                let number = engine.numbers[p.id], size = p.style.size, wide = columnWidth
+                var laid = engine.cachedLines(p, number: number, room: wide)
+                if !taken.areas.isEmpty {
+                    let taken = settledText(p), whole = engine.wholeWidth(p)
+                    laid = engine.cachedLines(p, number: number, room: wide) { taken.room(at: paraStartY + $0, size: size, width: wide, whole: whole) }
+                }
+                var top: CGFloat = 0
+                for (n, line) in laid.lines.enumerated() {
+                    top += laid.clearance[n] ?? 0
+                    let height = line.height(in: p.style)
+                    // 排到下一页去的，等排到那一行再放
+                    if paraStartY + bodyOffset + top + height > content.maxY + 0.01 { return nil }
+                    if line.floats.contains(where: { $0.occurrence == occurrence }) { return top }
+                    top += height
+                }
+                return 0
+            }
             for case .figure(let name) in p.content {
                 guard let figure = engine.figures[name], figure.offset != nil else { continue }
                 let key = PlacedFloatKey(paragraph: i, name: name, occurrence: floatOcc)
                 floatOcc += 1
                 guard !pinnedFloats.contains(key) else { continue }
+                guard figure.wraps == true, let anchor = anchorTop(key.occurrence) else { continue }
+                anchors[key.occurrence] = anchor
+                let anchorY = paraStartY + anchor
                 let leftEdge = p.style.leftIndent * p.style.size, rightEdge = columnWidth - p.style.rightIndent * p.style.size
                 guard let area = engine.floatArea(of: figure, name: name, left: leftEdge, right: rightEdge) else { continue }
                 let exact = doc.source != nil ? engine.exactWsdSolidRect(for: name, figure: figure) : nil
@@ -857,8 +890,8 @@ public struct LayoutEngine {
                 let x = side + (figure.offset?[0] ?? 0)
                 if doc.source != nil {
                     let dy = figure.offset?[1] ?? 0
-                    let place = settledWsdFloat(anchorY: paraStartY, dy: dy, height: effH)
-                    let origTop = content.minY + bodyOffset + (paraStartY - content.minY) + dy + pointsPerMM
+                    let place = settledWsdFloat(anchorY: anchorY, dy: dy, height: effH)
+                    let origTop = content.minY + bodyOffset + (anchorY - content.minY) + dy + pointsPerMM
                     if abs(place.figTop - origTop) > 0.5, doc.page.keepsQuestions { overflows = true }
                     isCarried = place.isCarried
                     movedArea = area.moved(place.figTop - bodyOffset)
@@ -876,7 +909,7 @@ public struct LayoutEngine {
                     let size = CGFloat(p.style.size)
                     let textBox = Box(ascent: Rise.standard.ascent * size, descent: Rise.standard.descent * size)
                     let textTopOffset = textBox.placement(in: p.style).baseline - max(textBox.ascent, size * 0.86)
-                    let origTop = paraStartY + textTopOffset + (figure.offset?[1] ?? 0)
+                    let origTop = anchorY + textTopOffset + (figure.offset?[1] ?? 0)
                     let place = settled(origTop, height: figure.height)
                     if place.top != origTop, doc.page.keepsQuestions { overflows = true }
                     isCarried = place.isCarried
@@ -899,14 +932,12 @@ public struct LayoutEngine {
                     taken.areas.append(movedArea)
                 }
             }
-            // 行底的空白允许与配图重叠，先按当前字号的文字下沿判断是否绕排。
-            if doc.source != nil, !taken.areas.isEmpty {
-                let size = p.style.size
-                let text = Box(ascent: Rise.standard.ascent * size, descent: Rise.standard.descent * size)
-                taken.textBottom = text.placement(in: p.style).baseline + text.descent
-            }
+            taken = settledText(p)
             // 图和栏一样宽时，字排到图下面去；表格不绕排，和图碰上时也放到下面
+            let unpushed = y
             if taken.isBlocked(at: y, size: p.style.size, width: columnWidth) || p.hasTable && taken.touches(engine.cachedLines(p, number: nil, room: columnWidth).tableSpan, at: y, size: p.style.size) { y = max(y, taken.bottom(at: y, size: p.style.size) + (p.hasTable ? Obstacles.gap : 0)) }
+
+            let pushed = y - unpushed
 
             // 选项不能分成左右两截
             let whole = taken.areas.isEmpty ? nil : engine.wholeWidth(p)
@@ -927,11 +958,34 @@ public struct LayoutEngine {
             }
             if let notice = laid.notice { out.notices.append(LayoutNotice(paragraph: i, text: notice)) }
 
+            var hasBroken = false
+            /// 画出挂在第 n 行的浮动图
+            func hangFloats(of line: Box, _ n: Int, base: CGFloat) {
+                // 和 .wsd 一样，浮动图从文字的顶端量起，不含行距；首行若被本段自身宽图推下，WSD 锚点仍取推前原位
+                let baseline = y + bodyOffset + base, left = minX + room(at: y).left
+                let textTop = baseline - max(line.ascent, p.style.size * 0.86)
+                if line.tableRow != nil {
+                    for float in line.floats {
+                        hang(isBlank ? [] : float.ops, x: float.origin.x, top: float.origin.y, height: float.height, area: nil, isPlaced: true, inCellAt: CGPoint(x: left, y: y + bodyOffset))
+                    }
+                } else {
+                    for float in line.floats {
+                        let key: PlacedFloatKey? = if case .figure(let name, _) = float.ops.first {
+                            PlacedFloatKey(paragraph: i, name: name, occurrence: float.occurrence)
+                        } else { nil }
+                        if let key, pinnedFloats.contains(key) { continue }
+                        // 换过页的从现在这一行量，还没给它让过地方
+                        let known = hasBroken && n > 0 ? nil : anchors[float.occurrence], anchorY = known.map { paraStartY + $0 } ?? (n == 0 ? paraStartY : y)
+                        hang(isBlank ? [] : float.ops, x: float.origin.x, top: textTop - (known == nil || hasBroken ? 0 : y - anchorY) + float.origin.y, height: float.height, area: float.area, isPlaced: known != nil, anchorY: anchorY, floatKey: key)
+                    }
+                }
+            }
             var panelTop: CGFloat?
             var n = 0, marks = isBlank ? [] : marks(in: p)
             while n < laid.lines.count {
                 defer { n += 1 }
                 y += laid.clearance[n] ?? 0
+                var hasHung = false
                 var line = laid.lines[n], (height, base, blank) = line.fullPlacement(in: p.style)
                 // 不超过半页的表格行不拆开
                 let need = line.tableRow.map { $0.height <= content.height / 2 ? max($0.height, height) : height } ?? height
@@ -947,9 +1001,12 @@ public struct LayoutEngine {
                     y + need > bottom + 0.01
                 }
                 if isOver, y > content.minY {
+                    // 被自己的图推到页底放不下时，图留在这一页，只把字挪到下一页（在 EE 里试过）
+                    if n == 0, pushed > 0, line.tableRow == nil { hangFloats(of: line, n, base: base); hasHung = true }
                     if let panelTop { closePanel(i, from: panelTop, to: y) }
                     panelTop = nil
                     newRegion()
+                    hasBroken = true
                     // 因“与下段同页”挪到页首的，EE 仍留段前距；自然换页的不留（出书模板第 3、5、8 页）
                     if n == 0, p.keepsNext { y += LayoutEngine.gridded(p.style.before) }
                     if boxed { y += padTop }
@@ -966,6 +1023,7 @@ public struct LayoutEngine {
                         if again.lines.count > n {
                             laid = again
                             line = laid.lines[n]
+                            y += laid.clearance[n] ?? 0
                         }
                     }
                     // 换页后的第一行上面没有东西可收
@@ -982,22 +1040,7 @@ public struct LayoutEngine {
                     spots: line.spots.map { $0.moved(left, baseline) },
                     ops: isBlank ? [] : line.ops.map { $0.moved(left, baseline) } + LayoutEngine.rowLine(p.style, from: minX, to: minX + columnWidth, y: y + bodyOffset + height),
                     zones: line.zones.map { $0.moved(left, baseline) }))
-                // 和 .wsd 一样，浮动图从文字的顶端量起，不含行距；首行若被本段自身宽图推下，WSD 锚点仍取推前原位
-                let textTop = baseline - max(line.ascent, p.style.size * 0.86)
-                let floatAnchorY = n == 0 ? paraStartY : y
-                if line.tableRow != nil {
-                    for float in line.floats {
-                        hang(isBlank ? [] : float.ops, x: float.origin.x, top: float.origin.y, height: float.height, area: nil, isPlaced: true, inCellAt: CGPoint(x: left, y: y + bodyOffset))
-                    }
-                } else {
-                    for float in line.floats {
-                        let key: PlacedFloatKey? = if case .figure(let name, _) = float.ops.first {
-                            PlacedFloatKey(paragraph: i, name: name, occurrence: float.occurrence)
-                        } else { nil }
-                        if let key, pinnedFloats.contains(key) { continue }
-                        hang(isBlank ? [] : float.ops, x: float.origin.x, top: textTop + float.origin.y, height: float.height, area: float.area, isPlaced: true, anchorY: floatAnchorY, floatKey: key)
-                    }
-                }
+                if !hasHung { hangFloats(of: line, n, base: base) }
                 y += height
                 isFresh = false
                 notes += foot
@@ -1097,7 +1140,7 @@ public struct LayoutEngine {
         let isAutomatic = p.style.ornament != nil && wsdSource?.isAutomaticLabel(p) == true
         let head = numberBox(of: p, number ?? "", room: width(0, 0) - (isAutomatic ? 0 : left), indent: isAutomatic ? 0 : left + p.style.firstLineIndent * size)
 
-        if p.content.first == .option { return optionLines(p, setter: setter, left: left, width: width, column: column.map { ($0.width - right, $0.left, $0.clearance) }) }
+        if startsWithOption(p) { return optionLines(p, setter: setter, left: left, width: width, column: column.map { ($0.width - right, $0.left, $0.clearance) }) }
 
         let pieces = pieces(of: p.content, setter: setter, size: size, maxWidth: width(0, 0) - left)
         var lines: [Box] = [], offset: CGFloat = 0, i = 0, floatOccurrence = 0
@@ -1109,7 +1152,13 @@ public struct LayoutEngine {
         let numberX = firstIndent + (p.style.numberFormat.align == .center ? spare / 2 : p.style.numberFormat.align == .right ? spare : 0)
         // 段首的全角左括号从文字该开始的地方往左收半格，有没有编号都一样，折到行首的不收（在 EE 里试了五种括号、五种编号和缩进）
         let opening = trimsOpening(p) ? size / 2 : 0
+        var clearance: [Int: CGFloat] = [:]
         while i < pieces.count || lines.isEmpty {
+            // 这一行整个被图占了，排到图下面去
+            if let drop = column?.clearance(offset), drop > 0 {
+                clearance[lines.count] = drop
+                offset += drop
+            }
             let isFirst = lines.isEmpty
             var start: CGFloat
             if isFirst, head.width > 0, isFree {
@@ -1214,9 +1263,7 @@ public struct LayoutEngine {
                     spots.append(MathTypesetter.spot(offset, x: x, size: size))
                     // 绕排时这一行变窄，图仍以整栏为准
                     let edge: CGFloat = figure.wraps == true ? column.map { $0.width - right } ?? width(0, .greatestFiniteMagnitude) : limit
-                    let side: CGFloat = figure.side == .center ? (left + edge) / 2 : figure.side == .right ? edge : left
-                    let effH: CGFloat = exactWsdSolidRect(for: name, figure: figure)?.height ?? CGFloat(figure.height)
-                    floats.insert(.init(ops: ops(of: figure, name: name, style: p.style), origin: CGPoint(x: side + (figure.offset?[0] ?? 0), y: figure.offset?[1] ?? 0), height: effH, area: floatArea(of: figure, name: name, left: left, right: edge), occurrence: floatOccurrence), at: figure.isInFront == true ? floats.count : under)
+                    floats.insert(float(figure, name, p.style, left: left, right: edge, occurrence: floatOccurrence), at: figure.isInFront == true ? floats.count : under)
                     floatOccurrence += 1
                     if figure.isInFront != true { under += 1 }
                     i += 1
@@ -1358,7 +1405,7 @@ public struct LayoutEngine {
         }
         if let last = lines.last?.tableRow, last.height >= 0 { lines[lines.count - 1].spots.append(MathTypesetter.spot(p.content.length, x: lines[lines.count - 1].width, size: size).lowered(to: lines[lines.count - 1].descent)) }
         let isTooWide = lines.contains { $0.width > width(0, 0) + 1 && $0.tableRow == nil }
-        return Lines(lines: lines, notice: isTooWide ? "有内容比版心还宽" : nil)
+        return Lines(lines: lines, notice: isTooWide ? "有内容比版心还宽" : nil, clearance: clearance)
     }
 
     private func numberBox(of p: Paragraph, _ number: String, room: CGFloat? = nil, indent: CGFloat = 0) -> Box {
@@ -1530,7 +1577,14 @@ public struct LayoutEngine {
             plan = planAt(drop)
         }
         let (options, letters, atoms, columns, notice) = (plan.options, plan.letters, plan.atoms, plan.columns, plan.notice)
-        if p.content.contains(.tab), p.style.tabs.isEmpty, column == nil,
+        // 挂在这一段的浮动图都从第一行量，下层的在前面
+        var floats: [Box.Float] = [], under = 0
+        for (n, name) in p.content.compactMap({ if case .figure(let name) = $0, isFloating($0) { name } else { nil } }).enumerated() {
+            let figure = figures[name]!, edge = figure.wraps == true ? column?.width ?? width(0, .greatestFiniteMagnitude) : width(0, 0)
+            floats.insert(float(figure, name, p.style, left: left, right: edge, occurrence: n), at: figure.isInFront == true ? floats.count : under)
+            if figure.isInFront != true { under += 1 }
+        }
+        if p.content.contains(.tab), p.style.tabs.isEmpty, column == nil, floats.isEmpty,
            let lines = tabbedOptions(plan, setter: setter, size: size, gap: gap, indent: indent,
                                      columns: p.optionColumns ?? defaultOptionColumns, full: full) {
             return lines
@@ -1539,6 +1593,10 @@ public struct LayoutEngine {
         let cell = (full - (plan.grid > 1 ? metrics.optionReserve : 0)) / CGFloat(plan.grid)
 
         for start in stride(from: 0, to: options.count, by: columns) {
+            if width(lines.count, offset) <= size, let drop = column?.clearance(offset), drop > 0 {
+                clearance[lines.count, default: 0] += drop
+                offset += drop
+            }
             // 后续项遇到不可拆分的长公式，标号留在原行，公式在图下接排。
             var continued = false
             if columns == 1, start > 0, let first = atoms[start].first,
@@ -1592,6 +1650,11 @@ public struct LayoutEngine {
             offset += row.reduce(0) { $0 + $1.height(in: p.style) }
             lines += row
         }
+        if !floats.isEmpty {
+            lines[0].floats = floats
+            // 光标能停在挂着的图和第一个选项之间
+            lines[0].spots += (0..<options[0].base).filter { _ in p.content.first != .option }.map { MathTypesetter.spot($0, x: inset(0), size: size) }
+        }
         return Lines(lines: lines, notice: notice, clearance: clearance)
     }
 
@@ -1641,9 +1704,20 @@ public struct LayoutEngine {
         return optionPlan(p, setter: setter(for: p.style, hex: p.style.color), room: room, full: room).columns
     }
 
+    /// 浮动图相对这一行放在哪里，left、right 是量位置用的两边
+    private func float(_ figure: Figure, _ name: String, _ style: ParagraphStyle, left: CGFloat, right: CGFloat, occurrence: Int) -> Box.Float {
+        let side: CGFloat = figure.side == .center ? (left + right) / 2 : figure.side == .right ? right : left
+        return .init(ops: ops(of: figure, name: name, style: style), origin: CGPoint(x: side + (figure.offset?[0] ?? 0), y: figure.offset?[1] ?? 0),
+                     height: exactWsdSolidRect(for: name, figure: figure)?.height ?? CGFloat(figure.height), area: floatArea(of: figure, name: name, left: left, right: right), occurrence: occurrence)
+    }
+    /// 图放在段落旁边，不占文字里的位置
+    private func isFloating(_ inline: Inline) -> Bool { if case .figure(let name) = inline { figures[name]?.offset != nil } else { false } }
+    /// 从选项开始的段落。开头挂着的浮动图不算
+    private func startsWithOption(_ p: Paragraph) -> Bool { p.content.first { !isFloating($0) } == .option }
+
     /// 选项段落排在图的哪一边，看第一个选项的字母和开头不能拆的一块放不放得下
     func wholeWidth(_ p: Paragraph) -> Obstacles.Whole? {
-        guard p.content.contains(.option) else { return nil }
+        guard startsWithOption(p) else { return nil }
         let plan = optionPlan(p, setter: setter(for: p.style, hex: p.style.color), room: .infinity, full: .infinity), size = CGFloat(p.style.size)
         return .init(width: (plan.letters.first?.width ?? 0) + (plan.atoms.first?.first?.box.width ?? 0), indent: (p.style.leftIndent + p.style.firstLineIndent) * size)
     }
@@ -1653,7 +1727,8 @@ public struct LayoutEngine {
         var options: [(base: Int, content: [Inline])] = [], position = 0
         for inline in p.content {
             position += inline.length
-            if inline == .option { options.append((position, [])) } else { options[options.count - 1].content.append(inline) }
+            // 第一个选项前面只有挂着的浮动图，见 startsWithOption
+            if inline == .option { options.append((position, [])) } else if !options.isEmpty { options[options.count - 1].content.append(inline) }
         }
         let letters = options.indices.map { n in
             var box = setter.box([.text(NumberFormat(numerals: .letter, suffix: ".").text(n + 1), .normal)], size: size).withoutSpots()
@@ -1666,7 +1741,15 @@ public struct LayoutEngine {
             }
             return box
         }
-        let atoms = options.map { setter.atoms($0.content, size: size, base: $0.base) }
+        // 浮动图另外画，不占格子
+        let atoms = options.map { option in
+            var base = option.base, out: [MathTypesetter.Atom] = []
+            for part in option.content.split(omittingEmptySubsequences: false, whereSeparator: isFloating) {
+                out += setter.atoms(Array(part), size: size, base: base)
+                base += part.reduce(0) { $0 + $1.length } + 1
+            }
+            return out
+        }
 
         /// 每项在这个列数下能不能放进自己的格子：一行放下，或者至少最大的整块放得下
         /// 不是末列的，内容加最小空不超过格子；末列右边也要留出最小空，
@@ -1886,8 +1969,10 @@ public struct LayoutEngine {
                             if !isBlank { laid.floats.append((float.ops, float.origin.x, figTop, float.height)) }
                             if float.area != nil { laid.figures.append(figTop...(figTop + float.height + Obstacles.gap)) }
                         } else {
-                            nested.ops += float.ops.map { $0.moved(float.origin.x - left, float.origin.y + textTop - base) }
-                            if float.area != nil { laid.figures.append((y + textTop + float.origin.y)...(y + textTop + float.origin.y + float.height + Obstacles.gap)) }
+                            // 第一行被自己的图推下去时，图仍从原来的地方量
+                            let pushed = index == 0 ? y - cellParaY : 0
+                            nested.ops += float.ops.map { $0.moved(float.origin.x - left, float.origin.y + textTop - base - pushed) }
+                            if float.area != nil { laid.figures.append((y - pushed + textTop + float.origin.y)...(y - pushed + textTop + float.origin.y + float.height + Obstacles.gap)) }
                         }
                     }
                     nested.ops += Self.rowLine(p.style, from: -left, to: room - left, y: height - base)
@@ -2063,7 +2148,7 @@ public struct LayoutEngine {
         if let exact = exactWsdSolidRect(for: name, figure: figure),
            figure.wraps == true, let offset = figure.offset {
             let x = (figure.side == .right ? right : figure.side == .center ? (left + right) / 2 : left) + offset[0]
-            return Obstacles.Area(span: (x - Obstacles.gap)...(x + exact.width + Obstacles.gap),
+            return Obstacles.Area(span: Obstacles.span(x - Obstacles.gap, x + exact.width + Obstacles.gap, figure.beside),
                                   top: -Obstacles.gap, bottom: exact.height + Obstacles.gap)
         }
         return Obstacles.area(of: figure, left: left, right: right)

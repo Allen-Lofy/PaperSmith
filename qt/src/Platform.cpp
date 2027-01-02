@@ -107,16 +107,15 @@ private:
 /// 一直留到程序结束，不销毁：它销毁时要找 Qt 的窗口系统，静态变量那时窗口系统已经没了，退出会崩
 void Platform::shareClipboardFormats() {
 #ifdef Q_OS_WIN
-    static const auto sketch = new ClipboardFormat(sketchType, L"GeoSketch Objects");
+    for (const auto &app : sketchApps) new ClipboardFormat(sketchType, qUtf16Printable(app + " Objects"));
     static const auto rtf = new ClipboardFormat(rtfType, L"Rich Text Format", ClipboardFormat::TrimZeros);
     static const auto wsd = new ClipboardFormat(wsdType, L"SDE Text", ClipboardFormat::Binary);
 #else
-    static const auto sketch = new ClipboardFormat(sketchType, "local.geosketch.objects");
+    for (const auto &app : sketchApps) new ClipboardFormat(sketchType, "local." + app.toLower() + ".objects");
     static const auto rtf = new ClipboardFormat(rtfType, "public.rtf");
     // 在 Wine 里运行的 EduEditer 用“org.winehq.registered.SDE Text”这个名字。它不合 UTI 的写法，系统换算成下面这个，两边都认
     static const auto wsd = new ClipboardFormat(wsdType, "dyn.ah62d4rv4gu8086xhf350w5xfrb2w66xfq7y1g7dfsmw0kpwxkvcwazdftb4a");
 #endif
-    Q_UNUSED(sketch)
     Q_UNUSED(rtf)
     Q_UNUSED(wsd)
 }
@@ -124,18 +123,21 @@ void Platform::shareClipboardFormats() {
 bool Platform::openSketch(const QString &file) {
 #ifdef Q_OS_WIN
     const auto path = QDir::toNativeSeparators(file);
-    // 装的时候可以不勾文件关联，所以先从安装记录里找程序；解压直接用的，看关联指着哪个程序
-    auto installed = QSettings("HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\GeoSketch", QSettings::NativeFormat).value("DisplayIcon").toString();
-    if (!QFileInfo(installed).isFile()) {
-        const auto command = QSettings("HKEY_CURRENT_USER\\Software\\Classes\\GeoSketch.Sketch\\shell\\open\\command", QSettings::NativeFormat).value(".").toString();
-        installed = command.section('"', 1, 1);
+    for (const auto &app : sketchApps) {
+        // 装的时候可以不勾文件关联，所以先从安装记录里找程序；解压直接用的，看关联指着哪个程序
+        auto installed = QSettings("HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\" + app, QSettings::NativeFormat).value("DisplayIcon").toString();
+        if (!QFileInfo(installed).isFile()) {
+            const auto command = QSettings("HKEY_CURRENT_USER\\Software\\Classes\\" + app + ".Sketch\\shell\\open\\command", QSettings::NativeFormat).value(".").toString();
+            installed = command.section('"', 1, 1);
+        }
+        if (QFileInfo(installed).isFile()) return QProcess::startDetached(installed, {path});
     }
-    if (QFileInfo(installed).isFile()) return QProcess::startDetached(installed, {path});
     return reinterpret_cast<INT_PTR>(ShellExecuteW(nullptr, L"open", path.toStdWString().c_str(), nullptr, nullptr, SW_SHOWNORMAL)) > 32;
 #else
-    return QProcess::execute("/usr/bin/open", {"-b", "local.geosketch", file}) == 0;
+    return std::any_of(sketchApps.begin(), sketchApps.end(), [&](const QString &app) { return QProcess::execute("/usr/bin/open", {"-b", "local." + app.toLower(), file}) == 0; });
 #endif
 }
+
 
 int Platform::joinTitleBar(QWidget *window) {
 #ifdef Q_OS_MACOS

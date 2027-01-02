@@ -73,6 +73,8 @@ public struct QuestionRef: Codable, Hashable, Sendable {
     public var breaksAfter = false
     /// 学生卷里题后留的答题空间，毫米
     public var answerSpace = 0.0
+    /// 从题库哪一道、哪一版来的，由题库写、题库认（Bank::source），这里只带着。没有的是自己写的
+    public var source: String?
     public init(id: UUID = UUID(), category: QuestionClass) {
         self.id = id
         self.category = category

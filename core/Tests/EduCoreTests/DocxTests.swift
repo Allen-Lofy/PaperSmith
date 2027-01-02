@@ -76,6 +76,19 @@ final class DocxTests: CoreTestCase {
         XCTAssertFalse(try xml().contains("<w:sz "))
     }
 
+    /// 选项段开头挂着的图放进第一个选项；上下型、只排一边写成 Word 里对应的环绕
+    func testWraps() throws {
+        for (beside, tag) in [(Figure.Beside.none, "<wp:wrapTopAndBottom/>"), (.left, "wrapText=\"left\""), (nil, "wrapText=\"bothSides\"")] as [(Figure.Beside?, String)] {
+            var d = document([paragraph("", .stem) { $0.content = [.figure("图")] + ["30", "50", "60", "75"].flatMap { [Inline.option, .text($0, .normal)] } }])
+            var f = Figure(width: 60, height: 40, shapes: [.init(kind: .rect, points: [[3, 3], [57, 37]])])
+            (f.offset, f.side, f.wraps, f.beside) = ([10, 2], .left, true, beside)
+            d.figures["图"] = f
+            let xml = try body(d, parts: WordParts(picture: { _, _ in .init(data: Data([1, 2, 3]), width: 60, height: 40) }))
+            XCTAssertTrue(xml.contains(tag), tag)
+            for text in ["A.", "B.", "C.", "D.", "75"] { XCTAssertEqual(xml.components(separatedBy: ">" + text).count, 2, text) }
+        }
+    }
+
     func testStudentEdition() throws {
         let d = document([paragraph("", .stem) { $0.content = [.text("填空", .normal), .fill(6, [.text("甲乙", .normal)]), .text("和", .normal), .fill(6, [.fraction([.text("7", .math)], [.text("9", .math)])]), .choice("C")] }, paragraph("答案文字", .answer), paragraph("解析文字", .analysis)])
         let teacher = try body(d), student = try body(d, .student)

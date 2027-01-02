@@ -60,7 +60,7 @@ Bank::Bank(const QString &folder) : root(folder) {
     const int v = version(folder);
     // 不能直接升级，旧版还要用它
     if (v > 0 && v <= oldVersion) fail("这是旧版 PaperSmith 的题库，新版不能用。换个文件夹新建一个");
-    if (v > int(migrations().size())) fail(QString("这个题库是更新版本的 PaperSmith 建的（结构第 %1 版），请先升级 PaperSmith").arg(v));
+    if (v > int(migrations().size())) fail(QString("这个题库是更新版本的 EduPaper 建的（结构第 %1 版），请先升级 EduPaper").arg(v));
     for (auto dir : {"assets", "types", "资料"}) if (!QDir(root).mkpath(dir)) fail("建不了文件夹：" + QDir(root).filePath(dir));
     lock = locked(root);
     db = connect(QDir(root).filePath(file));

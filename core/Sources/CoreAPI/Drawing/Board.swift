@@ -240,12 +240,12 @@ extension Editor {
 
     // MARK: 摆放
 
-    /// 图和文字怎么排。前四种和 EE 的“浮动环绕”“嵌入居中”对应
-    enum FigureLayout: String, CaseIterable { case right, left, center, inline, free }
+    /// 图和文字怎么排。band 是上下型：图挂在原处，两边不排字。其余除了 free 和 EE 的“浮动环绕”“嵌入居中”对应
+    enum FigureLayout: String, CaseIterable { case right, left, band, center, inline, free }
 
     var figureLayout: FigureLayout? {
         guard let figure = activeFigure, let name = session.board?.name else { return nil }
-        if figure.offset != nil { return figure.wraps != true ? .free : figure.side == .left ? .left : .right }
+        if figure.offset != nil { return figure.wraps != true ? .free : figure.beside == Figure.Beside.none ? .band : figure.side == .left ? .left : .right }
         return document.paragraphs.contains { $0.style.align == .center && $0.content == [.figure(name)] } ? .center : .inline
     }
 
@@ -265,9 +265,10 @@ extension Editor {
 
     /// 把整幅图放到页面上，origin 是画布左上角的页面坐标。排在文字里的图从此变成浮动的，文字给它让开；
     /// wraps 为 false 时浮在文字上面。图跟着旁边的那一段走
-    func moveFigure(to origin: CGPoint, page: Int, wraps: Bool? = nil, snaps: Bool = true, merging key: String? = nil) {
+    func moveFigure(to origin: CGPoint, page: Int, wraps: Bool? = nil, beside: Figure.Beside? = nil, snaps: Bool = true, merging key: String? = nil) {
         guard let board = session.board, var figure = editableFigure else { return }
         if let wraps = wraps ?? (figure.offset == nil ? true : nil) { (figure.wraps, figure.isInFront) = wraps ? (true, nil) : (nil, true) }
+        if let beside { figure.beside = beside } else if figure.wraps != true || wraps != nil { figure.beside = nil }
         // 画布先收到图形四周 1 毫米，图形在页面上的位置不变
         figure.offset = [0, 0]
         figure.grid = activeGrid
@@ -325,13 +326,14 @@ extension Editor {
         var y = place.frame.minY
         switch kind {
         case .free: moveFigure(to: place.frame.origin, page: place.page, wraps: false)
+        case .band: moveFigure(to: place.frame.origin, page: place.page, wraps: true, beside: Figure.Beside.none)
         case .left, .right:
             // 单独占一行的，挪到上一段旁边
             if figureLayout == .center, let i = document.paragraphs.firstIndex(where: { $0.content == [.figure(place.name)] }), i > 0, let above = layout.firstLine(of: i - 1), above.page == place.page { y = above.line.frame.minY }
             let width = (figure.fitted() ?? figure).width
             moveFigure(to: CGPoint(x: kind == .left ? left : left + columnRoom - width, y: y), page: place.page, wraps: true)
         case .inline, .center:
-            (figure.offset, figure.side, figure.wraps, figure.isInFront) = (nil, nil, nil, nil)
+            (figure.offset, figure.side, figure.wraps, figure.beside, figure.isInFront) = (nil, nil, nil, nil, nil)
             replaceFigure(figure) { document, name in
                 guard let i = document.paragraphs.firstIndex(where: { $0.figure == name || $0.content.contains(.figure(name)) }) else { return }
                 if kind == .center { document.centerFigure(name, at: i) } else if document.paragraphs[i].figure == name { document.moveFigure(name, to: document.start(of: i)) }

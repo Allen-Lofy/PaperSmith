@@ -305,6 +305,21 @@ private slots:
         QCOMPARE(sheet["sections"].toArray().size(), 2);
         QCOMPARE(sheet["sections"][0]["questions"][0]["score"].toDouble(), 5.0);
         QVERIFY(!sheet.contains("subtitle"));
+        // 放进文档的题记着来源：改章节、难度不算改过，改内容才算；放进回收站就找不到了
+        const auto from = sheet["sections"][0]["questions"][0]["source"].toString();
+        bool isChanged = true;
+        QCOMPARE(bank->find(from, &isChanged), ids[0]);
+        QVERIFY(!isChanged);
+        bank->save(with(bank->question(ids[0]), "difficulty", 5));
+        QVERIFY(bank->find(from, &isChanged) == ids[0] && !isChanged);
+        const auto was = bank->question(ids[0]);
+        bank->save(with(was, "body", bodyWith(was["body"].toObject(), "stem", "改过的题干")));
+        QVERIFY(bank->find(from, &isChanged) == ids[0] && isChanged);
+        bank->remove({ids[0]});
+        QCOMPARE(bank->find(from), 0);
+        bank->restore({ids[0]});
+        QCOMPARE(bank->find(""), 0);
+        QCOMPARE(bank->find("别的库的题 123"), 0);
         // 按入库时间找
         QCOMPARE(bank->list({{"since", "2000-01-01T00:00:00Z"}}).size(), bank->list().size());
         QVERIFY(bank->list({{"since", "2999-01-01T00:00:00Z"}}).isEmpty());

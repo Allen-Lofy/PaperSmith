@@ -208,6 +208,16 @@ extension Editor {
         }
         return true
     }
+    /// 第 n 道题记成题库里现在这一版，内容不动
+    func settle(question n: Int, source: String) -> Bool {
+        let places = Self.questions(of: document)
+        guard !isDrawing, places.indices.contains(n), !source.isEmpty else { return false }
+        edit { document, selection in
+            for i in places[n] { document.paragraphs[i].question?.source = source }
+            return selection
+        }
+        return true
+    }
     /// 第几道题挪到第几道的位置，都从 0 数。to 等于题数时放到最后
     func move(question from: Int, to: Int) -> Bool {
         let places = Self.questions(of: document)

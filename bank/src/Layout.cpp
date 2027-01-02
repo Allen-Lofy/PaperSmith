@@ -1,11 +1,29 @@
 #include "Bank.h"
+#include "Db.h"
+#include <QCryptographicHash>
 #include <QFile>
+#include <QJsonDocument>
 
 // 把题目和试卷整理成核心排版要的样子，写法见 bank/README.md 的“交给核心的试卷”
 
 QJsonObject Bank::layout(const QJsonObject &question, int number) const {
     const auto type = this->type(question["type_id"].toString()), look = type["layout"].toObject();
-    return {{"body", question["body"]}, {"number", number}, {"columns", look["option_columns"]}, {"lines", look["answer_lines"]}};
+    QJsonObject out{{"body", question["body"]}, {"number", number}, {"columns", look["option_columns"]}, {"lines", look["answer_lines"]}};
+    if (const auto from = source(question); !from.isEmpty()) out["source"] = from;
+    return out;
+}
+QString Bank::source(const QJsonObject &question) {
+    const auto uuid = question["uuid"].toString();
+    if (uuid.isEmpty()) return {};
+    const auto body = QJsonDocument(question["body"].toObject()).toJson(QJsonDocument::Compact);
+    return uuid + " " + QString::fromLatin1(QCryptographicHash::hash(body, QCryptographicHash::Sha1).toHex().left(12));
+}
+qint64 Bank::find(const QString &from, bool *isChanged) const {
+    Query q(db, "SELECT id FROM questions WHERE uuid = ? AND deleted_at IS NULL");
+    if (from.isEmpty() || !q.bind(from.section(' ', 0, 0)).next()) return 0;
+    const auto id = q.number(0);
+    if (isChanged) *isChanged = source(question(id)) != from;
+    return id;
 }
 void Bank::addPictures(QJsonObject &sheet) const {
     QJsonObject out;

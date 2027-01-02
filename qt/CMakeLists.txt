@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(PaperSmith LANGUAGES CXX)
+project(EduPaper LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 if(NOT CMAKE_BUILD_TYPE)
@@ -119,13 +119,13 @@ foreach(name 组卷教程 从EE过来 AI密钥)
 endforeach()
 qt_add_resources(ui data PREFIX / FILES ${CONFIG} ${ICONS} resources/commands.json resources/help.json resources/faces.json resources/samples.json ${GUIDES})
 
-qt_add_executable(PaperSmith MACOSX_BUNDLE WIN32 src/main.cpp)
-target_link_libraries(PaperSmith PRIVATE ui)
+qt_add_executable(EduPaper MACOSX_BUNDLE WIN32 src/main.cpp)
+target_link_libraries(EduPaper PRIVATE ui)
 if(WIN32)
   enable_language(RC)
-  target_sources(PaperSmith PRIVATE platform/windows.rc)
+  target_sources(EduPaper PRIVATE platform/windows.rc)
 endif()
-set_target_properties(PaperSmith PROPERTIES MACOSX_BUNDLE_GUI_IDENTIFIER app.papersmith.qt MACOSX_BUNDLE_BUNDLE_NAME PaperSmith
+set_target_properties(EduPaper PROPERTIES MACOSX_BUNDLE_GUI_IDENTIFIER app.edupaper MACOSX_BUNDLE_BUNDLE_NAME EduPaper
   MACOSX_BUNDLE_SHORT_VERSION_STRING 0.1 BUILD_RPATH "${CORE_BUILD}/${CORE_CONFIG}")
 
 qt_add_executable(edu-check tools/check.cpp)

@@ -309,7 +309,7 @@ final class ReferencesTests: CoreTestCase {
         let markup = Settings.shared.engine.markup
         let source = "# 标题 **一**\n正文 **粗 $a_1$** 和 *斜*，$x*y*z$ 2*3*4\n\n- 甲\n- 乙\n1. 丙\n> 引用\n---\n| 甲 | $|x|$ |\n|---|:-:|\n| 1 | 2 |\n\n\\[x^2\n+1\\]\n\\section{节}\\begin{enumerate}\\item 丁\\item 戊\\end{enumerate}"
         let blocks = MarkedText.blocks(in: source, markup)
-        let kinds = blocks.map { switch $0 { case .text: "文"; case .heading(let n, _): "题\(n)"; case .bullet: "点"; case .number: "号"; case .formula: "式"; case .table(let r, _): "表\(r.count)x\(r[0].count)" } }
+        let kinds = blocks.map { switch $0 { case .text: "文"; case .heading(let n, _): "题\(n)"; case .bullet: "点"; case .number: "号"; case .formula: "式"; case .grid: "网表"; case .table(let r, _): "表\(r.count)x\(r[0].count)" } }
         XCTAssertEqual(kinds, ["题1", "文", "点", "点", "号", "文", "表2x2", "式", "题1", "号", "号"])
         guard case .text(let line) = blocks[1] else { return XCTFail() }
         XCTAssertEqual(line.map(\.plainText).joined(), "正文 粗 a₁ 和 斜，x*y*z 2*3*4")
@@ -359,6 +359,40 @@ final class ReferencesTests: CoreTestCase {
         XCTAssertGreaterThan(wide.widths[0], 30)
         XCTAssertGreaterThan(wide.widths[1], wide.widths[0] * 3)
         XCTAssertEqual(wide.widths.reduce(0, +), editor.columnRoom, accuracy: 0.01)
+    }
+    func testHtmlTables() throws {
+        let source = #"""
+        <h2>表题</h2><table><tr><th colspan="2">函数</th></tr>
+        <tr><td><mjx-container data-latex="x^2">重复</mjx-container></td><td style="text-align: right">值</td></tr></table><p>完</p>
+        """#
+        editor.type("前文")
+        let before = editor.document.paragraphs
+        editor.compose("组字", caret: 1)
+        XCTAssertFalse(editor.set("paste.html", "<p>只有文字 &lt;table&gt;</p>"))
+        XCTAssertEqual(editor.composition?.text, "组字")
+        XCTAssertEqual(editor.document.paragraphs, before)
+        editor.compose("", caret: 0)
+        editor.mode = .math
+        XCTAssertFalse(editor.set("paste.html", source))
+        XCTAssertEqual(editor.document.paragraphs, before)
+        editor.mode = .normal
+        XCTAssertTrue(editor.set("paste.html", source))
+        let index = try XCTUnwrap(editor.document.paragraphs.firstIndex { $0.content.contains { if case .table = $0 { true } else { false } } })
+        guard case .table(let table)? = editor.document.paragraphs[index].content.first else { return XCTFail("没有粘贴出表格") }
+        XCTAssertEqual(table.cells.count, 3)
+        XCTAssertEqual(table.cells[0].columnEnd, 2)
+        XCTAssertEqual(table.cells[0].paragraphs[0].content.first?.run?.format.bold, true)
+        XCTAssertEqual(table.cells[1].paragraphs[0].plainText, "x²")
+        XCTAssertEqual(table.cells[2].paragraphs[0].style.align, .right)
+        XCTAssertLessThanOrEqual(table.widths.reduce(0, +), editor.columnRoom + 0.01)
+        XCTAssertEqual(editor.document.paragraphs.last?.plainText, "完")
+        editor.select(CaretSelection(Caret(paragraph: index, path: [CaretStep(offset: 0, slot: 0)])))
+        XCTAssertFalse(editor.set("paste.html", source))
+        XCTAssertTrue(editor.undo())
+        XCTAssertEqual(editor.document.paragraphs, before)
+        run("draw.line")
+        XCTAssertTrue(editor.isDrawing)
+        XCTAssertFalse(editor.set("paste.html", source))
     }
     /// 对照表里的名字都认得；新的字母符号存成标记、.wsd、Word 都不丢
     func testLatexNames() throws {

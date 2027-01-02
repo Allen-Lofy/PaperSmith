@@ -21,7 +21,12 @@ struct Obstacles {
         let x = (figure.side == .right ? right : figure.side == .center ? (left + right) / 2 : left) + offset[0]
         // 从图形本身量起，画布里留的边不重复算
         let b = figure.labels.isEmpty ? Figure.bounds(of: figure.elements) ?? [0, 0, figure.width, figure.height] : [0, 0, figure.width, figure.height]
-        return Area(span: (x + b[0] - gap)...(x + b[2] + gap), top: b[1] - gap, bottom: b[3] + gap)
+        return Area(span: span(x + b[0] - gap, x + b[2] + gap, figure.beside), top: b[1] - gap, bottom: b[3] + gap)
+    }
+
+    /// 图从 left 到 right，不排字的那一边也算图占的
+    static func span(_ left: CGFloat, _ right: CGFloat, _ beside: Figure.Beside?) -> ClosedRange<CGFloat> {
+        (beside == nil || beside == .left ? left : -.infinity)...(beside == nil || beside == .right ? right : .infinity)
     }
 
     private func beside(_ top: CGFloat, _ size: CGFloat) -> [Area] {
@@ -50,7 +55,8 @@ struct Obstacles {
     /// 从 top 开始的一行能用多宽。whole 不是 nil 时从左往右找第一处放得下开头的，和哪边宽无关；都放不下时排在宽的一边（在 EE 里试了 72 种，见 audit/ee-options）
     func room(at top: CGFloat, size: CGFloat, width: CGFloat, whole: Whole?) -> Room {
         let gaps = gaps(top, size, width)
-        guard let first = gaps.first, let last = gaps.last else { return (0, width, nil, 0) }
+        // 整行都被占了：宽度给 0，clearance 是到图底还有多远
+        guard let first = gaps.first, let last = gaps.last else { return whole?.width == .infinity ? (0, width, nil, 0) : (0, 0, nil, bottom(at: top, size: size) - top) }
         if let whole {
             let fit = gaps.first { $0.upperBound - max($0.lowerBound, whole.indent) >= whole.width }
             let widest = fit ?? gaps.dropFirst().reduce(first) { $1.upperBound - $1.lowerBound > $0.upperBound - $0.lowerBound ? $1 : $0 }

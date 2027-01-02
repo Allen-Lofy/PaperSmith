@@ -117,7 +117,7 @@ extension WsdExport {
         }
         w.raw([0x20, 0x20, 0xff, 0xff])
         (figure.grid ?? .standard).write(&w, scale: unit * scale)
-        w.u32(isPicture ? 0 : figure.offset == nil ? 0x1000 : figure.wraps == true ? 0x100c : figure.isInFront == true ? 0x100d : 0x100e)
+        w.u32(isPicture ? 0 : figure.offset == nil ? 0x1000 : figure.wraps == true ? Self.wrap(figure.beside) : figure.isInFront == true ? 0x100d : 0x100e)
         w.i32(0)
         w.i32(canvas.count)
         w.raw(canvas.shapes.bytes)
@@ -131,6 +131,10 @@ extension WsdExport {
         guard figure.offset == nil else { return WsdObject(kind: WsdKind.canvas, marker: 5, tail: w.bytes) }
         w.i32(0)
         return WsdObject(kind: WsdKind.embedder, marker: 8, tail: Array(w.bytes.dropFirst(4)))
+    }
+
+    private static func wrap(_ beside: Figure.Beside?) -> UInt32 {
+        switch beside { case nil: 0x100c; case Figure.Beside.none?: 0x1009; case .left?: 0x100a; case .right?: 0x100b }
     }
 
     /// 正在写的画布：图形的字节，以及图形的左上角（算法和读入时相同）

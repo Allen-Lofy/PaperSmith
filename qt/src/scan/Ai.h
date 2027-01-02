@@ -11,7 +11,7 @@ struct Service { QString id, name, url, help; QList<Model> models; bool isAnthro
 /// 内置的服务商，最后一个是自定义地址
 const QList<Service> &services();
 
-/// 设置。存在 file（默认是“应用程序支持/PaperSmith/AI.json”，和旧 PaperSmith 同一个文件、同样的字段），只有自己能读（0600）。密钥不写日志、不进错误信息
+/// 设置。存在 file（默认是“应用程序支持/EduPaper/AI.json”，还没有时接着用原来 PaperSmith 的那份，字段一样），只有自己能读（0600）。密钥不写日志、不进错误信息
 struct Settings {
     QString service, url, model, effort, key;
     /// 新放进来的卷子要不要自动写解析、自动重绘配图。不分服务商
@@ -24,7 +24,7 @@ struct Settings {
     static Settings load(const QString &file = {});
     static Settings load(const QString &file, const QString &service);
     bool save(const QString &file = {}) const;
-    /// GeoSketch 里填过的，能用就拿来；没有返回空的。file 默认是“应用程序支持/GeoSketch/AI.json”
+    /// GeoSketch 里填过的，能用就拿来；没有返回空的。file 默认是“应用程序支持/画板软件的名字/AI.json”
     static Settings fromGeoSketch(const QString &file = {});
 };
 

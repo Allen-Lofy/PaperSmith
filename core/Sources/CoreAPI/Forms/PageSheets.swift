@@ -183,7 +183,7 @@ extension Editor {
         var moved = figure
         moved.elements = figure.elements.map { var e = $0; e.apply(.move(dx, dy)); return e }
         (moved.width, moved.height) = (Double(body.width), Double(body.height))
-        (moved.offset, moved.side, moved.wraps, moved.isInFront, moved.grid) = (nil, nil, nil, nil, nil)
+        (moved.offset, moved.side, moved.wraps, moved.beside, moved.isInFront, moved.grid) = (nil, nil, nil, nil, nil, nil)
         let line = document.paragraph(holding: place.name) ?? selection.lowerBound
         finishDrawing()
         edit { document, _ in

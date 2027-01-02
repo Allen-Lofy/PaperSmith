@@ -41,11 +41,10 @@ extension WsdImport {
         let empty = drawing.low.x > drawing.high.x
         var low = isAnchored && !empty ? drawing.low : WsdPoint()
         var high = isSized ? WsdPoint(x: canvas.frame.x * 2, y: canvas.frame.y * 2) : empty ? WsdPoint(x: unit * 20, y: unit * 10) : drawing.high
-        // 图形离行内画布的边不到 1 毫米时，EE 把画布撑大到 1 毫米。标志 0x1000 没设的不撑，只有照片的画布常这样
+        // EE 不看文件里记的大小，打开时按图形的范围四周各加 1 毫米重算（学科网出的卷子里记的常是错的）。标志 0x1000 没设的不算，只有照片的画布常这样
         if isSized, !empty, canvas.flags & 0x1000 != 0 {
-            func short(_ gap: Double) -> Double { min(max(400 - gap, 0), 400) }
-            low = WsdPoint(x: -short(drawing.low.x), y: -short(drawing.low.y))
-            high = WsdPoint(x: high.x + short(high.x - drawing.high.x), y: high.y + short(high.y - drawing.high.y))
+            low = WsdPoint(x: drawing.low.x - 400, y: drawing.low.y - 400)
+            high = WsdPoint(x: drawing.high.x + 400, y: drawing.high.y + 400)
         }
         var figure = drawing.figure
         figure.width = max((high.x - low.x) / unit, 1)
@@ -74,8 +73,11 @@ extension WsdImport {
             if file.version < 0x2000100, figure.side != .left {
                 figure.offset?[0] -= (figure.width + 800 / unit) / (figure.side == .center ? 2 : 1)
             }
-            // 画布标志的最低 4 位：c 文字绕排，d 在文字上面，e 在文字下面（自造文件逐个试过）
+            // 画布标志的最低 4 位：8、9 文字只排在上下，a 只排在左边，b、f 只排在右边，c 两边都排，d 在文字上面，e 在文字下面（自造文件逐个试过）
             switch canvas.flags & 0xf {
+            case 8, 9: (figure.wraps, figure.beside) = (true, Figure.Beside.none)
+            case 0xa: (figure.wraps, figure.beside) = (true, .left)
+            case 0xb, 0xf: (figure.wraps, figure.beside) = (true, .right)
             case 0xc: figure.wraps = true
             case 0xd: figure.isInFront = true
             default: break

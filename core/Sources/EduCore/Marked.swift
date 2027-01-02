@@ -2,10 +2,21 @@ import CoreBase
 /// 把带标记的整段文字（LaTeX、Markdown、AI 的回复）转成段落：标题、列表、表格、单独成行的公式、粗斜体。
 /// 不用先选是哪一种，几种写法一起认。原文的一行就是一段，不把相邻的行并起来（自定规则，题目和选项常常只隔一个换行）。
 public struct MarkedText {
+    public struct Cell: Equatable {
+        public var rows: Range<Int>, columns: Range<Int>
+        public var content: [Inline]
+        public var align: TextAlign?
+
+        public init(rows: Range<Int>, columns: Range<Int>, content: [Inline] = [], align: TextAlign? = nil) {
+            (self.rows, self.columns, self.content, self.align) = (rows, columns, content, align)
+        }
+    }
     public enum Block: Equatable {
         case text([Inline]), heading(Int, [Inline]), bullet([Inline]), number([Inline]), formula([Inline])
         /// 各行各格，和每一列在分隔行里用冒号写的对齐，没写的是 nil
         case table([[[Inline]]], [TextAlign?])
+        /// 网页表格的单元格可以跨行跨列，并各自指定对齐
+        case grid(rows: Int, columns: Int, cells: [Cell])
     }
     private static let math = try! TextPattern("\\$\\$[\\s\\S]+?\\$\\$|\\$[^$\\n]+?\\$|\\\\\\([\\s\\S]+?\\\\\\)|\\\\\\[[\\s\\S]+?\\\\\\]")
     private static let environments = try! TextPattern("\\\\(begin|end)\\{(itemize|enumerate|center|document|quote|flushleft)\\}(\\[[^\\]]*\\])?|\\\\item\\b[ \\t]*")

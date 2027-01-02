@@ -466,8 +466,9 @@ public extension Document {
             var p = source
             p.id = UUID()
             if let ref = source.question {
-                p.question = refs[ref.id] ?? QuestionRef(category: ref.category)
-                refs[ref.id] = p.question
+                var own = refs[ref.id] ?? ref
+                if refs[ref.id] == nil { own.id = UUID() }
+                (p.question, refs[ref.id]) = (own, own)
             }
             if !keepingStyle { p.style = learnedStyle(for: p.feature, at: i) }
             return p

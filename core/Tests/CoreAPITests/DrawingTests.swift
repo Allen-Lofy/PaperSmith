@@ -159,6 +159,42 @@ final class DrawingTests: CoreTestCase {
         XCTAssertEqual(try gap()[1], before[1], accuracy: 0.1)
     }
 
+    /// 选项那一段开头挂着配图（从 EE、学科网来的卷子常这样）：选项照样分列、不和图挤在一起，
+    /// 图改成每一种环绕、挪动、撤销都不崩，选项一个不少
+    func testFigureBeforeOptions() throws {
+        func letters() -> [CGRect] { model.layout.pages.flatMap(\.lines).filter { model.document.paragraphs[$0.paragraph].content.contains(.option) }.flatMap { line in line.spots.filter { $0.path.isEmpty }.map { CGRect(x: $0.x, y: $0.top, width: 0, height: 0) } } }
+        for wraps in [nil, true] as [Bool?] {
+            figureInQuestion()
+            model.finishDrawing()
+            model.change { d, _ in
+                let q = d.paragraphs[1].question, options = ["30°", "50°", "60°", "75°"].flatMap { [Inline.option, .text($0, .normal)] }
+                d.figures["图"]!.side = .left
+                d.figures["图"]!.offset = [0, 0]
+                d.figures["图"]!.wraps = wraps
+                var p = Paragraph(kind: .stem, content: [.figure("图")] + options, style: ParagraphStyle())
+                p.question = q
+                d.paragraphs[1].content.removeFirst()
+                d.paragraphs.insert(p, at: 2)
+            }
+            let line = try XCTUnwrap(model.layout.firstLine(of: 2)).line
+            // 四项各占一格，不挤成一串
+            let places = Set(line.spots.filter { $0.path.isEmpty }.map { Int($0.x / 20) })
+            XCTAssertGreaterThan(places.count, 4)
+            XCTAssertEqual(model.places.count, 1)
+            if wraps == true { XCTAssertGreaterThan(letters().map(\.minX).min() ?? 0, model.places[0].frame.maxX - 1) }
+            model.beginDrawing(model.places[0])
+            for kind in Editor.FigureLayout.allCases + Editor.FigureLayout.allCases.reversed() {
+                model.arrangeFigure(kind)
+                XCTAssertEqual(model.figureLayout, kind)
+                model.nudge(7, 11)
+                XCTAssertEqual(model.document.paragraphs.flatMap(\.content).count { $0 == .option }, 4)
+                XCTAssertEqual(model.places.count, 1, kind.rawValue)
+            }
+            while model.undo() {}
+            model.finishDrawing()
+        }
+    }
+
     /// 单元格里的图在格子里挪、挪到别的格，都还在表格里
     func testDragInsideTable() throws {
         figureInQuestion()

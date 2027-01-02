@@ -32,6 +32,8 @@ public struct BankPaper: Decodable, Sendable {
         public var columns: Int?
         /// 学生卷里解答题后面留几行
         public var lines: Int?
+        /// 题库里的哪一道、哪一版，见 QuestionRef
+        public var source: String?
     }
     public struct Answers: Decodable, Sendable {
         /// none 不带，hidden 带着但先隐藏，each 每题后面，section 每个大题后面，end 全卷末尾，only 只要答案
@@ -307,6 +309,7 @@ private struct BankWriter {
     private mutating func write(_ q: BankPaper.Question, lead: String, detail: BankPaper.Answers.Detail?) {
         let body = q.body
         ref = QuestionRef(category: body.kind == "choice" ? .one : body.kind == "fill" ? .two : .three)
+        ref.source = q.source
         if let lines = q.lines, lines > 0 { ref.answerSpace = Double(lines) * 8 }
         let first = document.paragraphs.count, isAnswered = detail != nil
         var stem = kit.paragraphs(body.stem ?? "")

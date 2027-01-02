@@ -1,4 +1,5 @@
 #include "Ai.h"
+#include "Platform.h"
 #include "FakeServer.h"
 #include "Reply.h"
 
@@ -174,6 +175,14 @@ void AiTests::testSettingsPrivateAndCompat() {
         QCOMPARE(gs.url, QStringLiteral("https://api.deepseek.com"));
         QCOMPARE(gs.effort, QStringLiteral("medium"));
 
+        // 软件改名：新位置没有、旧的有就接着用旧的，不搬动；新的有了就用新的
+        const auto now = dir.filePath("EduPaper/AI.json"), old = dir.filePath("PaperSmith/AI.json");
+        QCOMPARE(Platform::keepOld(now, old), now);
+        QVERIFY(gs.save(old));
+        QCOMPARE(Platform::keepOld(now, old), old);
+        QVERIFY(gs.save(now));
+        QCOMPARE(Platform::keepOld(now, old), now);
+        QVERIFY(QFile::exists(old));
         // 不存在或无密钥时 fromGeoSketch 返回空的
         QVERIFY(Ai::Settings::fromGeoSketch(dir.filePath(QStringLiteral("missing.json"))).key.isEmpty());
     }

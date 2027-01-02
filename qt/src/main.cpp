@@ -2,6 +2,7 @@
 #include "Platform.h"
 #include <QApplication>
 #include "Storage.h"
+#include <QFileInfo>
 #include <QFileOpenEvent>
 #include <QStandardPaths>
 
@@ -24,12 +25,13 @@ protected:
 
 int main(int argc, char **argv) {
     App app(argc, argv);
-    app.setApplicationName("PaperSmithQt");
-    app.setApplicationDisplayName("PaperSmith");
+    app.setApplicationName("EduPaper");
+    app.setApplicationDisplayName("EduPaper");
     app.setStyle("Fusion");
     Core::start();
     Platform::shareClipboardFormats();
-    Storage::use(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation));
+    const auto support = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+    Storage::use(Platform::keepOld(support, QFileInfo(support).path() + "/PaperSmithQt"));
     Storage::load();
     MainWindow window;
     app.window = &window;
