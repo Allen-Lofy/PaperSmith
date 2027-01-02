@@ -101,9 +101,16 @@ extension Editor {
     var ownScope: StyleScope { styleScope == .question && paragraph.question == nil ? .selection : styleScope }
 
     /// 按右侧栏选的范围改段落样式
-    private func changeStyle(_ key: String?, _ body: @escaping (inout ParagraphStyle) -> Void) {
+    func changeStyle(_ key: String?, _ body: @escaping (inout ParagraphStyle) -> Void) {
         let scope = ownScope
         change(merging: key.map { "样式.\($0).\(scope)" }) { $0.changeStyle(in: scope, from: $1, body) }
+    }
+
+    /// 改动用到哪些段落
+    func scopeFields(_ form: Form) {
+        form.choice("", StyleScope.allCases.filter { $0 != .question || paragraph.question != nil }.map { ($0, $0.title) }, ownScope, isInline: true, help: "同类：同一类试题里的同一种段落。整卷：全卷的同一种段落，不分类别") { self.styleScope = $0 }
+        let targets = document.targets(of: ownScope, from: selection), questions = Set(targets.compactMap { document.paragraphs[$0].question?.id }).count
+        form.caption(questions > 0 ? "改动会用到 \(questions) 道题的 \(targets.count) 段" : "改动会用到 \(targets.count) 段")
     }
 
     func paragraphForm(_ form: Form) {
@@ -111,9 +118,7 @@ extension Editor {
         let fields = StyleFields(form: form, style: p.style, kind: p.kind, family: document.mathLook.family) { [unowned self] in changeStyle($0, $1) }
         form.group("") {
             form.label([p.question?.category.title, p.kind.title].compactMap { $0 }.joined(separator: "的"))
-            form.choice("", StyleScope.allCases.filter { $0 != .question || p.question != nil }.map { ($0, $0.title) }, scope, isInline: true, help: "同类：同一类试题里的同一种段落。整卷：全卷的同一种段落，不分类别") { self.styleScope = $0 }
-            let targets = document.targets(of: scope, from: selection), questions = Set(targets.compactMap { document.paragraphs[$0].question?.id }).count
-            form.caption(questions > 0 ? "改动会用到 \(questions) 道题的 \(targets.count) 段" : "改动会用到 \(targets.count) 段")
+            scopeFields(form)
             for notice in layout.notices where selection.contains(notice.paragraph) { form.notice(notice.text) }
         }
         if p.kind == .options {

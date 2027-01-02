@@ -590,8 +590,16 @@ void PageView::mouseDoubleClickEvent(QMouseEvent *event) {
     if (isPainting()) return run("painter.stop"), void();
     if (pressBoard(event->position(), event->modifiers(), 2)) return;
     const auto [page, p] = locate(event->position());
+    const auto under = spot(event->position());
+    if (under.contains("label")) {
+        isDragging = false;
+        doc->click(page, p, EDU_PLACE);
+        refresh(false);
+        run("style.ornament");
+        return emit acted();
+    }
     // 左侧空白处双击选整段
-    isPickingLines = spot(event->position())["inMargin"].toBool();
+    isPickingLines = under["inMargin"].toBool();
     doc->click(page, p, isPickingLines ? EDU_PARAGRAPH_AT : EDU_WORD_AT);
     sinceDouble.start();
     doublePoint = event->position();
@@ -609,6 +617,9 @@ void PageView::mouseMoveEvent(QMouseEvent *event) {
     }
     if (!(event->buttons() & Qt::LeftButton)) {
         const auto under = spot(event->position());
+        const bool isLabel = under.contains("label") && !isPainting();
+        viewport()->setToolTip(isLabel ? "双击改题号标签：换样式、改字、换颜色" : QString());
+        if (isLabel) return viewport()->setCursor(Qt::PointingHandCursor);
         return viewport()->setCursor(under.contains("column") ? Qt::SplitHCursor : under["inMargin"].toBool() ? Qt::ArrowCursor : under.contains("answers") ? Qt::PointingHandCursor : isPainting() ? Qt::CrossCursor : Qt::IBeamCursor);
     }
     if (columnX >= 0) { columnX = event->position().x(); return viewport()->update(); }

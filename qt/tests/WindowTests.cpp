@@ -466,6 +466,36 @@ private slots:
         }
     }
 
+    /// 右键菜单的“题号标签”：有编号的段落才能用，打开选择窗口
+    void ornamentCommand() {
+        window->run("para.body");
+        QVERIFY(!(window->stateOf("style.ornament") & EDU_ENABLED));
+        window->run("para.heading1");
+        window->run("para.number");
+        if (!(window->stateOf("style.ornament") & EDU_ENABLED)) window->run("question.toggle");
+        QVERIFY(window->stateOf("style.ornament") & EDU_ENABLED);
+        window->run("style.ornament");
+        QVERIFY(window->sheetWindow()->isVisible());
+        closeSheet();
+        // 双击标签也能打开，移上去有提示
+        view()->insert("标题");
+        window->run("style.ornament");
+        for (auto title : window->sheetWindow()->findChildren<QLabel *>("cardTitle")) if (title->text() == "方块题号") { QTest::mouseClick(title->parentWidget(), Qt::LeftButton); break; }
+        window->flush();
+        closeSheet();
+        const auto caret = view()->caretRect();
+        QPointF on;
+        for (double x = caret.x(); x > 0 && on.isNull(); x -= 2) {
+            QMouseEvent move(QEvent::MouseMove, QPointF(x, caret.center().y()), view()->viewport()->mapToGlobal(QPointF(x, caret.center().y())), Qt::NoButton, Qt::NoButton, Qt::NoModifier);
+            QApplication::sendEvent(view()->viewport(), &move);
+            if (!view()->viewport()->toolTip().isEmpty()) on = move.position();
+        }
+        QVERIFY(!on.isNull());
+        QTest::mouseDClick(view()->viewport(), Qt::LeftButton, {}, on.toPoint());
+        QVERIFY(window->sheetWindow()->isVisible());
+        closeSheet();
+    }
+
     /// 右侧栏改一项，文档马上变；别处改了，面板也跟着变
     void sidePane() {
         window->trigger("view.rightPanel");

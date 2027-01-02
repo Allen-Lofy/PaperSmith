@@ -509,6 +509,7 @@ extension Commands {
 
         add("text.style") { $0.sheet = MathLookSheet($0) }
         add("style.manager") { $0.sheet = StyleManagerSheet($0) }
+        add("style.ornament", isOn: { e in e.labelled.map { e.document.paragraphs[$0].style.ornament != nil } ?? false }, isEnabled: { $0.labelled != nil }) { $0.editLabel() }
 
         // 窗口
         add("layout.tabs", isOn: { !$0.paragraph.style.tabs.isEmpty }) { $0.sheet = TabStopsSheet() }

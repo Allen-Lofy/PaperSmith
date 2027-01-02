@@ -291,6 +291,37 @@ final class FormsTests: CoreTestCase {
         XCTAssertNil(editor.paragraph.style.ornament)
     }
 
+    /// 题号标签：光标在题目下面也能打开；能写字、换颜色；画成图的字写不了时换成能写字的
+    func testLabel() throws {
+        try run("question.new.choice")
+        let title = try XCTUnwrap(editor.labelled)
+        XCTAssertEqual(editor.document.paragraphs[title].kind, .questionTitle)
+        editor.select(CaretSelection(Caret(paragraph: title + 1, offset: 0)))
+        XCTAssertNotEqual(editor.paragraph.kind, .questionTitle)
+        try run("style.ornament")
+        XCTAssertEqual(editor.selection.lowerBound, title)
+        let plain = try XCTUnwrap(Settings.shared.ornaments.first { !$0.takesText })
+        set(try XCTUnwrap(rows("sheet").first { $0.kind == "card" && $0.all["title"] as? String == plain.name }).id, "")
+        XCTAssertNotNil(editor.sheet, "换了样子还能接着改")
+        XCTAssertEqual(editor.paragraph.style.ornament?.name, plain.name)
+        set(try XCTUnwrap(rows("sheet").first { $0.kind == "color" }).id, "#C00000")
+        XCTAssertEqual(editor.paragraph.style.ornament?.mainColor, "#C00000")
+        set(try XCTUnwrap(rows("sheet").first { $0.all["title"] as? String == "标签上的字" }).id, "练")
+        XCTAssertEqual(editor.paragraph.style.ornament?.takesText, true)
+        XCTAssertEqual(editor.paragraph.style.ornament?.mainColor, "#C00000", "颜色留着")
+        XCTAssertEqual(editor.document.numbering()[editor.paragraph.id], "练1")
+        // 点在标签上
+        let line = try XCTUnwrap(editor.layout.firstLine(of: title)), x = Double(line.line.spots.map(\.x).min()!)
+        func label(_ x: Double) -> Bool { String(decoding: editor.spot("\(line.page) \(x) \(line.line.frame.midY) 3") ?? Data(), as: UTF8.self).contains("\"label\":true") }
+        XCTAssertTrue(label(x - 10))
+        XCTAssertFalse(label(x + 5))
+        try press("不用标签")
+        XCTAssertNil(editor.paragraph.style.ornament)
+        XCTAssertFalse(label(x - 10))
+        try press("完成")
+        XCTAssertNil(editor.sheet)
+    }
+
     // MARK: 查找、格式刷、复制粘贴
 
     private struct Found: Decodable { var count: Int, current: Int?, problem: String? }

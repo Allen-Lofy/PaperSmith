@@ -126,7 +126,7 @@ if(WIN32)
   target_sources(EduPaper PRIVATE platform/windows.rc)
 endif()
 set_target_properties(EduPaper PROPERTIES MACOSX_BUNDLE_GUI_IDENTIFIER app.edupaper MACOSX_BUNDLE_BUNDLE_NAME EduPaper
-  MACOSX_BUNDLE_SHORT_VERSION_STRING 0.1 BUILD_RPATH "${CORE_BUILD}/${CORE_CONFIG}")
+  MACOSX_BUNDLE_SHORT_VERSION_STRING 0.1.0 BUILD_RPATH "${CORE_BUILD}/${CORE_CONFIG}")
 
 qt_add_executable(edu-check tools/check.cpp)
 target_link_libraries(edu-check PRIVATE ui)

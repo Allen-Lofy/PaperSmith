@@ -17,6 +17,7 @@ pack() {
     if [ "$1" = Mac ]; then cp -R "$2" "$work/EduPaper/"; else cp -R "$2"/. "$work/EduPaper/"; fi
     sed "s/{版本}/$version/" platform/先看这里.txt > "$work/EduPaper/先看这里.txt"
     sed 's/^#* *//' ../docs/组卷教程.md > "$work/EduPaper/组卷教程.txt"
+    mkdir "$work/EduPaper/许可证" && cp ../LICENSE ../LICENSE-ADDITIONAL.md ../THIRD-PARTY-NOTICES.md "$work/EduPaper/许可证/"
     # Windows 的记事本靠开头的标记认 UTF-8
     [ "$1" = Mac ] || for f in "$work"/EduPaper/*.txt; do { printf '\xef\xbb\xbf'; sed 's/$/\r/' "$f"; } > "$f.new" && mv "$f.new" "$f"; done
     rm -f "$out"

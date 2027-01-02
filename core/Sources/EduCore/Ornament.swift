@@ -226,6 +226,8 @@ public struct Ornament: Codable, Hashable, Sendable {
     }
     /// 最鲜明的颜色，全是灰色时没有
     public var mainColor: String? { mainTone?.hex }
+    /// 编号那一块留得宽，前面能写“例”之类的字
+    public var takesText: Bool { !options.contains(.hidesAffixes) && numberRoom > 2 }
 
     /// 去掉底图以后文字用什么颜色：太浅的在白纸上看不见，换成装饰的主色
     public func readable(_ hex: String) -> String { (Tone(hex)?.light ?? 0) > 0.8 ? mainColor ?? "#000000" : hex }

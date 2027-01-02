@@ -1408,8 +1408,8 @@ public struct LayoutEngine {
         return Lines(lines: lines, notice: isTooWide ? "有内容比版心还宽" : nil, clearance: clearance)
     }
 
-    private func numberBox(of p: Paragraph, _ number: String, room: CGFloat? = nil, indent: CGFloat = 0) -> Box {
-        guard p.item != .none else { return Box() }
+    /// 编号的外观和编号本身
+    private func numberLook(_ p: Paragraph, _ number: String) -> (style: ParagraphStyle, box: Box) {
         var style = p.style
         let face = style.numberFont
         style.size = face?.size ?? (p.item == .bullet ? style.size * 0.6 : style.size)
@@ -1423,13 +1423,38 @@ public struct LayoutEngine {
         var plain = self
         plain.metrics.wordGap = 0
         plain.metrics.halfPunctuation = true
-        var head = plain.setter(for: style, hex: style.numberColor ?? style.color).box([.text(number, .normal)], size: style.size).withoutSpots()
-        let art = p.style.ornament?.placed(size: p.style.size, numberWidth: head.width, numberAlign: p.style.numberFormat.align, room: room.map { Double($0) }) { textX in
+        return (style, plain.setter(for: style, hex: style.numberColor ?? style.color).box([.text(number, .normal)], size: style.size).withoutSpots())
+    }
+
+    /// 编号从离正文左边多远开始
+    func labelStart(_ p: Paragraph) -> CGFloat { wsdSource?.isAutomaticLabel(p) == true ? 0 : (p.style.leftIndent + p.style.firstLineIndent) * p.style.size }
+
+    /// 标题装饰撑开以后的样子，以及里面的编号
+    func ornamentArt(of p: Paragraph, _ number: String, room: CGFloat?, indent: CGFloat) -> (art: Ornament.Placed, number: Box)? {
+        guard p.item != .none, let ornament = p.style.ornament else { return nil }
+        let head = numberLook(p, number).box
+        let art = ornament.placed(size: p.style.size, numberWidth: head.width, numberAlign: p.style.numberFormat.align, room: room.map { Double($0) }) { textX in
             var title = p
             let from = textX + Double(indent)
             (title.item, title.style.align, title.style.leftIndent, title.style.firstLineIndent, title.style.rightIndent) = (.none, .left, from / p.style.size, 0, 0)
             return Double(breakLines(title, number: nil) { _, _ in 4000 }.lines.first?.width ?? 0) - from
         }
+        return art.map { ($0, head) }
+    }
+
+    /// 不算装饰和编号，第一行的文字和公式比基线高出多少
+    func firstAscent(of p: Paragraph, from: CGFloat, room: CGFloat?) -> CGFloat {
+        var title = p
+        (title.item, title.style.ornament, title.style.firstLineIndent) = (.none, nil, 0)
+        title.style.leftIndent = Double(from) / p.style.size
+        return breakLines(title, number: nil) { _, _ in room ?? 4000 }.lines.first?.ascent ?? 0
+    }
+
+    private func numberBox(of p: Paragraph, _ number: String, room: CGFloat? = nil, indent: CGFloat = 0) -> Box {
+        guard p.item != .none else { return Box() }
+        let (style, plain) = numberLook(p, number)
+        var head = plain
+        let art = ornamentArt(of: p, number, room: room, indent: indent)?.art
         if let art {
             let ops = ops(of: art.figure, style: style).map { $0.moved(0, -art.baseline) }
             var label = Box(width: art.textX, ops: ops)

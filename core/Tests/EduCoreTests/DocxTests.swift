@@ -86,6 +86,12 @@ final class DocxTests: CoreTestCase {
             let xml = try body(d, parts: WordParts(picture: { _, _ in .init(data: Data([1, 2, 3]), width: 60, height: 40) }))
             XCTAssertTrue(xml.contains(tag), tag)
             for text in ["A.", "B.", "C.", "D.", "75"] { XCTAssertEqual(xml.components(separatedBy: ">" + text).count, 2, text) }
+            // 选项排成表格时图在表格外面，不会把第一格撑开
+            var crowded = WordParts(picture: { _, _ in .init(data: Data([1, 2, 3]), width: 60, height: 40) })
+            crowded.optionColumns = { p, _ in XCTAssertEqual(p.content.first, .option); return (2, false) }
+            let grid = try body(d, parts: crowded)
+            XCTAssertEqual(grid.components(separatedBy: "<wp:anchor").count, 2)
+            XCTAssertLessThan(try XCTUnwrap(grid.range(of: "<wp:anchor")).lowerBound, try XCTUnwrap(grid.range(of: "<w:tbl>")).lowerBound)
         }
     }
 

@@ -25,6 +25,60 @@ final class WordExportTests: CoreTestCase {
         XCTAssertTrue(LayoutEngine().docx(d).notes.isEmpty)
     }
 
+    /// 旁边有图、排成两列的选项，Word 里也排两列；空选项不出错
+    func testNarrowedOptions() throws {
+        func rows(_ d: Document) throws -> Int { String(decoding: try XCTUnwrap(Unzip(LayoutEngine().docx(d).data).file("word/document.xml")), as: UTF8.self).components(separatedBy: "<w:p>").count - 1 }
+        var d = Document(name: "测", paragraphs: [Paragraph(kind: .body, content: [.text("题干", .normal)], style: ParagraphStyle()), options(["(2,4)", "(-2,-4)", "(2,-4)", "(-4,-2)"])], styles: ParagraphStyleTable())
+        XCTAssertEqual(try rows(d), 2)
+        d.paragraphs[0].content.insert(.figure("图"), at: 0)
+        let counts = try stride(from: 200.0, through: 340, by: 20).map { width -> Int in
+            var f = Figure(width: width, height: 90)
+            (f.offset, f.side, f.wraps) = ([-width, 0], .right, true)
+            d.figures["图"] = f
+            return try rows(d)
+        }
+        XCTAssertTrue(counts.contains(3), "\(counts)")
+        d.paragraphs[1].content = [.option]
+        XCTAssertNoThrow(try rows(d))
+        d.paragraphs[1].content = []
+        XCTAssertNoThrow(try rows(d))
+    }
+
+    /// 题号标签：图形垫在文字后面，编号还是自动编号，位置和本软件一样；几道题共用一张图
+    func testLabels() throws {
+        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../../mac-swift/app/Sources/EduEditor/Resources/ornaments.json")
+        let ornament = try XCTUnwrap(JSONDecoder().decode([Ornament].self, from: Data(contentsOf: url)).first)
+        var d = Document(name: "测", styles: ParagraphStyleTable())
+        d.paragraphs = (0..<3).map { _ in
+            var p = Paragraph(kind: .questionTitle, content: [.text("题目", .normal)], style: ParagraphStyle())
+            (p.item, p.question) = (.number, QuestionRef(category: .one))
+            p.style.setOrnament(ornament)
+            return p
+        }
+        let engine = LayoutEngine(), made = engine.docx(d)
+        XCTAssertEqual(made.notes, [])
+        let files = try Unzip(made.data), xml = String(decoding: try XCTUnwrap(files.file("word/document.xml")), as: UTF8.self), numbering = String(decoding: try XCTUnwrap(files.file("word/numbering.xml")), as: UTF8.self)
+        XCTAssertEqual(xml.components(separatedBy: "behindDoc=\"1\"").count - 1, 3)
+        XCTAssertNotNil(try files.file("word/media/image1.png"))
+        XCTAssertNil(try files.file("word/media/image2.png"))
+        XCTAssertEqual(xml.components(separatedBy: "<w:numPr>").count - 1, 3)
+        XCTAssertTrue(numbering.contains("<w:suff w:val=\"tab\"/>"))
+        // 这种标签不显示编号后面的点
+        XCTAssertTrue(numbering.contains("<w:lvlText w:val=\"%1\"/>"))
+        // 段前算在上一段里，第一行有高公式时图跟着往下
+        let drops = { (xml: String) in xml.components(separatedBy: "relativeFrom=\"line\"><wp:posOffset>").dropFirst().compactMap { Double($0.prefix { $0 != "<" }) } }
+        XCTAssertEqual(drops(xml)[1], drops(xml)[2])
+        var tall = d
+        tall.paragraphs[2].content.append(.fraction([.text("1", .math)], [.text("2", .math)]))
+        let moved = drops(String(decoding: try XCTUnwrap(Unzip(engine.docx(tall).data).file("word/document.xml")), as: UTF8.self))
+        XCTAssertEqual(moved[1], drops(xml)[1])
+        XCTAssertGreaterThan(moved[2], moved[1])
+        // 文字从标签右边开始
+        let line = try XCTUnwrap(engine.layout(d).firstLine(of: 0)).line, start = Double((line.spots.map(\.x).min() ?? 0) - line.origin) * 20
+        let stops = xml.components(separatedBy: "w:pos=\"").dropFirst().compactMap { Double($0.prefix { $0 != "\"" }) }
+        XCTAssertEqual(stops.first ?? 0, start, accuracy: 10)
+    }
+
     /// 无 placeable 头的 WMF，左上角红色。检查跨文档同名换图和两条输出路径。
     func testMetafileOutput() throws {
         func image(_ color: UInt16) -> Data {

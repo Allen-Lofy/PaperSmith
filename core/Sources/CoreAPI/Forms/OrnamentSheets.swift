@@ -31,6 +31,31 @@ extension Editor {
         while used.contains("\(base) \(n)") { n += 1 }
         return "\(base) \(n)"
     }
+    /// 题号标签在哪一段：光标这段没有编号时，用这道题的题目那段
+    var labelled: Int? {
+        let at = selection.lowerBound
+        if document.paragraphs[at].item != .none { return at }
+        return document.questionRange(at: at)?.first { document.paragraphs[$0].item != .none }
+    }
+    /// 打开改题号标签的窗口
+    func editLabel() {
+        guard let at = labelled else { return }
+        if at != selection.lowerBound { select(CaretSelection(Caret(paragraph: at, offset: 0))) }
+        sheet = OrnamentGallerySheet(paragraph.style.ornament, isLabel: true) { [unowned self] in pickOrnament($0) }
+    }
+    /// 标签上写自己的字。现在的标签写不下字时，换成写得下的那种，颜色不变
+    func setLabelText(_ text: String) {
+        guard let now = paragraph.style.ornament else { return }
+        var wanted = now
+        if !now.takesText, let other = Settings.shared.ornaments.first(where: \.takesText) {
+            wanted = other
+            if let color = now.mainColor { wanted.tint(color) }
+        }
+        changeStyle("标签文字") {
+            if $0.ornament != wanted { $0.setOrnament(wanted) }
+            ($0.numberFormat.prefix, $0.numberFormat.suffix) = (text, "")
+        }
+    }
     func pickOrnament(_ ornament: Ornament?) {
         let scope = ownScope
         change { $0.setOrnament(ornament, in: scope, from: $1) }
@@ -42,7 +67,7 @@ extension Editor {
         style.setOrnament(ornament)
         (style.size, style.lineSpacing, style.numberFormat.suffix) = (10.5, 1, "")
         // 前后缀要显示的装饰，编号处一般留着“例”之类的字
-        if !ornament.options.contains(.hidesAffixes), ornament.numberRoom > 2 { style.numberFormat.prefix = "例" }
+        if ornament.takesText { style.numberFormat.prefix = "例" }
         return styleSample(StyleFeature(kind: .heading1, item: .number), style, text: title, start: number, width: width)
     }
 
@@ -71,21 +96,40 @@ extension Editor {
 
 /// 选用装饰：内置、收藏、本文档用到的
 final class OrnamentGallerySheet: Sheet {
-    private let current: Ornament?, pick: (Ornament?) -> Void
-    init(_ current: Ornament?, pick: @escaping (Ornament?) -> Void) { (self.current, self.pick) = (current, pick) }
+    private let given: Ornament?, isLabel: Bool, pick: (Ornament?) -> Void
+    /// isLabel 表示改的是光标所在那一段，可以连着改字和颜色
+    init(_ current: Ornament?, isLabel: Bool = false, pick: @escaping (Ornament?) -> Void) { (given, self.isLabel, self.pick) = (current, isLabel, pick) }
     override func build(_ form: Form, _ e: Editor) {
-        (form.title, form.width, form.height) = ("标题装饰", 460, 520)
+        let current = isLabel ? e.paragraph.style.ornament : given
+        (form.title, form.width, form.height) = (isLabel ? "题号标签" : "标题装饰", 460, isLabel ? 600 : 520)
+        if isLabel {
+            form.group("改哪些") { e.scopeFields(form) }
+            if let current {
+                form.group("现在的标签") {
+                    form.sample(e.sample([e.paragraph], width: 400))
+                    form.text("标签上的字", current.takesText ? e.paragraph.style.numberFormat.prefix : "", prompt: "例如 例、练、变式") { e.setLabelText($0) }
+                    if !current.takesText { form.caption("写了字就换成能写字的标签，颜色不变。画在图形里的字（例如“练”）不能直接改，在这里重写就行") }
+                    form.color("颜色", current.mainColor ?? "#1E3F7A") { new in if let new { e.changeStyle("装饰换色") { $0.changeOrnament { $0.tint(new) } } } }
+                }
+            }
+        }
         func section(_ title: String, _ list: [Ornament], isMine: Bool = false) {
             form.group(title, columns: 2) {
                 for ornament in list {
                     form.card(ornament.name, isPicked: ornament == current, sample: e.ornamentSample(ornament, width: 190),
-                              buttons: isMine ? [.init("调整…") { e.sheet = nil; e.sheet = OrnamentSheet(ornament) }, .init("删除", help: "移到废纸篓，用着它的段落不受影响") { Settings.shared.remove("标题装饰", ornament.name) }] : []) { e.sheet = nil; self.pick(ornament) }
+                              buttons: isMine ? [.init("调整…") { e.sheet = nil; e.sheet = OrnamentSheet(ornament) }, .init("删除", help: "移到废纸篓，用着它的段落不受影响") { Settings.shared.remove("标题装饰", ornament.name) }] : []) {
+                        if !self.isLabel { e.sheet = nil }
+                        self.pick(ornament)
+                    }
                 }
             }
         }
-        section("内置", Settings.shared.ornaments)
+        section(isLabel ? "换一种" : "内置", Settings.shared.ornaments)
         section("收藏", e.myOrnaments, isMine: true)
         section("本文档", e.documentOrnaments)
+        if isLabel {
+            return form.footer([.init("细调位置…", isEnabled: current != nil) { if let current { e.sheet = nil; e.sheet = OrnamentSheet(current) } }, .init("不用标签", isEnabled: current != nil) { self.pick(nil) }, .init("完成", isMain: true) { e.sheet = nil }])
+        }
         form.footer([.init("不用装饰", isEnabled: current != nil) { e.sheet = nil; self.pick(nil) }, .init("取消") { e.sheet = nil }])
     }
 }

@@ -2,7 +2,7 @@
 //   edu-check fonts 记录.json            和 Mac 上 CoreText 量的字宽比
 //   edu-check export 工程根 输出目录 第几份 共几份   按 对齐/清单.json 导出 PDF、写回 .wsd
 //   edu-check pdf 输入 输出.pdf
-//   edu-check shot 输入 输出.png [命令…]   把窗口画成图片；命令用逗号隔开，里面本来有的逗号写成“\,”，“=文字”表示打字，“+文字”一个字一个字地打，“~文字”表示正在组字，“#名字”换功能区的页，“^x y x2 y2”在打开着的画布上拖，“%数字”换右侧栏的页，“名字:值”是带值的设置，值写成“@/路径”时取文件里的字，“@light”“@dark”选深浅色
+//   edu-check shot 输入 输出.png [命令…]   把窗口画成图片；命令用逗号隔开，里面本来有的逗号写成“\,”，“=文字”表示打字，“+文字”一个字一个字地打，“~文字”表示正在组字，“#名字”换功能区的页，“^x y x2 y2”在打开着的画布上拖，“%数字”换右侧栏的页，“名字:值”是带值的设置，值写成“@/路径”时取文件里的字，“@double x y”在窗口的这一点双击，“@light”“@dark”选深浅色
 //   edu-check play 输入 输出.png [步骤,…]   不全屏地放一遍，画成 1280×800 的图片：next 前进并放完，back 后退，wait 毫秒，hit 第几处，key 字母，pen x y x2 y2，move x y
 //   edu-check start 输入               从进程启动到窗口画完第一遍用多久；配合 /usr/bin/time -l 看内存
 //   edu-check bank 题库文件夹 输出文件夹   把每道题画出来，每十道一张；再当作改题打开、什么都不改地取回来，看和原来一不一样
@@ -383,6 +383,13 @@ static int shot(const QString &input, const QString &output, QStringList steps) 
             bank->sheetHook = {};
         }
         else if (step == "@wait") settle(900);
+        else if (step.startsWith("@double ")) {
+            const auto at = step.mid(8).split(' ');
+            const auto port = window.view()->viewport();
+            const QPointF p = port->mapFrom(&window, QPointF(at.value(0).toDouble(), at.value(1).toDouble()));
+            QMouseEvent e(QEvent::MouseButtonDblClick, p, port->mapToGlobal(p), Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+            QApplication::sendEvent(port, &e);
+        }
         else if (step == "@window") { settle(200); for (auto d : window.findChildren<QDialog *>()) if (d->isVisible()) d->grab().save(output + ".窗口.png"); }
         else if (step.startsWith("@compare ")) { window.paper()->compare(step.mid(9).toInt()); settle(200); for (auto d : window.findChildren<QDialog *>()) if (d->isVisible()) d->grab().save(output + ".比.png"); }
         else if (step.startsWith('#')) window.tools()->show(step.mid(1));
@@ -391,10 +398,10 @@ static int shot(const QString &input, const QString &output, QStringList steps) 
         else window.trigger(step);
         window.flush();
     }
-    if (output.endsWith(".wsd") || output.endsWith(".pdf") || output.endsWith(".edudoc")) {
+    if (output.endsWith(".wsd") || output.endsWith(".pdf") || output.endsWith(".docx") || output.endsWith(".edudoc")) {
         QString why;
         QFile f(output);
-        const auto bytes = output.endsWith(".pdf") ? makePdf(*window.view()->core(), "") : window.view()->core()->save(output.endsWith(".wsd") ? EDU_WSD : EDU_NATIVE, &why);
+        const auto bytes = output.endsWith(".pdf") ? makePdf(*window.view()->core(), "") : window.view()->core()->save(output.endsWith(".wsd") ? EDU_WSD : output.endsWith(".docx") ? EDU_WORD : EDU_NATIVE, &why);
         if (!why.isEmpty()) out << why << "\n";
         return bytes.isEmpty() || !f.open(QFile::WriteOnly) || f.write(bytes) != bytes.size();
     }

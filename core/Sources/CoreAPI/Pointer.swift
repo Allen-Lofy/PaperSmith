@@ -12,18 +12,28 @@ private func numbers(_ text: String) -> [Double] { text.split(separator: " ").co
 extension Editor {
     // MARK: 鼠标下面是什么
 
-    /// column 是附近的表格竖线；answers 是点中的答题括号可以改成哪些，中间的空名字是分隔
+    /// column 是附近的表格竖线；label 表示在题号标签、标题装饰的编号上；answers 是点中的答题括号可以改成哪些，中间的空名字是分隔
     private struct Spot: Encodable {
         struct Answer: Encodable { var title: String, isOn: Bool }
-        var inMargin: Bool, column: Double?, answers: [Answer]?
+        var inMargin: Bool, label: Bool?, column: Double?, answers: [Answer]?
     }
     /// value 是“页 x y 容差”
     func spot(_ value: String) -> Data? {
         let n = numbers(value)
         guard n.count == 4, layout.pages.indices.contains(Int(n[0])) else { return nil }
         let page = Int(n[0]), p = CGPoint(x: n[1], y: n[2])
-        return json(Spot(inMargin: p.x < layout.pages[page].content.minX - 2, column: layout.columnLine(at: p, page: page, slack: n[3]).map { Double($0.x) },
+        return json(Spot(inMargin: p.x < layout.pages[page].content.minX - 2, label: isOnLabel(p, page: page) ? true : nil, column: layout.columnLine(at: p, page: page, slack: n[3]).map { Double($0.x) },
                          answers: answerBox(page: page, at: p).map { caret in answerChoices(at: caret).map { .init(title: $0.title, isOn: $0.isOn) } }))
+    }
+
+    /// 段落第一行的编号带着装饰，而且点在文字左边
+    private func isOnLabel(_ p: CGPoint, page: Int) -> Bool {
+        layout.pages[page].lines.contains { line in
+            guard line.frame.minY <= p.y, p.y <= line.frame.maxY, document.paragraphs.indices.contains(line.paragraph) else { return false }
+            let style = document.paragraphs[line.paragraph].style, start = line.origin > 0 ? line.origin : layout.pages[page].content.minX
+            guard style.ornament != nil, let text = line.spots.map(\.x).min(), (start - 2..<text).contains(p.x) else { return false }
+            return layout.firstLine(of: line.paragraph).map { $0.page == page && $0.line.frame == line.frame } ?? false
+        }
     }
 
     /// 拖动表格竖线。value 是“页 x y 容差 移动多少”，前四个和按下时一样

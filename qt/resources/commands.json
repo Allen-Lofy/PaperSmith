@@ -39,6 +39,7 @@
       { "id": "file.pdf", "title": "导出 PDF", "icon": "arrow.down.doc" },
       { "id": "file.word", "title": "导出 Word", "icon": "doc.richtext" } ] },
     { "title": "排版", "items": [
+      { "id": "style.ornament", "title": "题号标签", "icon": "tag" },
       { "id": "view.rightPanel", "title": "调排版", "icon": "sidebar.right" } ] } ] },
   "start": {
     "title": "从哪里开始？",

@@ -10,8 +10,16 @@ public struct WordMap: Codable, Sendable {
     public var singleLine = 1.3
     /// Word 把行内分式缩小，分子分母的字号乘上这个数补回来；写 1 就按 Word 的习惯
     public var fractionScale = 1.37
+    /// 行顶到文字基线有多少个字高，在 Word 里量得，行距倍数不影响它。标题装饰垫在编号后面时按它对齐
+    public var lineBaseline: Double? = 1.06
+    /// 基线更低的字体，用 Word 里的字体名
+    public var lineBaselines: [String: Double]?
+    /// 第一行有高公式时，Word 里比本软件排的高多少倍；里面有根号的另算
+    public var mathRise: Double? = 1.16, rootRise: Double? = 1.31
     public init() {}
     func font(_ name: String) -> String { fonts[name] ?? name }
+    /// 这种样式的文字，行顶到基线有多少个字高
+    public func baseline(_ s: ParagraphStyle) -> Double { max(lineBaseline ?? 1.06, lineBaselines?[font(s.cjkFont)] ?? 0, lineBaselines?[font(s.latinFont)] ?? 0) }
     /// Word 字体名换成 Mac 上的，不认识的照原名
     func macFont(_ name: String) -> String { aliases?[name] ?? fonts.filter { $0.value == name }.keys.min() ?? name }
 
@@ -35,6 +43,19 @@ public struct WordParts {
         public var width: Double, height: Double
         public init(data: Data, width: Double, height: Double) { (self.data, self.width, self.height) = (data, width, height) }
     }
+    /// 标题装饰的图形，以及编号、文字放在哪里。横向从正文左边算，磅
+    public struct Label {
+        public var picture: Picture
+        /// 图片左上角，纵向从文字基线算
+        public var x: Double, y: Double
+        /// 编号的左右两边（不含后面的空）、文字从哪里开始
+        public var number: ClosedRange<Double>, textX: Double
+        /// 第一行的字和公式比基线高出多少，已经按 Word 的样子放大
+        public var ascent: Double
+        public init(picture: Picture, x: Double, y: Double, number: ClosedRange<Double>, textX: Double, ascent: Double = 0) { (self.picture, self.x, self.y, self.number, self.textX, self.ascent) = (picture, x, y, number, textX, ascent) }
+    }
+    /// 一段的标题装饰；room 为这一行能用多宽，不知道时为 nil
+    public var label: (_ paragraph: Paragraph, _ number: String, _ room: Double?) -> Label? = { _, _, _ in nil }
     /// 配图画成 PNG
     public var picture: (_ name: String, _ use: Use) -> Picture?
     /// 编号的宽度，磅，含后面的空
@@ -74,30 +95,41 @@ private final class DocxWriter {
     private var abstracts: [String] = [], lists: [String: (id: Int, next: Int)] = [:], instances: [(abstract: Int, start: Int?)] = []
     private var styles: [String: (id: String, style: ParagraphStyle)] = [:], styleOrder: [String] = []
     private var isInMargin = false
+    private var labels: [UUID: WordParts.Label] = [:]
+    /// 刚写完的一段的段后，磅。Word 取段后和下一段段前里大的那个，不相加
+    private var lastAfter = 0.0
 
     init(_ doc: Document, _ edition: Edition, _ map: WordMap, _ parts: WordParts) {
         (self.edition, self.map, self.parts) = (edition, map, parts)
         numbers = doc.numbers()
-        // 装饰的图形 Word 里放不进段落，只留编号和文字；衬在深色上的浅字换成看得见的颜色
-        var plain = doc
-        func strip(_ p: inout Paragraph) -> Bool {
+        // 装饰的图形画成图片垫在文字后面，编号仍是 Word 的自动编号。画不成的只留编号和文字，衬在深色上的浅字换成看得见的颜色
+        var plain = doc, labels: [UUID: WordParts.Label] = [:]
+        let numbers = numbers
+        var whole = Self.columnWidth(PageSection(), doc.page)
+        func strip(_ p: inout Paragraph, inTable: Bool = false) -> Bool {
             var found = false
             if let ornament = p.style.ornament {
-                p.style.numberColor = ornament.readable(p.style.numberColor ?? p.style.color)
-                p.style.color = ornament.readable(p.style.color)
+                if let label = parts.label(p, numbers[p.id]?.text ?? "", inTable ? nil : whole) { labels[p.id] = label } else {
+                    p.style.numberColor = ornament.readable(p.style.numberColor ?? p.style.color)
+                    p.style.color = ornament.readable(p.style.color)
+                    found = true
+                }
+                if ornament.options.contains(.hidesAffixes), p.item == .number || p.item == .multiNumber { (p.style.numberFormat.prefix, p.style.numberFormat.suffix) = ("", "") }
                 p.style.ornament = nil
-                found = true
             }
             p.content = p.content.map { item in
                 guard case .table(var table) = item else { return item }
-                for c in table.cells.indices { for i in table.cells[c].paragraphs.indices where strip(&table.cells[c].paragraphs[i]) { found = true } }
+                for c in table.cells.indices { for i in table.cells[c].paragraphs.indices where strip(&table.cells[c].paragraphs[i], inTable: true) { found = true } }
                 return .table(table)
             }
             return found
         }
         var found = false
-        for i in plain.paragraphs.indices where strip(&plain.paragraphs[i]) { found = true }
-        self.doc = plain
+        for i in plain.paragraphs.indices {
+            if let section = plain.paragraphs[i].section.flatMap({ doc.sections[$0] }) { whole = Self.columnWidth(section, doc.page) }
+            if strip(&plain.paragraphs[i]) { found = true }
+        }
+        (self.doc, self.labels) = (plain, labels)
         if found { notes.append("标题装饰的图形没有导出，只留了编号和文字") }
     }
 
@@ -400,7 +432,7 @@ private final class DocxWriter {
         let isWide = number.text.unicodeScalars.last!.isCJK && p.item != .bullet
         var fonts = joined(textLook(look))
         if isWide || p.item == .bullet { fonts = fonts.swapping("<w:rFonts", for: "<w:rFonts w:hint=\"eastAsia\"") }
-        let level = Xml.tag("w:lvl", ["w:ilvl": 0], Xml.value("w:start", 1) + Xml.value("w:numFmt", format) + Xml.value("w:suff", p.style.hangsNumber ? "tab" : isWide ? "nothing" : "space")
+        let level = Xml.tag("w:lvl", ["w:ilvl": 0], Xml.value("w:start", 1) + Xml.value("w:numFmt", format) + Xml.value("w:suff", p.style.hangsNumber || labels[p.id] != nil ? "tab" : isWide ? "nothing" : "space")
             + Xml.value("w:lvlText", text) + Xml.value("w:lvlJc", "left") + Xml.tag("w:rPr", [:], fonts))
         let abstract: Int
         if let known = abstracts.firstIndex(of: level) { abstract = known } else { abstract = abstracts.count; abstracts.append(level) }
@@ -539,7 +571,7 @@ private final class DocxWriter {
         // 开头挂着的浮动图不算，导出时放进第一个选项里，仍然浮在旁边
         let lead = Array(p.content.prefix { if case .figure(let name) = $0 { doc.figures[name]?.offset != nil } else { false } })
         let isOptions = p.content.dropFirst(lead.count).first == .option
-        if isOptions { p.content = [.option] + lead + p.content.dropFirst(lead.count + 1) }
+        if isOptions { p.content.removeFirst(lead.count) }
         p.style.after += setting.extraAfter
         if p.kind != .options || !isOptions { p.content = withoutEquals(p.content, p.style.tabs) }
         if let table = framed(p) { p.content = [.table(table)] }
@@ -577,7 +609,7 @@ private final class DocxWriter {
         }
 
         var look = paragraphLook(p.style, inset: setting.inset)
-        if isOptions { return options(p, setting, scope, look) { paragraph($0, $1, isFirst: $2, isLast: $3) } }
+        if isOptions { return options(p, lead, setting, scope, look) { paragraph($0, $1, isFirst: $2, isLast: $3) } }
         var stops = p.style.tabs
         // 跳到行末的写成右边的制表位
         if let leader = p.style.endTab, p.content.contains(.tab) {
@@ -585,9 +617,26 @@ private final class DocxWriter {
             end.leader = leader
             stops.append(end)
         }
-        if let tabs = tabs(stops, inset: setting.inset) { look.append(("tabs", tabs)) }
-        var numPr: String?
-        if let number, let made = numbering(p, number) {
+        var numPr: String?, head = setting.head, tail = ""
+        if let label = labels[p.id] {
+            let size = p.style.size, hang = p.style.leftIndent * size, textX = label.textX
+            numPr = number.flatMap { numbering(p, $0) }
+            look.removeAll { $0.key == "ind" }
+            look.append(("ind", indent(left: hang + setting.inset, first: (numPr == nil ? textX : label.number.lowerBound) - hang, right: p.style.rightIndent * size + setting.inset)))
+            if numPr != nil {
+                stops.append(TabStop(textX * 25.4 / 72))
+                // 悬挂的位置本身也算一个制表位，夹在编号和文字中间时要多跳一次
+                if label.number.upperBound < hang - 0.5, hang < textX - 0.5 { head += Xml.tag("w:r", [:], Xml.tag("w:tab")) }
+            }
+            // 图比这一行高时，段前段后把多出的补上
+            let out = overhang(label, p.style)
+            p.style.before = max(p.style.before + out.above, 0)
+            p.style.after += out.below
+            look.removeAll { $0.key == "spacing" }
+            look.append(paragraphLook(p.style, inset: setting.inset).first { $0.key == "spacing" }!)
+            let base = baseline(label, p.style) + max(p.style.before - lastAfter, 0)
+            head = anchor(label.picture, name: "", horizontal: ("column", label.x + setting.inset), vertical: ("line", base + label.y), wrap: "<wp:wrapNone/>", isBehind: true) + head
+        } else if let number, let made = numbering(p, number) {
             numPr = made
             if p.style.hangsNumber {
                 let width = parts.numberWidth(p, number.text), size = p.style.size
@@ -595,7 +644,7 @@ private final class DocxWriter {
                 look.append(("ind", indent(left: (p.style.leftIndent + p.style.firstLineIndent) * size + width + setting.inset, first: -width, right: p.style.rightIndent * size + setting.inset)))
             }
         }
-        var head = setting.head, tail = ""
+        if let tabs = tabs(stops, inset: setting.inset) { look.append(("tabs", tabs)) }
         if contentsEnds.first.contains(p.id) {
             head += field("begin") + Xml.tag("w:r", [:], Xml.tag("w:instrText", ["xml:space": "preserve"], " TOC \\o \"1-4\" \\h \\z \\u ")) + field("separate")
         }
@@ -621,6 +670,7 @@ private final class DocxWriter {
                 blocks.append((paragraph(own, look, isFirst: isFirst, isLast: isLast, numPr: isFirst ? numPr : nil), false))
             }
         }
+        lastAfter = blocks.last?.isTable == false ? p.style.after : 0
         return (setting.startsPage && blocks.first?.isTable == true ? Self.separator(breaksPage: true) : "") + blocks.map(\.xml).joined()
     }
 
@@ -637,7 +687,7 @@ private final class DocxWriter {
     // MARK: 选项
 
     /// 放得宽松的用制表位对齐，拥挤或要折行的用没有框线的表格，换了字体也不会错位。
-    private func options(_ p: Paragraph, _ setting: Setting, _ scope: Scope, _ look: Properties, _ paragraph: (String, Properties, Bool, Bool) -> String) -> String {
+    private func options(_ p: Paragraph, _ lead: [Inline], _ setting: Setting, _ scope: Scope, _ look: Properties, _ paragraph: (String, Properties, Bool, Bool) -> String) -> String {
         let size = p.style.size, inset = (p.style.leftIndent + p.style.firstLineIndent) * size + setting.inset, right = p.style.rightIndent * size + setting.inset
         let room = setting.room - inset - right
         let choices = p.content.split(separator: .option, omittingEmptySubsequences: false).dropFirst().map(Array.init)
@@ -650,6 +700,8 @@ private final class DocxWriter {
         func inline(_ content: [Inline]) -> String {
             pieces(content, scope).map { if case .inline(let xml) = $0 { return xml } else { return "" } }.joined()
         }
+        // 挂在段首的图不属于哪个选项，不算进选项的宽度
+        var lead = inline(lead)
         /// 一个选项：字母和文字是段落，里面的表格接在下面
         func choice(_ n: Int, _ look: Properties, room: Double, isFirst: Bool, isLast: Bool) -> String {
             var style = p.style, out = "", isOpen = true
@@ -657,7 +709,7 @@ private final class DocxWriter {
             for piece in pieces(choices[n], scope) {
                 switch piece {
                 case .inline(let xml):
-                    if isOpen || !xml.isEmpty { out += paragraph((isOpen ? letters[n] : "") + xml, look, isFirst, isLast) }
+                    if isOpen || !xml.isEmpty { out += paragraph((isOpen ? (n == 0 ? lead : "") + letters[n] : "") + xml, look, isFirst, isLast) }
                     isOpen = false
                 case .table(let table): out += self.table(table, style, room: room) + Self.separator()
                 }
@@ -681,9 +733,12 @@ private final class DocxWriter {
             let look = own([("ind", indent(left: inset, first: 0, right: right)), ("tabs", Xml.tag("w:tabs", [:], stops))])
             return starts.map { start in
                 let row = (start..<min(start + columns, choices.count)).map { letters[$0] + inline(choices[$0]) }
-                return paragraph(row.joined(separator: Xml.tag("w:r", [:], Xml.tag("w:tab"))), look, start == 0, start + columns >= choices.count)
+                return paragraph((start == 0 ? lead : "") + row.joined(separator: Xml.tag("w:r", [:], Xml.tag("w:tab"))), look, start == 0, start + columns >= choices.count)
             }.joined()
         }
+        // 放进格子里会把第一格撑开，单独占一段
+        let above = lead.isEmpty ? "" : Self.separator(inner: lead)
+        lead = ""
         let widths = Array(repeating: cell, count: columns)
         let look2 = own([("ind", indent(left: hang, first: -hang, right: 0))])
         let rows = starts.map { start in
@@ -694,7 +749,7 @@ private final class DocxWriter {
             }.joined())
         }.joined()
         let gap = min(p.style.optionGap * size, cell / 4)
-        return grid(widths, indent: inset, padding: (0, gap, 0), rows) + Self.separator()
+        return above + grid(widths, indent: inset, padding: (0, gap, 0), rows) + Self.separator()
     }
 
     // MARK: 表格
@@ -734,6 +789,7 @@ private final class DocxWriter {
                     properties += Xml.value("w:vAlign", "center")
                     if row == cell.row {
                         let shown = cell.paragraphs.filter { edition.shows($0) }
+                        lastAfter = 0
                         inner = shown.map { block($0, Setting(room: max(width - 10, 8))) }.joined()
                         // 单元格最后必须是一段文字
                         if inner.hasSuffix("</w:tbl>") { inner += Self.separator() }
@@ -751,14 +807,24 @@ private final class DocxWriter {
     // MARK: 正文
 
     private var region = PageSection()
-    private var margins: [Double] { region.margins ?? [doc.page.textLeft, doc.page.top, doc.page.right, doc.page.bottom] }
-    private var columnWidth: Double {
-        let count = Double(max(region.columns ?? doc.page.columns, 1)), gap = count > 1 ? region.columnGap ?? doc.page.columnGap : 0
-        return max((doc.page.width - margins[0] - margins[2] - gap * (count - 1)) / count, 14) * 72 / 25.4
+    private var margins: [Double] { Self.margins(region, doc.page) }
+    private var columnWidth: Double { Self.columnWidth(region, doc.page) }
+    private static func margins(_ region: PageSection, _ page: PageSetup) -> [Double] { region.margins ?? [page.textLeft, page.top, page.right, page.bottom] }
+    private static func columnWidth(_ region: PageSection, _ page: PageSetup) -> Double {
+        let margins = margins(region, page), count = Double(max(region.columns ?? page.columns, 1)), gap = count > 1 ? region.columnGap ?? page.columnGap : 0
+        return max((page.width - margins[0] - margins[2] - gap * (count - 1)) / count, 14) * 72 / 25.4
     }
 
     private func body() -> String {
-        let list = doc.paragraphs.filter { edition.shows($0) }
+        var list = doc.paragraphs.filter { edition.shows($0) }
+        // Word 把段前算进第一行，垫在后面的图就会跟着高出去，挪到页顶时又不算。所以有装饰的段落把段前交给上一段的段后
+        for i in list.indices.dropFirst() {
+            let p = list[i], above = list[i - 1]
+            guard let label = labels[p.id], !p.startsPage, !p.startsColumn, p.section == nil, above.question?.breaksAfter != true || above.question?.id == p.question?.id,
+                  [p, above].allSatisfy({ $0.style.fill == nil && $0.style.frame == nil }), !above.content.contains(where: { if case .table = $0 { true } else { false } }) else { continue }
+            list[i - 1].style.after = max(above.style.after, p.style.before + overhang(label, p.style).above)
+            list[i].style.before = -overhang(label, p.style).above
+        }
         var out: [String] = [], n = 0, breaksNext = false
         region = list.first?.section.flatMap { doc.sections[$0] } ?? PageSection()
         func sameBox(_ a: Paragraph, _ b: Paragraph) -> Bool { a.style.fill == b.style.fill && a.style.frame == b.style.frame && a.question?.id == b.question?.id }
@@ -774,6 +840,7 @@ private final class DocxWriter {
                 // 换栏符单独占一段，放在有编号的段里会把编号留在上一栏
                 out.append(Self.separator(inner: Xml.tag("w:r", [:], Xml.tag("w:br", ["w:type": "column"]))))
             }
+            if startsPage || p.section != nil || p.startsColumn { lastAfter = 0 }
             var end = n
             if isBoxed { while end + 1 < list.count, sameBox(list[end], list[end + 1]), !list[end + 1].startsPage, !list[end + 1].startsColumn, list[end + 1].section == nil { end += 1 } }
             let group = Array(list[n...end]), padding = p.style.padding
@@ -957,6 +1024,15 @@ private final class DocxWriter {
     private func notesSetting(_ kind: String, _ numerals: NumberFormat.Numerals) -> String {
         let format = numerals == .circled ? "decimalEnclosedCircleChinese" : WordMap.numerals[numerals] ?? "decimal"
         return Xml.tag("w:\(kind)Pr", [:], Xml.value("w:numFmt", format) + [-1, 0].map { Xml.tag("w:" + kind, ["w:id": $0]) }.joined())
+    }
+
+    /// 有装饰的段落第一行从行顶到基线多远
+    private func baseline(_ label: WordParts.Label, _ style: ParagraphStyle) -> Double { max(style.size * map.baseline(style), label.ascent) }
+
+    /// 装饰比第一行高出、低下多少
+    private func overhang(_ label: WordParts.Label, _ style: ParagraphStyle) -> (above: Double, below: Double) {
+        let base = baseline(label, style)
+        return (max(-label.y - base, 0), max(label.y + label.picture.height - (style.size * style.pitch - base), 0))
     }
 
     private static func relations(_ part: Part) -> String {

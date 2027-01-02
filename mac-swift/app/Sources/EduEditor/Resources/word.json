@@ -10,5 +10,9 @@
   },
   "mathFont": "Cambria Math",
   "singleLine": 1.3,
-  "fractionScale": 1.37
+  "fractionScale": 1.37,
+  "lineBaseline": 1.06,
+  "lineBaselines": { "微软雅黑": 1.26, "Palatino Linotype": 1.12 },
+  "mathRise": 1.16,
+  "rootRise": 1.31
 }

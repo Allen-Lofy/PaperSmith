@@ -29,6 +29,7 @@
     { "id": "question.forward", "title": "下一题" },
     { "id": "question.cancel", "title": "取消试题标记" },
     { "id": "question.remove", "title": "删掉这题" },
+    { "id": "style.ornament", "title": "题号标签、标题装饰…" },
     { "separator": true },
     { "id": "para.heading1", "title": "标题1" },
     { "id": "para.body", "title": "正文段落" },
@@ -118,7 +119,8 @@
           { "id": "para.heading1", "title": "标题1（章）" }, { "id": "para.heading2", "title": "标题2（节）" }, { "id": "para.heading3", "title": "标题3（小节）" } ] },
         { "id": "para.smallTitle", "title": "小标题", "icon": "textformat.size.smaller" },
         { "id": "para.subtitle", "title": "副标题", "icon": "text.below.photo" },
-        { "id": "para.appendix", "title": "附录", "icon": "paperclip" } ] },
+        { "id": "para.appendix", "title": "附录", "icon": "paperclip" },
+        { "id": "style.ornament", "title": "题号标签", "icon": "tag" } ] },
       { "title": "内容", "launcher": "style.manager", "items": [
         { "id": "para.body", "title": "正文", "icon": "text.alignleft" },
         { "id": "para.special", "title": "特殊段落", "icon": "text.badge.star" } ] },
